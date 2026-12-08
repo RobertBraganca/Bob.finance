@@ -45,14 +45,12 @@ type NavSection = { label: string; items: NavItem[] }
 
 const NAV_SECTIONS: NavSection[] = [
   // Ordem pedida pelo usuário em 22/10/2026: o que se olha todo dia primeiro. A Saúde
-  // financeira saiu do menu (dissolvida em Visão geral, Orçamento e Tarefas); `/saude`
+  // financeira saiu do menu (dissolvida em Visão geral e Orçamento; Tarefas saiu do app em 08/12/2026); `/saude`
   // continua no ar para os detalhes e os ajustes.
   {
     label: 'Acompanhar',
     items: [
       { to: '/', label: 'Visão geral', icon: 'dashboard' },
-      // Tarefas (docs/specs/tarefas-comercial-contador): o que vence, de todas as telas.
-      { to: '/tarefas', label: 'Tarefas', icon: 'check' },
       { to: '/patrimonio', label: 'Patrimônio', icon: 'layers' },
       { to: '/dre', label: 'Minha empresa', icon: 'scale' },
       { to: '/lancamentos', label: 'Lançamentos', icon: 'list' },
@@ -92,6 +90,46 @@ const SETTINGS_NAV: NavItem[] = [
 
 function isNavActive(pathname: string, to: string) {
   return to === '/' ? pathname === '/' : pathname === to || pathname.startsWith(`${to}/`)
+}
+
+/**
+ * Menu inferior do celular (08/12/2026, referência BERA.OS): abaixo de 768px a
+ * barra lateral sai de vista e as três telas do dia a dia ficam a um toque. "Mais"
+ * abre a mesma barra lateral em gaveta (resto do menu, Configurações, tema e
+ * sair), para não manter uma segunda lista de rotas. Medidas do BERA.OS (58px,
+ * ícone 22px, rótulo embaixo), com o rótulo em 11px (o mínimo do design system)
+ * e o ativo em tinta, como na barra lateral.
+ */
+const BOTTOM_NAV: Array<{ to: string; label: string; icon: IconName }> = [
+  { to: '/', label: 'Visão geral', icon: 'dashboard' },
+  { to: '/lancamentos', label: 'Lançamentos', icon: 'list' },
+  { to: '/mercado', label: 'Mercado', icon: 'cart' },
+]
+
+export function BottomNav() {
+  const location = useLocation()
+  const { setOpenMobile, openMobile } = useSidebar()
+  const onMain = BOTTOM_NAV.some((item) => isNavActive(location.pathname, item.to))
+
+  return (
+    <nav className="bottom-nav" aria-label="Menu principal">
+      {BOTTOM_NAV.map((item) => (
+        <NavLink key={item.to} to={item.to} end={item.to === '/'} className="bottom-nav__item" onClick={() => setOpenMobile(false)}>
+          <Icon name={item.icon} size={22} />
+          <span>{item.label}</span>
+        </NavLink>
+      ))}
+      <button
+        type="button"
+        className={`bottom-nav__item${!onMain || openMobile ? ' active' : ''}`}
+        aria-expanded={openMobile}
+        onClick={() => setOpenMobile(!openMobile)}
+      >
+        <Icon name="menu" size={22} />
+        <span>Mais</span>
+      </button>
+    </nav>
+  )
 }
 
 export function Sidebar() {
