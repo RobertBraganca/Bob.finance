@@ -39,7 +39,7 @@ export class ApiError extends Error {
 const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL as string | undefined
 const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined
 
-const LEDGER_PREFIXES = ['/accounts', '/profiles', '/imports', '/categories', '/rules', '/transactions', '/bank-connections', '/card-connections', '/grocery']
+const LEDGER_PREFIXES = ['/accounts', '/profiles', '/imports', '/categories', '/rules', '/transactions', '/bank-connections', '/card-connections', '/grocery', '/wishlist']
 
 function functionFor(path: string): 'pricing' | 'ledger' | 'insights' | 'assistant' | 'accountant' {
   if (path === '/pricing' || path.startsWith('/pricing/')) return 'pricing'

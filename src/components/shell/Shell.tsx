@@ -61,7 +61,7 @@ const NAV_SECTIONS: NavSection[] = [
     label: 'Planejar',
     items: [
       { to: '/metas', label: 'Orçamento', icon: 'target' },
-      { to: '/mercado', label: 'Mercado', icon: 'cart' },
+      { to: '/compras', label: 'Compras', icon: 'cart' },
       { to: '/investimentos', label: 'Investimentos', icon: 'trending' },
       { to: '/dividas', label: 'Endividamento', icon: 'landmark' },
       // Comercial: Precificação e Receita de parceiros juntas (`/parceiros` abre a aba Parceiros).
@@ -103,7 +103,7 @@ function isNavActive(pathname: string, to: string) {
 const BOTTOM_NAV: Array<{ to: string; label: string; icon: IconName }> = [
   { to: '/', label: 'Visão geral', icon: 'dashboard' },
   { to: '/lancamentos', label: 'Lançamentos', icon: 'list' },
-  { to: '/mercado', label: 'Mercado', icon: 'cart' },
+  { to: '/compras', label: 'Compras', icon: 'cart' },
 ]
 
 export function BottomNav() {

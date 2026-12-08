@@ -18,6 +18,8 @@ import * as txnService from '../_shared/services/transactions.ts'
 import * as budgetService from '../_shared/services/budget.ts'
 import * as grocery from '../_shared/services/grocery.ts'
 import { GROCERY_SECTION_KEYS, type GrocerySection } from '../_shared/core/grocery.ts'
+import * as wishlist from '../_shared/services/wishlist.ts'
+import { WISHLIST_PRIORITY_KEYS, WISHLIST_SCOPE_KEYS, type WishlistPriority, type WishlistScope } from '../_shared/core/wishlist.ts'
 import { friendlyErrorMessage } from '../_shared/core/errors.ts'
 
 /**
@@ -58,6 +60,7 @@ app.use('*', async (c, next) => {
 app.onError((error, c) => {
   if (error instanceof ZodError) return c.json({ error: 'dados inválidos', issues: error.issues }, 400)
   if (error instanceof grocery.GroceryError) return c.json({ error: error.message }, error.status)
+  if (error instanceof wishlist.WishlistError) return c.json({ error: error.message }, error.status)
   console.error(error)
   return c.json({ error: friendlyErrorMessage(error) }, 500)
 })
@@ -655,5 +658,57 @@ app.put('/grocery/settings', async (c) => {
   const body = z.object({ categoryId: z.number().int().positive().nullable() }).parse(await c.req.json())
   return c.json(await grocery.setSettings(body))
 })
+
+/*
+ * Lista de desejos em Compras (docs/specs/lista-de-desejos). Mesmas rotas de
+ * server/src/routes/wishlist.ts. O resumo do Painel é conta pura no navegador
+ * sobre GET /wishlist, sem rota própria.
+ */
+const wishScope = z.enum(WISHLIST_SCOPE_KEYS as [WishlistScope, ...WishlistScope[]])
+const wishPriority = z.enum(WISHLIST_PRIORITY_KEYS as [WishlistPriority, ...WishlistPriority[]])
+const wishMonth = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/)
+const wishCents = z.number().int().min(0).max(100_000_000_000)
+const wishUrl = z.string().trim().max(2000).url().refine((u) => /^https?:\/\//i.test(u), 'use um link http ou https')
+const wishFields = {
+  name: z.string().trim().min(1).max(160),
+  scope: wishScope,
+  priority: wishPriority.optional(),
+  estimatedCents: wishCents.nullable().optional(),
+  targetMonth: wishMonth.nullable().optional(),
+  url: wishUrl.nullable().optional().or(z.literal('').transform(() => null)),
+  notes: z.string().max(2000).nullable().optional(),
+}
+
+app.get('/wishlist', async (c) => c.json({ items: await wishlist.listWishes() }))
+app.post('/wishlist', async (c) => c.json(await wishlist.createWish(z.object(wishFields).parse(await c.req.json()))))
+app.patch('/wishlist/:id', async (c) => {
+  const { id } = idParam.parse(c.req.param())
+  const body = z
+    .object({
+      ...wishFields,
+      name: wishFields.name.optional(),
+      scope: wishScope.optional(),
+      paidCents: wishCents.optional(),
+      boughtOn: groceryIsoDate.optional(),
+    })
+    .parse(await c.req.json())
+  return c.json(await wishlist.updateWish(id, body))
+})
+app.delete('/wishlist/:id', async (c) => c.json(await wishlist.deleteWish(idParam.parse(c.req.param()).id)))
+app.post('/wishlist/:id/buy', async (c) => {
+  const { id } = idParam.parse(c.req.param())
+  const body = z.object({ paidCents: wishCents.optional(), boughtOn: groceryIsoDate.optional() }).parse(await c.req.json())
+  return c.json(await wishlist.buyWish(id, body))
+})
+app.post('/wishlist/:id/reopen', async (c) => c.json(await wishlist.reopenWish(idParam.parse(c.req.param()).id)))
+app.get('/wishlist/:id/link-candidates', async (c) =>
+  c.json({ candidates: await wishlist.wishLinkCandidates(idParam.parse(c.req.param()).id) }),
+)
+app.post('/wishlist/:id/link', async (c) => {
+  const { id } = idParam.parse(c.req.param())
+  const { transactionId } = z.object({ transactionId: z.number().int().positive() }).parse(await c.req.json())
+  return c.json(await wishlist.linkWish(id, transactionId))
+})
+app.delete('/wishlist/:id/link', async (c) => c.json(await wishlist.unlinkWish(idParam.parse(c.req.param()).id)))
 
 Deno.serve(app.fetch)

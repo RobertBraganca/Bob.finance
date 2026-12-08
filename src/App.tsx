@@ -213,7 +213,9 @@ function AuthedApp() {
               <Route path="/saude" element={<FinancialHealthPage />} />
               {/* Tarefas saiu do app (08/12/2026): link antigo volta para a Visão geral. */}
               <Route path="/tarefas/*" element={<Navigate to="/" replace />} />
-              <Route path="/mercado" element={<GroceryPage />} />
+              <Route path="/compras" element={<GroceryPage />} />
+              {/* Mercado virou Compras (08/12/2026): link antigo mantém a aba. */}
+              <Route path="/mercado" element={<LegacyRedirect to="/compras" />} />
               <Route path="/contador" element={isPersonalAccount ? <Navigate to="/" replace /> : <AccountantPage />} />
               <Route
                 path="/precificacao"
@@ -313,4 +315,10 @@ function RoleGate({ userId }: { userId: string }) {
   if (me.data?.role === 'accountant') return <AccountantApp email={me.data.email} />
   if (me.data?.role === 'owner') return <AuthedApp />
   return <AccessDenied />
+}
+
+/** Rota renomeada: leva para a nova mantendo `?aba=` e o resto da busca. */
+function LegacyRedirect({ to }: { to: string }) {
+  const { search } = useLocation()
+  return <Navigate to={`${to}${search}`} replace />
 }
