@@ -1,14 +1,13 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
-import { Sidebar } from './components/shell/Shell'
+import { BottomNav, Sidebar } from './components/shell/Shell'
 import { AssistantPanel } from './components/assistant/AssistantPanel'
-import { SidebarInset, SidebarProvider, SidebarTrigger } from './components/ui/sidebar'
+import { SidebarInset, SidebarProvider } from './components/ui/sidebar'
 import { Card, Icon, PageSkeleton } from './components/ui'
 import { telemetry } from './lib/telemetry'
 import { useAuth } from './lib/auth'
 import { useUserProfile } from './lib/store'
 import { LoginPage } from './pages/Login'
-import { PrivacyPage } from './pages/PrivacyPage'
 import { AccessDenied, AccountantApp, SetPasswordPage } from './pages/accountant/AccountantApp'
 import { api } from './lib/api'
 import { arrivedToSetPassword } from './lib/supabaseClient'
@@ -40,9 +39,7 @@ const FinancialHealthPage = lazy(() =>
   import('./pages/FinancialHealth').then((m) => ({ default: m.FinancialHealthPage })),
 )
 const AccountantPage = lazy(() => import('./pages/accountant/AccountantPage').then((m) => ({ default: m.AccountantPage })))
-const TasksPage = lazy(() => import('./pages/tasks/TasksPage').then((m) => ({ default: m.TasksPage })))
 const GroceryPage = lazy(() => import('./pages/grocery/GroceryPage').then((m) => ({ default: m.GroceryPage })))
-const GoogleCallbackPage = lazy(() => import('./pages/tasks/GoogleCalendarCard').then((m) => ({ default: m.GoogleCallbackPage })))
 const PricingPage = lazy(() => import('./pages/Pricing').then((m) => ({ default: m.PricingPage })))
 const ProposalFormPage = lazy(() => import('./pages/proposals/ProposalFormPage').then((m) => ({ default: m.ProposalFormPage })))
 const ProposalDetailPage = lazy(() => import('./pages/proposals/ProposalDetailPage').then((m) => ({ default: m.ProposalDetailPage })))
@@ -102,7 +99,6 @@ function PortWarning() {
 /** Uma feature por rota — chave de log de uso, não rótulo de UI. */
 const FEATURE_BY_PATH: Record<string, string> = {
   '/': 'dashboard',
-  '/tarefas': 'tasks',
   '/contador': 'accountant',
   '/diario': 'daily',
   '/lancamentos': 'transactions',
@@ -138,9 +134,7 @@ function usePageViewTelemetry() {
 /** Mesmo rótulo do item de navegação lateral (Shell.tsx) para cada rota. */
 const PAGE_TITLE_BY_PATH: Record<string, string> = {
   '/': 'Visão geral',
-  '/tarefas': 'Tarefas',
   '/contador': 'Contador',
-  '/privacidade': 'Política de privacidade',
   '/patrimonio': 'Patrimônio',
   '/diario': 'Diário',
   '/lancamentos': 'Lançamentos',
@@ -200,10 +194,6 @@ function AuthedApp() {
           largo (as 7 abas de Investimentos, 113px além da tela em 840px) em
           vez de deixar a pílula de abas rolar por dentro. */}
       <SidebarInset className="min-w-0">
-        <div className="flex items-center gap-2 border-b border-border px-3 py-2 md:hidden">
-          <SidebarTrigger />
-          <span className="text-sm font-semibold">Finanças</span>
-        </div>
         <div className="main">
           <PortWarning />
           <RouteErrorBoundary resetKey={location.pathname}>
@@ -221,9 +211,9 @@ function AuthedApp() {
               <Route path="/investimentos" element={<InvestmentsPage />} />
               <Route path="/patrimonio" element={<PatrimonioPage />} />
               <Route path="/saude" element={<FinancialHealthPage />} />
-              <Route path="/tarefas" element={<TasksPage />} />
+              {/* Tarefas saiu do app (08/12/2026): link antigo volta para a Visão geral. */}
+              <Route path="/tarefas/*" element={<Navigate to="/" replace />} />
               <Route path="/mercado" element={<GroceryPage />} />
-              <Route path="/tarefas/google" element={<GoogleCallbackPage />} />
               <Route path="/contador" element={isPersonalAccount ? <Navigate to="/" replace /> : <AccountantPage />} />
               <Route
                 path="/precificacao"
@@ -266,6 +256,8 @@ function AuthedApp() {
           </RouteErrorBoundary>
         </div>
       </SidebarInset>
+      {/* Menu inferior do celular (abaixo de 768px); o "Mais" abre a barra lateral em gaveta. */}
+      <BottomNav />
       {/* Botão fixo + painel do assistente: um só, em todas as telas autenticadas. */}
       <AssistantPanel />
     </SidebarProvider>
@@ -286,9 +278,6 @@ export function App() {
       </Suspense>
     )
   }
-
-  // Política de privacidade: pública, sem login (o Google exige para publicar o app OAuth).
-  if (location.pathname === '/privacidade') return <PrivacyPage />
 
   // Nada renderiza (nem a tela de login) até saber se já existe uma sessão
   // salva — evita o flash de "login" antes do redirect silencioso de quem

@@ -4398,3 +4398,72 @@ button {
   gap: var(--sp-2);
   font-size: var(--text-sm);
 }
+
+/* ------------------------------------------------------------------ *
+ * Menu inferior do celular (08/12/2026, referência BERA.OS)
+ * Abaixo de 768px substitui a faixa com o botão da barra lateral: três telas
+ * do dia a dia e "Mais" (a barra lateral em gaveta). Tudo que fica preso ao pé
+ * da tela (botão do assistente, avisos, rodapé da lista do Mercado) sobe a
+ * altura da barra, lida de --bottom-nav-h.
+ * ------------------------------------------------------------------ */
+.bottom-nav {
+  display: none;
+}
+@media (max-width: 767.98px) {
+  :root {
+    --bottom-nav-h: calc(58px + env(safe-area-inset-bottom, 0px));
+  }
+  .bottom-nav {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 35;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    height: var(--bottom-nav-h);
+    padding: 0 var(--sp-2) env(safe-area-inset-bottom, 0px);
+    background: var(--paper);
+    border-top: 1px solid var(--line);
+  }
+  .bottom-nav__item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    min-height: 44px;
+    border: 0;
+    background: none;
+    color: var(--ink-3);
+    font: inherit;
+    font-size: var(--text-2xs);
+    font-weight: 500;
+    text-decoration: none;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .bottom-nav__item.active,
+  .bottom-nav__item[aria-current='page'] {
+    color: var(--ink-1);
+    font-weight: 600;
+  }
+  .bottom-nav__item:focus-visible {
+    outline: 2px solid var(--brand);
+    outline-offset: -4px;
+    border-radius: var(--r-lg);
+  }
+  .main {
+    padding-bottom: var(--bottom-nav-h);
+  }
+  body .assistant-fab {
+    bottom: calc(var(--bottom-nav-h) + var(--sp-3));
+  }
+  body:has(.assistant-fab) .toasts,
+  .toasts {
+    bottom: calc(var(--bottom-nav-h) + 64px + var(--sp-3));
+  }
+  .grocery-footer {
+    bottom: var(--bottom-nav-h);
+  }
+}

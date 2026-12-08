@@ -25,7 +25,6 @@ export type AccountantMonth = {
   ceiling: { yearRevenueCents: number; limitCents: number; usedBps: number; projectedYearCents: number; state: 'ok' | 'attention' | 'critical' } | null
   revenueSeries: Array<{ period: string; revenueCents: number }>
   transactions: AccountantTransaction[]
-  invoices: Array<{ title: string; clientName: string | null; dueOn: string; reference: string | null; doneAt: string }>
   totals: { inCents: number; outCents: number; count: number }
 }
 

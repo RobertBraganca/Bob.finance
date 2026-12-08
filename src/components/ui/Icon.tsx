@@ -41,6 +41,7 @@ import {
   IconCashBanknoteFilled,
   IconStack2Filled,
   IconDotsFilled,
+  IconAdjustmentsFilled,
   IconShieldFilled,
   IconWorldFilled,
   IconGripVertical,
@@ -133,6 +134,8 @@ const ICONS: Record<string, TablerIcon> = {
   layers: IconStack2Filled,
   // Classe 'other' tinha o mesmo "tags" de Categorias e regras.
   dots: IconDotsFilled,
+  // "Mais" do menu inferior do celular (o mesmo ícone de ajustes do BERA.OS)
+  menu: IconAdjustmentsFilled,
   // Classe 'fixed_income' tinha o mesmo "bank" de Contas e bancos (nav).
   shield: IconShieldFilled,
   // Classe 'etf_intl' caía no fallback genérico ("wallet") por falta de

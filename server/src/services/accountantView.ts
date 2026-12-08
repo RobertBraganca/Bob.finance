@@ -1,6 +1,6 @@
-import { and, asc, eq, inArray, like, sql } from 'drizzle-orm'
+import { and, asc, eq, inArray, sql } from 'drizzle-orm'
 import { db, type DbExecutor } from '../db/client'
-import { accounts, categories, clients, taskCompletions, tasks, transactions } from '../db/schema'
+import { accounts, categories, clients, transactions } from '../db/schema'
 import { periodBounds } from '../core/dates'
 import { companyOverview } from './company'
 import { linkedRevenue } from './clients'
@@ -40,12 +40,11 @@ export type AccountantMonth = {
   ceiling: { yearRevenueCents: number; limitCents: number; usedBps: number; projectedYearCents: number; state: 'ok' | 'attention' | 'critical' } | null
   revenueSeries: Array<{ period: string; revenueCents: number }>
   transactions: AccountantTransaction[]
-  invoices: Array<{ title: string; clientName: string | null; dueOn: string; reference: string | null; doneAt: string }>
   totals: { inCents: number; outCents: number; count: number }
 }
 
 export async function accountantMonth(period: string, executor: DbExecutor = db): Promise<AccountantMonth> {
-  const empty = { period, pjAccount: null, summary: null, ceiling: null, revenueSeries: [], transactions: [], invoices: [], totals: { inCents: 0, outCents: 0, count: 0 } }
+  const empty = { period, pjAccount: null, summary: null, ceiling: null, revenueSeries: [], transactions: [], totals: { inCents: 0, outCents: 0, count: 0 } }
   const scope = await accountScope()
   if (scope.pjAccountId === null) return empty
   const account = (await executor.select({ id: accounts.id, name: accounts.name }).from(accounts).where(eq(accounts.id, scope.pjAccountId)))[0]
@@ -79,25 +78,6 @@ export async function accountantMonth(period: string, executor: DbExecutor = db)
 
   const list: AccountantTransaction[] = rows.map((r) => ({ ...r, amountCents: Number(r.amountCents), clientName: clientOf.get(r.id) ?? null }))
 
-  // Notas fiscais marcadas como emitidas nas tarefas do mês (com o número, se informado).
-  const done = await executor.select().from(taskCompletions).where(like(taskCompletions.taskKey, 'manual:%'))
-  const invoiceTasks = await executor
-    .select({ id: tasks.id, title: tasks.title, clientName: clients.name })
-    .from(tasks)
-    .leftJoin(clients, eq(clients.id, tasks.clientId))
-    .where(eq(tasks.kind, 'nf'))
-  const byTask = new Map(invoiceTasks.map((t) => [t.id, t] as const))
-  const invoices = done
-    .map((c) => {
-      const [, taskId, dueOn] = c.taskKey.split(':')
-      const task = byTask.get(Number(taskId))
-      return task && dueOn && dueOn >= start && dueOn <= end && c.status === 'done'
-        ? { title: task.title, clientName: task.clientName, dueOn, reference: c.reference, doneAt: c.doneAt }
-        : null
-    })
-    .filter((x): x is NonNullable<typeof x> => x !== null)
-    .sort((a, b) => a.dueOn.localeCompare(b.dueOn))
-
   return {
     period,
     pjAccount: account,
@@ -123,7 +103,6 @@ export async function accountantMonth(period: string, executor: DbExecutor = db)
       : null,
     revenueSeries: o ? o.series.map((p) => ({ period: p.period, revenueCents: p.revenueCents })) : [],
     transactions: list,
-    invoices,
     totals: {
       inCents: list.filter((t) => t.amountCents > 0).reduce((s, t) => s + t.amountCents, 0),
       outCents: list.filter((t) => t.amountCents < 0).reduce((s, t) => s + t.amountCents, 0),

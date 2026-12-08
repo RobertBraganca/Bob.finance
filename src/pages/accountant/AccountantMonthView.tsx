@@ -29,26 +29,6 @@ export function AccountantMonthView({ month }: { month: AccountantMonth }) {
         </p>
       )}
 
-      <Card title="Notas fiscais emitidas" subtitle="As marcadas como feitas nas tarefas do mês, com o número quando informado">
-        {month.invoices.length === 0 ? (
-          <p className="muted" style={{ margin: 0, fontSize: 'var(--text-sm)' }}>Nenhuma nota marcada como emitida neste mês.</p>
-        ) : (
-          <ul className="stack stack--tight">
-            {month.invoices.map((n, i) => (
-              <li key={`${n.dueOn}-${i}`} className="row row--between" style={{ gap: 'var(--sp-2)' }}>
-                <span style={{ minWidth: 0, fontSize: 'var(--text-sm)' }}>
-                  {n.clientName ?? n.title}
-                  <span className="muted" style={{ display: 'block', fontSize: 'var(--text-xs)' }}>
-                    {fmtDate(n.dueOn)}
-                  </span>
-                </span>
-                <strong className="tabular">{n.reference ? `NF ${n.reference}` : 'sem número'}</strong>
-              </li>
-            ))}
-          </ul>
-        )}
-      </Card>
-
       <Card
         flush
         title="Extrato da conta PJ"

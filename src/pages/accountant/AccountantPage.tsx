@@ -52,7 +52,7 @@ export function AccountantPage() {
       const message = [
         `Olá! Segue o fechamento de ${periodLong(period)} da empresa.`,
         '',
-        `Resumo, notas emitidas e extrato (PDF): ${s1.data.signedUrl}`,
+        `Resumo e extrato (PDF): ${s1.data.signedUrl}`,
         `Extrato da conta PJ (CSV): ${s2.data.signedUrl}`,
         '',
         `Os links valem até ${expiresOn}.`,
@@ -163,7 +163,7 @@ export function AccountantPage() {
             )}
           </Card>
 
-          <Card title="Acesso do contador" subtitle="Login próprio, só leitura e só a parte da empresa: o mês, o extrato PJ, as notas e os pacotes">
+          <Card title="Acesso do contador" subtitle="Login próprio, só leitura e só a parte da empresa: o mês, o extrato PJ e os pacotes">
             <div className="stack">
               {users.isError ? (
                 <LoadError onRetry={() => users.refetch()} retrying={users.isFetching} />
