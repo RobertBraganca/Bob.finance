@@ -140,42 +140,31 @@ export function AnalysisTab() {
         {products.length === 0 ? (
           <EmptyState icon="cart" title="Nenhum preço registrado" body="Os preços aparecem aqui depois da primeira compra concluída." />
         ) : (
-          <div className="table-wrap">
-            <table className="table table--stack-mobile">
-              <thead>
-                <tr>
-                  <th scope="col">Produto</th>
-                  <th scope="col" className="table__num">Primeiro</th>
-                  <th scope="col" className="table__num">Último</th>
-                  <th scope="col" className="table__num">Variação</th>
-                  <th scope="col" className="table__num">Compras</th>
-                </tr>
-              </thead>
-              <tbody>
-                {products.map((p) => (
-                  <tr key={p.productId}>
-                    <td data-label="Produto">{p.name}</td>
-                    <td data-label="Primeiro" className="table__num">
-                      {money(p.firstUnitPriceCents)}/{p.unit}
-                    </td>
-                    <td data-label="Último" className="table__num">
-                      {money(p.lastUnitPriceCents)}/{p.unit}
-                    </td>
-                    <td
-                      data-label="Variação"
-                      className="table__num"
-                      style={{ color: p.change && p.change > 0 ? 'var(--delta-down)' : p.change && p.change < 0 ? 'var(--delta-up)' : undefined, fontWeight: 600 }}
-                    >
-                      {fmtChange(p.change)}
-                    </td>
-                    <td data-label="Compras" className="table__num">
-                      {p.history.length}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          // Linha compacta em vez de tabela (08/12/2026): no celular a tabela
+          // empilhada virava um cartão de cinco linhas por produto.
+          <ul className="grocery-list grocery-analysis-list" aria-label="Preço por produto">
+            {products.map((p) => (
+              <li key={p.productId} className="grocery-row">
+                <div className="grocery-row__main" style={{ cursor: 'default' }}>
+                  <span className="grocery-row__name">{p.name}</span>
+                  <span className="grocery-row__sub">
+                    {p.history.length < 2
+                      ? `${money(p.lastUnitPriceCents)}/${p.unit} · 1 compra`
+                      : `${money(p.firstUnitPriceCents)} → ${money(p.lastUnitPriceCents)}/${p.unit} · ${p.history.length} compras`}
+                  </span>
+                </div>
+                {/* Uma compra só não tem variação: nada à direita, em vez de um "0%" que não diz nada. */}
+                {p.history.length >= 2 && (
+                  <span
+                    className="numeral"
+                    style={{ fontWeight: 600, color: p.change && p.change > 0 ? 'var(--delta-down)' : p.change && p.change < 0 ? 'var(--delta-up)' : 'var(--ink-3)' }}
+                  >
+                    {fmtChange(p.change)}
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
         )}
       </Card>
 
@@ -183,44 +172,29 @@ export function AnalysisTab() {
         {!trips.data || trips.data.length === 0 ? (
           <EmptyState icon="clock" title="Nenhuma compra concluída" body="Cada compra concluída na aba No mercado entra aqui." />
         ) : (
-          <div className="table-wrap">
-            <table className="table table--stack-mobile">
-              <thead>
-                <tr>
-                  <th scope="col">Data</th>
-                  <th scope="col" className="table__num">Itens</th>
-                  <th scope="col" className="table__num">Lista</th>
-                  <th scope="col" className="table__num">Cobrado</th>
-                  <th scope="col">Vínculo</th>
-                </tr>
-              </thead>
-              <tbody>
-                {trips.data.map((t) => (
-                  <tr key={t.id}>
-                    <td data-label="Data">{date(t.purchasedOn)}</td>
-                    <td data-label="Itens" className="table__num">
-                      {t.itemCount}
-                    </td>
-                    <td data-label="Lista" className="table__num">
-                      {money(t.realCents)}
-                    </td>
-                    <td data-label="Cobrado" className="table__num">
-                      {t.transactionAmountCents === null ? '-' : money(Math.abs(t.transactionAmountCents))}
-                    </td>
-                    <td data-label="Vínculo">
-                      {t.transactionId === null ? (
-                        <Button size="sm" variant="quiet" icon="link" onClick={() => setLinking(t.id)}>
-                          Vincular
-                        </Button>
-                      ) : (
-                        <span className="badge badge--good">vinculada</span>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <ul className="grocery-list grocery-analysis-list" aria-label="Compras concluídas">
+            {trips.data.map((t) => (
+              <li key={t.id} className="grocery-row">
+                <div className="grocery-row__main" style={{ cursor: 'default' }}>
+                  <span className="grocery-row__name">{date(t.purchasedOn)}</span>
+                  <span className="grocery-row__sub">
+                    {t.itemCount} {t.itemCount === 1 ? 'item' : 'itens'}
+                    {t.transactionAmountCents !== null ? ` · cobrado ${money(Math.abs(t.transactionAmountCents))}` : ''}
+                  </span>
+                </div>
+                <div className="grocery-row__end">
+                  <strong className="numeral">{money(t.realCents)}</strong>
+                  {t.transactionId === null ? (
+                    <Button size="sm" variant="quiet" icon="link" onClick={() => setLinking(t.id)}>
+                      Vincular
+                    </Button>
+                  ) : (
+                    <span className="badge badge--good">vinculada</span>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ul>
         )}
       </Card>
 

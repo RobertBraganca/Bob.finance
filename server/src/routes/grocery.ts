@@ -2,6 +2,7 @@ import type { FastifyInstance, FastifyReply } from 'fastify'
 import { z } from 'zod'
 import * as grocery from '../services/grocery'
 import { todayIso } from '../core/dates'
+import { GROCERY_SECTION_KEYS, type GrocerySection } from '../core/grocery'
 
 /**
  * Lista de compras / Mercado (docs/specs/lista-de-compras). Mesmas rotas nas
@@ -14,13 +15,15 @@ const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
 const idParam = z.object({ id: z.coerce.number().int().positive() })
 const itemParams = z.object({ id: z.coerce.number().int().positive(), productId: z.coerce.number().int().positive() })
 const unit = z.enum(['un', 'kg', 'L'])
+const section = z.enum(GROCERY_SECTION_KEYS as [GrocerySection, ...GrocerySection[]])
 const quantity = z.number().positive().max(100_000)
 
 export const groceryBodies = {
-  productCreate: z.object({ name: z.string().trim().min(1).max(120), unit, defaultQty: quantity.optional() }),
+  productCreate: z.object({ name: z.string().trim().min(1).max(120), unit, section: section.optional(), defaultQty: quantity.optional() }),
   productPatch: z.object({
     name: z.string().trim().min(1).max(120).optional(),
     unit: unit.optional(),
+    section: section.optional(),
     defaultQty: quantity.optional(),
     archived: z.boolean().optional(),
   }),

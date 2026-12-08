@@ -251,6 +251,32 @@ celular, uma mão.
   offline, marcar mais itens, voltar online → concluir → vincular → conferir
   Análise.
 
+## Ajustes depois da primeira compra pelo app (08/12/2026)
+A compra de 08/12 feita pelo app somou R$ 22,43 a mais que o cupom. As causas
+viraram regra:
+- **Seção por produto** (`grocery_products.section`, texto com check:
+  hortifruti, acougue, padaria, laticinios, mercearia, bebidas, limpeza,
+  higiene, outros; ordem aproximada do caminho no mercado). Produto novo
+  recebe a sugerida pelo nome (`shared/grocery.ts#suggestSection`, regras
+  por começo de palavra, exceções primeiro); troca no modal do item, e vale
+  para o produto em todas as listas. Lista e No mercado agrupam por seção.
+- **Barra fixa no topo**: a busca filtra a lista e é onde se adiciona
+  (produtos do catálogo que casam, ou "Criar"); chips filtram por seção. A
+  busca ignora acento e caixa, exige todas as palavras e usa sinônimos
+  ("pasta" acha "Creme dental", a partir de 3 letras), para não nascer
+  duplicata.
+- **Checkbox abre o modal**: marcar direto usava o último preço e a
+  quantidade planejada e escondia preço novo e quantidade diferente.
+- **Item em kg tem "Valor da etiqueta"**: peso e total da etiqueta da
+  balança; o preço por kg sai de `unitPriceFromLabel`, que reproduz o total
+  da etiqueta. (A muçarela tinha entrado com o total no campo de preço/kg.)
+- **Análise em linhas compactas** no lugar das tabelas, que no celular
+  viravam um cartão de cinco linhas por produto; produto com uma compra só
+  não mostra variação.
+- Correção da compra de 08/12 pelo cupom e nomes genéricos (o preço é
+  comparado pelo nome, e a marca muda entre compras):
+  `scripts/grocery-fix-trip.ts` com `data/grocery-fix-2026-12-08.json`.
+
 ## Fora de escopo
 - Foto do cupom com leitura por IA e QR Code da NFC-e (evolução futura).
 - Mais de um supermercado / campo de loja.

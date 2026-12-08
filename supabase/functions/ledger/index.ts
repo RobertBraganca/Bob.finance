@@ -17,6 +17,7 @@ import * as cardSync from '../_shared/services/cardSync.ts'
 import * as txnService from '../_shared/services/transactions.ts'
 import * as budgetService from '../_shared/services/budget.ts'
 import * as grocery from '../_shared/services/grocery.ts'
+import { GROCERY_SECTION_KEYS, type GrocerySection } from '../_shared/core/grocery.ts'
 import { friendlyErrorMessage } from '../_shared/core/errors.ts'
 
 /**
@@ -574,6 +575,7 @@ app.post('/transactions/delete', async (c) => {
  * `insights` (/grocery-insights), que passa pelo cache de resposta.
  * ---------------------------------------------------------------- */
 const groceryUnit = z.enum(['un', 'kg', 'L'])
+const grocerySection = z.enum(GROCERY_SECTION_KEYS as [GrocerySection, ...GrocerySection[]])
 const groceryQty = z.number().positive().max(100_000)
 const groceryIsoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
 const groceryItemParams = z.object({ id: z.coerce.number().int().positive(), productId: z.coerce.number().int().positive() })
@@ -583,7 +585,7 @@ app.get('/grocery/products', async (c) => {
   return c.json({ products: await grocery.listProducts(archived === undefined ? {} : { archived: archived === 'true' }) })
 })
 app.post('/grocery/products', async (c) => {
-  const body = z.object({ name: z.string().trim().min(1).max(120), unit: groceryUnit, defaultQty: groceryQty.optional() }).parse(await c.req.json())
+  const body = z.object({ name: z.string().trim().min(1).max(120), unit: groceryUnit, section: grocerySection.optional(), defaultQty: groceryQty.optional() }).parse(await c.req.json())
   return c.json(await grocery.createProduct(body))
 })
 app.patch('/grocery/products/:id', async (c) => {
@@ -592,6 +594,7 @@ app.patch('/grocery/products/:id', async (c) => {
     .object({
       name: z.string().trim().min(1).max(120).optional(),
       unit: groceryUnit.optional(),
+      section: grocerySection.optional(),
       defaultQty: groceryQty.optional(),
       archived: z.boolean().optional(),
     })

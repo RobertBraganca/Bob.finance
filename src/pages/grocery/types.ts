@@ -1,4 +1,4 @@
-import type { BasketIndex, BasketPoint, GroceryUnit, TripTotals } from '@shared/grocery'
+import type { BasketIndex, BasketPoint, GrocerySection, GroceryUnit, TripTotals } from '@shared/grocery'
 
 /** Formas das respostas de /grocery e /grocery-insights (server/src/services/grocery.ts). */
 
@@ -6,6 +6,7 @@ export type GroceryProduct = {
   id: number
   name: string
   unit: GroceryUnit
+  section: GrocerySection
   defaultQty: number
   archived: boolean
   lastUnitPriceCents: number | null
@@ -17,6 +18,8 @@ export type GroceryItem = {
   productId: number
   name: string
   unit: GroceryUnit
+  /** ausente só no item que acabou de entrar pela fila offline: vale a do catálogo */
+  section?: GrocerySection
   plannedQty: number
   qty: number | null
   unitPriceCents: number | null

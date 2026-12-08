@@ -1,4 +1,5 @@
 import { sql } from 'drizzle-orm'
+import type { GrocerySection } from '../core/grocery'
 import {
   bigint,
   boolean,
@@ -1793,6 +1794,8 @@ export const groceryProducts = pgTable(
     nameKey: text('name_key').notNull(),
     unit: groceryUnitEnum('unit').notNull(),
     defaultQty: qty('default_qty').notNull().default(1),
+    /** seção do mercado (shared/grocery.ts#GROCERY_SECTIONS); a sugestão por nome fica no app */
+    section: text('section').$type<GrocerySection>().notNull().default('outros'),
     archived: boolean('archived').notNull().default(false),
     createdAt: text('created_at').notNull().default(now),
     updatedAt: text('updated_at').notNull().default(now),

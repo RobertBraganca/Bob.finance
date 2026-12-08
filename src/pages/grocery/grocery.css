@@ -198,7 +198,152 @@
   background: var(--surface-muted);
 }
 
-/* O botão fixo do assistente (52px no canto) cobria "Concluir compra": o rodapé abre espaço para ele. */
-body:has(.assistant-fab) .grocery-footer {
-  padding-bottom: calc(var(--sp-3) + 64px + env(safe-area-inset-bottom, 0px));
+/* O botão fixo do assistente fica no canto de baixo à direita: a linha de botões
+   do rodapé se afasta dele pela direita, em vez de o rodapé crescer ~100px para
+   baixo (08/12/2026: no celular sobrava espaço para um item da lista). */
+body:has(.assistant-fab) .grocery-footer__actions {
+  padding-right: 168px;
+}
+@media (max-width: 767.98px) {
+  body:has(.assistant-fab) .grocery-footer__actions {
+    padding-right: 64px;
+  }
+  .grocery-footer {
+    gap: var(--sp-1);
+    padding-top: var(--sp-2);
+  }
+  .grocery-footer__main {
+    font-size: var(--text-xl);
+  }
+}
+
+/* Barra fixa: busca que também adiciona, e chips de seção (08/12/2026). */
+.grocery-toolbar {
+  position: sticky;
+  top: 0;
+  z-index: 25;
+  background: var(--paper);
+  padding: var(--sp-2) 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  border-bottom: 1px solid var(--line);
+}
+.grocery-search {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-height: 44px;
+  padding: 0 var(--sp-2) 0 var(--sp-3);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-xl);
+  background: var(--surface);
+  color: var(--ink-3);
+}
+.grocery-search:focus-within {
+  outline: 2px solid var(--brand);
+  outline-offset: 1px;
+}
+.grocery-search__input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: var(--text-md);
+  color: var(--ink-1);
+  outline: none;
+}
+.grocery-suggest {
+  list-style: none;
+  margin: 0;
+  padding: var(--sp-1);
+  border: 1px solid var(--line);
+  border-radius: var(--r-xl);
+  background: var(--surface);
+  box-shadow: var(--shadow-pop);
+}
+.grocery-suggest__item {
+  width: 100%;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: 0 var(--sp-2);
+  border: 0;
+  border-radius: var(--r-lg);
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.grocery-suggest__item:hover,
+.grocery-suggest__item:focus-visible {
+  background: var(--surface-hover);
+  outline: none;
+}
+.grocery-suggest__item--new {
+  font-weight: 600;
+}
+.grocery-chips {
+  display: flex;
+  gap: var(--sp-2);
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding-bottom: 2px;
+}
+.grocery-chips::-webkit-scrollbar {
+  display: none;
+}
+.grocery-chip {
+  flex: none;
+  min-height: 36px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 var(--sp-3);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-pill);
+  background: var(--surface);
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+.grocery-chip[aria-pressed='true'] {
+  background: var(--ink-1);
+  border-color: var(--ink-1);
+  color: var(--paper);
+}
+.grocery-chip__count {
+  font-weight: 500;
+  color: inherit;
+  font-variant-numeric: tabular-nums;
+}
+.grocery-section__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin: var(--sp-3) 0 0;
+  padding-bottom: var(--sp-1);
+  border-bottom: 1px solid var(--line);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+}
+.grocery-section__head:first-child {
+  margin-top: 0;
+}
+
+/* Listas da Análise dentro de card sem padding (flush). */
+.grocery-analysis-list {
+  padding: 0 var(--sp-5) var(--sp-2);
+}
+/* O campo já tem o botão de limpar do app: some o "x" nativo do navegador. */
+.grocery-search__input::-webkit-search-cancel-button {
+  display: none;
 }

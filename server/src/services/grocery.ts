@@ -10,11 +10,13 @@ import {
   normalizeName,
   priceChange,
   rankLinkCandidates,
+  suggestSection,
   tripTotals,
   type BasketIndex,
   type BasketPoint,
   type BasketTrip,
   type CalcItem,
+  type GrocerySection,
   type GroceryUnit,
   type PricePoint,
   type TripTotals,
@@ -47,6 +49,7 @@ export type GroceryProduct = {
   id: number
   name: string
   unit: GroceryUnit
+  section: GrocerySection
   defaultQty: number
   archived: boolean
   lastUnitPriceCents: number | null
@@ -57,6 +60,7 @@ export type GroceryItem = CalcItem & {
   id: number
   name: string
   unit: GroceryUnit
+  section: GrocerySection
   clientRev: number
 }
 
@@ -115,6 +119,7 @@ export async function listProducts(options: { archived?: boolean } = {}, executo
     id: p.id,
     name: p.name,
     unit: p.unit,
+    section: p.section,
     defaultQty: p.defaultQty,
     archived: p.archived,
     lastUnitPriceCents: last.get(p.id)?.unitPriceCents ?? null,
@@ -122,7 +127,8 @@ export async function listProducts(options: { archived?: boolean } = {}, executo
   }))
 }
 
-export type ProductInput = { name: string; unit: GroceryUnit; defaultQty?: number }
+/** Sem `section`, vale a sugerida pelo nome (core/grocery#suggestSection). */
+export type ProductInput = { name: string; unit: GroceryUnit; section?: GrocerySection; defaultQty?: number }
 
 /** Cria o produto; nome já existente (normalizado) devolve o existente, desarquivado. */
 export async function createProduct(input: ProductInput, executor: DbExecutor = db) {
@@ -138,13 +144,13 @@ export async function createProduct(input: ProductInput, executor: DbExecutor = 
   }
   const [product] = await executor
     .insert(groceryProducts)
-    .values({ name, nameKey, unit: input.unit, defaultQty: input.defaultQty ?? 1 })
+    .values({ name, nameKey, unit: input.unit, section: input.section ?? suggestSection(name), defaultQty: input.defaultQty ?? 1 })
     .returning()
   if (!product) throw new Error('insert de grocery_products não devolveu linha')
   return { product, created: true }
 }
 
-export type ProductPatch = { name?: string; unit?: GroceryUnit; defaultQty?: number; archived?: boolean }
+export type ProductPatch = { name?: string; unit?: GroceryUnit; section?: GrocerySection; defaultQty?: number; archived?: boolean }
 
 export async function updateProduct(id: number, patch: ProductPatch, executor: DbExecutor = db) {
   const [current] = await executor.select().from(groceryProducts).where(eq(groceryProducts.id, id))
@@ -169,6 +175,7 @@ export async function updateProduct(id: number, patch: ProductPatch, executor: D
     if (priced) throw new GroceryError(409, 'Este produto já tem preço no histórico. Crie outro produto para a nova unidade.')
     set.unit = patch.unit
   }
+  if (patch.section !== undefined) set.section = patch.section
   if (patch.defaultQty !== undefined) set.defaultQty = patch.defaultQty
   if (patch.archived !== undefined) set.archived = patch.archived
   if (Object.keys(set).length === 0) return current
@@ -189,6 +196,7 @@ async function loadTrip(id: number, executor: DbExecutor): Promise<GroceryTrip |
       productId: groceryTripItems.productId,
       name: groceryProducts.name,
       unit: groceryProducts.unit,
+      section: groceryProducts.section,
       plannedQty: groceryTripItems.plannedQty,
       qty: groceryTripItems.qty,
       unitPriceCents: groceryTripItems.unitPriceCents,
@@ -274,7 +282,7 @@ export async function createTrip(input: { from: 'empty' | 'last' }, executor: Db
  * itens entram marcados, com o preço do cupom.
  */
 export async function importDoneTrip(
-  input: { purchasedOn: string; items: Array<{ name: string; unit: GroceryUnit; qty: number; unitPriceCents: number }> },
+  input: { purchasedOn: string; items: Array<{ name: string; unit: GroceryUnit; section?: GrocerySection; qty: number; unitPriceCents: number }> },
   executor: DbExecutor = db,
 ): Promise<GroceryTrip> {
   if (input.items.length === 0) throw new GroceryError(422, 'A compra precisa de pelo menos um item.')
@@ -285,7 +293,7 @@ export async function importDoneTrip(
   if (!trip) throw new Error('insert de grocery_trips não devolveu linha')
   const seen = new Set<number>()
   for (const item of input.items) {
-    const { product } = await createProduct({ name: item.name, unit: item.unit }, executor)
+    const { product } = await createProduct({ name: item.name, unit: item.unit, section: item.section }, executor)
     if (product.unit !== item.unit) throw new GroceryError(409, `${item.name}: já existe em ${product.unit}, a compra pede ${item.unit}.`)
     if (seen.has(product.id)) throw new GroceryError(422, `${item.name} aparece duas vezes: some as quantidades numa linha só.`)
     seen.add(product.id)

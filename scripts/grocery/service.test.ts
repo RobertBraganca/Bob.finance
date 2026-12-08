@@ -24,7 +24,9 @@ const loaded = hasDb
     }
   : null
 
-const MIGRATION = readFileSync(new URL('../../supabase/migrations/20261125120000_grocery.sql', import.meta.url), 'utf8')
+const MIGRATION = ['20261125120000_grocery.sql', '20261208120000_grocery_sections.sql']
+  .map((name) => readFileSync(new URL(`../../supabase/migrations/${name}`, import.meta.url), 'utf8'))
+  .join(';\n')
 class Rollback extends Error {}
 type Tx = import('../../server/src/db/client').DbExecutor
 
@@ -74,6 +76,21 @@ describe('lista de compras no banco (rollback)', { skip }, () => {
       const [row] = await g.listProducts({}, tx)
       assert.equal(row?.archived, false)
       assert.equal(row?.unit, 'un')
+    })
+  })
+
+  test('seção: sugerida pelo nome, escolhida quando informada, editável e no item da lista', async () => {
+    await inRollback(async (tx) => {
+      const g = loaded!.grocery
+      const banana = (await g.createProduct({ name: 'Banana prata', unit: 'kg' }, tx)).product
+      assert.equal(banana.section, 'hortifruti')
+      const copos = (await g.createProduct({ name: 'Copos 300ml', unit: 'un', section: 'limpeza' }, tx)).product
+      assert.equal(copos.section, 'limpeza')
+      await g.updateProduct(copos.id, { section: 'outros' }, tx)
+      const trip = await g.createTrip({ from: 'empty' }, tx)
+      await g.putItem(trip.id, copos.id, { plannedQty: 1, qty: null, unitPriceCents: null, checked: false, clientRev: 1 }, tx)
+      assert.equal((await g.getActiveTrip(tx))!.items[0]?.section, 'outros')
+      assert.equal((await g.listProducts({}, tx)).find((p) => p.id === banana.id)?.section, 'hortifruti')
     })
   })
 
