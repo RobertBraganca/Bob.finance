@@ -6,20 +6,26 @@ import { AnalysisTab } from './AnalysisTab'
 import { LinkModal } from './LinkModal'
 import { ListTab } from './ListTab'
 import { ShoppingTab } from './ShoppingTab'
+import { WishlistTab } from './wishlist/WishlistTab'
 import { useActiveTrip, useBudget, useProducts, useTripItems } from './useGrocery'
 import './grocery.css'
 
-type Tab = 'lista' | 'mercado' | 'analise'
+type Tab = 'lista' | 'mercado' | 'desejos' | 'painel'
 const TABS: Array<{ value: Tab; label: string }> = [
   { value: 'lista', label: 'Lista' },
   { value: 'mercado', label: 'No mercado' },
-  { value: 'analise', label: 'Análise' },
+  { value: 'desejos', label: 'Desejos' },
+  { value: 'painel', label: 'Painel' },
 ]
+/** Links antigos: a aba Análise virou Painel (08/12/2026). */
+const TAB_ALIASES: Record<string, Tab> = { analise: 'painel' }
 
 /**
- * Mercado (docs/specs/lista-de-compras): a lista montada em casa, o total em
- * tempo real no supermercado contra o teto do mês e, com o histórico, quanto
- * a mesma cesta encareceu. A compra nunca cria lançamento: o gasto real vem do
+ * Compras (era Mercado até 08/12/2026). Mercado (docs/specs/lista-de-compras):
+ * a lista montada em casa, o total em tempo real no supermercado contra o teto
+ * do mês e, com o histórico, quanto a mesma cesta encareceu. Desejos
+ * (docs/specs/lista-de-desejos): compras planejadas, pessoais ou da casa, que
+ * entram no Painel junto com o mercado. A compra nunca cria lançamento: o gasto real vem do
  * Open Finance e a compra só se vincula a ele. Sem `?aba=`, abre em "No
  * mercado" se houver compra em andamento, senão em "Lista".
  */
@@ -32,7 +38,8 @@ export function GroceryPage() {
   const tripItems = useTripItems(trip)
   const [linking, setLinking] = useState<number | null>(null)
 
-  const requested = params.get('aba') as Tab | null
+  const raw = params.get('aba')
+  const requested = (raw && (TAB_ALIASES[raw] ?? raw)) as Tab | null
   const tab: Tab = requested && TABS.some((t) => t.value === requested) ? requested : trip?.status === 'shopping' ? 'mercado' : 'lista'
   const go = (next: Tab) => setParams((p) => {
     const copy = new URLSearchParams(p)
@@ -42,12 +49,14 @@ export function GroceryPage() {
 
   return (
     <>
-      <PageHeader title="Mercado" subtitle="Lista de compras com o total na hora e o preço de cada produto ao longo do tempo" />
+      <PageHeader title="Compras" subtitle="Lista do mercado com o total na hora, lista de desejos e o painel do que se gasta" />
       <div className="page">
         <div className="stack">
-          <Segmented<Tab> ariaLabel="Seções do Mercado" value={tab} onChange={go} options={TABS} />
-          {tab === 'analise' ? (
-            <AnalysisTab />
+          <Segmented<Tab> ariaLabel="Seções de Compras" value={tab} onChange={go} options={TABS} />
+          {tab === 'painel' ? (
+            <AnalysisTab onOpenWishlist={() => go('desejos')} />
+          ) : tab === 'desejos' ? (
+            <WishlistTab />
           ) : active.isError ? (
             <LoadError onRetry={() => void active.refetch()} retrying={active.isFetching} />
           ) : active.isLoading ? (

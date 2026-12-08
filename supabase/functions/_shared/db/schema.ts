@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm'
 import type { GrocerySection } from '../core/grocery.ts'
+import type { WishlistPriority, WishlistScope, WishlistStatus } from '../core/wishlist.ts'
 import {
   bigint,
   boolean,
@@ -1850,3 +1851,31 @@ export const grocerySettings = pgTable('grocery_settings', {
   categoryId: int('category_id').references(() => categories.id, { onDelete: 'set null' }),
   updatedAt: text('updated_at').notNull().default(now),
 })
+
+/* ------------------------------------------------------------------ *
+ * Lista de desejos em Compras (docs/specs/lista-de-desejos): compras
+ * planejadas, pessoais ou da casa. Nunca cria lançamento; ao comprar, pode
+ * apontar para o lançamento real.
+ * ------------------------------------------------------------------ */
+export const wishlistItems = pgTable(
+  'wishlist_items',
+  {
+    id: id(),
+    name: text('name').notNull(),
+    scope: text('scope').$type<WishlistScope>().notNull().default('pessoal'),
+    priority: text('priority').$type<WishlistPriority>().notNull().default('media'),
+    estimatedCents: int('estimated_cents'),
+    /** mês em que se quer comprar (YYYY-MM) */
+    targetMonth: text('target_month'),
+    url: text('url'),
+    notes: text('notes'),
+    status: text('status').$type<WishlistStatus>().notNull().default('wanted'),
+    boughtOn: text('bought_on'),
+    paidCents: int('paid_cents'),
+    /** o lançamento real da compra; o desejo nunca cria lançamento */
+    transactionId: int('transaction_id').references(() => transactions.id, { onDelete: 'set null' }),
+    createdAt: text('created_at').notNull().default(now),
+    updatedAt: text('updated_at').notNull().default(now),
+  },
+  (t) => [uniqueIndex('wishlist_items_transaction_id_key').on(t.transactionId), index('wishlist_items_status_idx').on(t.status, t.targetMonth)],
+)

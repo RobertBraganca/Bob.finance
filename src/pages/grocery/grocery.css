@@ -347,3 +347,15 @@ body:has(.assistant-fab) .grocery-footer__actions {
 .grocery-search__input::-webkit-search-cancel-button {
   display: none;
 }
+
+/* Lista de desejos (docs/specs/lista-de-desejos). Destinatário no formulário é um
+   radiogroup com o mesmo desenho dos chips; o filtro rola sem empurrar o botão. */
+.grocery-chip[aria-checked='true'] {
+  background: var(--ink-1);
+  border-color: var(--ink-1);
+  color: var(--paper);
+}
+.wish-filter {
+  flex: 1 1 0;
+  min-width: 0;
+}

@@ -7,16 +7,19 @@ import { Button, Card, EmptyState, KpiTile, LoadError, Segmented, Select, Skelet
 import { AnnualPaceChart } from '../../components/charts/AnnualPaceChart'
 import { BasketIndexChart } from '../../components/charts/GroceryCharts'
 import { LinkModal } from './LinkModal'
+import { WishlistPanel } from './wishlist/WishlistPanel'
 import { groceryKeys } from './useGrocery'
 import { fmtChange, fmtIndex, type GroceryAnalytics, type ProductTrend, type TripSummary } from './types'
 
 type Sort = 'up' | 'down' | 'name'
 
 /**
- * Quanto se gasta com mercado no ano (o real, do ledger) e quanto a mesma
- * cesta de produtos encareceu (índice de cesta fixa, a partir das listas).
+ * Painel de Compras. Mercado: quanto se gasta no ano (o real, do ledger) e
+ * quanto a mesma cesta de produtos encareceu (índice de cesta fixa, a partir
+ * das listas). Lista de desejos: o que está planejado, por mês, e o que já foi
+ * comprado no ano (docs/specs/lista-de-desejos).
  */
-export function AnalysisTab() {
+export function AnalysisTab({ onOpenWishlist }: { onOpenWishlist: () => void }) {
   const thisYear = todayIso().slice(0, 4)
   const [year, setYear] = useState(thisYear)
   const [sort, setSort] = useState<Sort>('up')
@@ -41,7 +44,10 @@ export function AnalysisTab() {
   return (
     <div className="stack stack--loose">
       <div className="row row--between row--wrap">
-        <span className="muted">Gasto real vem dos lançamentos; preços e índice vêm das listas concluídas.</span>
+        <span className="stack stack--tight">
+          <h2 className="card__title">Mercado</h2>
+          <span className="muted">Gasto real vem dos lançamentos; preços e índice vêm das listas concluídas.</span>
+        </span>
         <Select<string> value={year} onChange={(v) => v && setYear(v)} options={years.map((y) => ({ value: y, label: y }))} toolbar ariaLabel="Ano" />
       </div>
 
@@ -119,6 +125,8 @@ export function AnalysisTab() {
           />
         </Card>
       </div>
+
+      <WishlistPanel year={year} onOpenList={onOpenWishlist} />
 
       <Card
         flush
