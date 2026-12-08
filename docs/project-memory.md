@@ -1849,3 +1849,92 @@ receita líquida; markup = preço ÷ custo).
 - **Observação**: na série desde o início há um salto entre o último mês
   reconstruído e o primeiro com foto (out/2026). A reconstrução não tem os
   cartões; é a diferença que o `historyNote` já explica no subtítulo.
+
+## 13/11/2026 — Histórico antigo, saques da Hostinger e da Wbuy
+
+- **Por que 2019–2024 parece faltar dado (só diagnóstico, nada mudou)**:
+  - os ajustes de saldo lançados em out–nov/2026 deslocam todos os meses
+    anteriores: Nubank PF +1.423,51, PicPay +2.590,06, PJ −666,41;
+  - buracos entre o fim dos CSV e o começo do Open Finance: PicPay e Inter
+    abr→mai/2026 (07/04 e 08/04 até 21/05), PJ 18→24/09, PF 22→24/09;
+  - o saldo inicial da Nubank PF está −584,67;
+  - investimentos só existem a partir de 13/05/2022;
+  - o gráfico de Minha empresa é fixo em 12 meses
+    (`company.ts`, `first = addMonths(period, -11)`), e "reconstruído" quer
+    dizer "calculado pelos lançamentos" (saldo inicial + transações até a
+    data), não que faltou o CSV.
+- **Proposta, parada à espera do usuário** (ele respondeu "entendi"):
+  exportar os extratos dos buracos para importar e redatar o que sobrar dos
+  ajustes; informar o saldo real do começo da Nubank PF; confirmar se havia
+  investimento antes de 2022. Código opcional: seletor de período no gráfico
+  de Minha empresa e trocar "reconstruído" por "calculado pelos lançamentos".
+- **Saque da Hostinger (feito no banco, a pedido do usuário)**: US$ 132,58
+  pagos no PayPal em 20/12 e mandados para a Nubank PF (sem conta nova para
+  o PayPal). Lançamento **pendente** 11345 na Nubank PF, 20/12/2026,
+  R$ 715,37, categoria Comissões (#103), `partner_platform_id` 3, com nota da
+  conta (cotação de 13/11 de 5,65 menos ~4,5% de spread). Para o saldo da
+  plataforma fechar com o saque, entrou o ajuste de comissão id 12
+  (R$ 38,89, 13/11/2026); saldo da Hostinger no app = R$ 715,37 até o
+  lançamento ser confirmado.
+- **Pendência**: quando o dinheiro cair, trocar o valor do 11345 e do ajuste
+  12 pelo real e tirar o pendente (o usuário avisa o valor).
+- **Saque da Wbuy (feito no banco)**: o dinheiro já tinha entrado pelo Open
+  Finance (lançamento 11344, Nubank PJ, 22/10/2026, R$ 73,51, "Transferência
+  Recebida | WBUY LOJAS VIRTUAIS", estava sem categoria). Em vez de criar
+  outro, ligado à Wbuy (`partner_platform_id` 2) e categorizado em Comissões
+  (#103) via `setCategory` com aprendizado. Saldo da Wbuy = 0. Como caiu na
+  PJ, conta como receita bruta na DRE de out/2026.
+- **Regra que ficou**: saque de plataforma parceira que já veio pelo Open
+  Finance se registra ligando o lançamento existente à plataforma, nunca
+  criando outro.
+
+## 08/12/2026 — Compras: lista de desejos e Mercado renomeado (PR #50)
+
+- **Pedido**: wishlist para planejar compras pessoais e da casa, integrada ao
+  painel, e a seção Mercado passar a se chamar Compras. Depois, mais três
+  destinatários: Pets (os gatos), Bebê (a filha) e Rafa (compras para a noiva).
+- **Navegação**: menu lateral e menu inferior do celular dizem "Compras", rota
+  `/compras`; `/mercado` redireciona mantendo `?aba=`. Abas: Lista, No
+  mercado, Desejos (nova) e Painel (era Análise; `?aba=analise` abre o Painel).
+- **Dados**: tabela `wishlist_items` (escopo `pessoal`/`casa`/`pets`/`bebe`/
+  `rafa`, prioridade, `estimated_cents`, `target_month`, link, observação,
+  `status` wanted/bought, `paid_cents`, `bought_on`, `transaction_id` único com
+  `on delete set null`). Como no mercado, o desejo nunca cria lançamento: ao
+  comprar grava valor pago e data e pode apontar para o lançamento real
+  (candidatos: saídas de 3 dias antes a 7 depois, valor mais perto do pago).
+- **Código**: serviço `_shared/services/wishlist.ts` (espelho em `server/src`),
+  rotas `/wishlist/**` na `ledger` e no Fastify; conta pura em
+  `shared/wishlist.ts` (reserva mensal = estimativa ÷ meses até o alvo,
+  próximos 3 meses com atrasados, plano por mês, comprado no ano). O resumo do
+  Painel é calculado no navegador sobre `GET /wishlist`, sem rota de insights.
+  Filtro e formulário usam chips (cinco destinatários não cabem num Segmented
+  no celular); no gráfico, um quinto destinatário com valor dobra em "Outros".
+  Spec: `docs/specs/lista-de-desejos/spec.md`. Testes: `npm run test:wishlist`
+  (12 puros + 5 de banco em transação desfeita).
+- **Migrações (aplicadas por Claude com o OK do usuário)**: `20261208150000_wishlist`
+  e `20261208160000_wishlist_scopes`, cada uma aplicada pelo cliente Node e
+  registrada à mão em `supabase_migrations.schema_migrations`.
+- **`supabase db push` não serve hoje**: o histórico remoto tem
+  `20261007190000_add_settled_transaction_to_debt_payments` sem arquivo local,
+  e a pasta tem `20260828113852` e `20260829200000` sem registro remoto
+  (aplicadas à mão na época). Não usar o `migration repair --status reverted`
+  que a CLI sugere. Alinhar o histórico é uma rodada separada. A CLI também
+  precisa de `SUPABASE_DB_PASSWORD`: passar pelo Node
+  (`process.loadEnvFile()` + `execSync`), nunca com `source`.
+- **Dados (a pedido do usuário, via sessão principal)**: pesquisa custo-benefício
+  no Mercado Livre e Shopee sobre a planilha `Wishlist Casa.xlsx`. Oito itens
+  trocaram para o ML (lâmpadas, kit de 10 travas antitombamento no lugar de 3
+  kits, prateleiras, porta-temperos, arranhador, tapete coletor, luminárias
+  noturnas, tatame bege); cabides e lixeira ficaram na loja original. Entraram
+  9 itens de manutenção do PC (soprador Vedo, filtros magnéticos, pulseira
+  antiestática, isopropílico, iClamper, chave elétrica, MX-4, pincéis, velcro)
+  e um kit de travas e protetores de quina para a bebê. 44 desejos no app
+  (casa 23, pessoal 10, bebê 6, pets 5); mês-alvo: "Agora" = dez/2026, "Em
+  seguida" = jan/2027, "Depois" = mar/2027. Planilha nova em
+  `Downloads/Wishlist Casa (atualizada 08-12).xlsx` (a original intacta). A
+  Shopee quase não aparece no WebSearch e saiu mais cara nos sopradores; a API
+  do ML é bloqueada pelo classificador e o ML no navegador pede login.
+- **Entregue**: PR #50, merge `2adf0b3` (rebase sobre o #49, conflito em
+  `App.tsx` resolvido mantendo a remoção de Tarefas). `ledger` e `insights`
+  republicadas pelo usuário a partir do `main`. Typecheck, `vite build` e
+  testes passaram; a tela não foi vista no navegador (o app local pede login).
