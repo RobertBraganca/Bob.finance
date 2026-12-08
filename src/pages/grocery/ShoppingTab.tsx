@@ -1,21 +1,24 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { subtotalCents } from '@shared/grocery'
 import { api, ApiError } from '../../lib/api'
 import { money } from '../../lib/format'
 import { todayIso } from '../../lib/period'
 import { Button, Card, EmptyState, Field, Icon, Modal, TextInput, useToast } from '../../components/ui'
-import { AddProduct } from './AddProduct'
 import { ItemModal } from './ItemModal'
+import { ListToolbar } from './ListToolbar'
 import { BudgetFooter, PriceChange, SyncIndicator } from './parts'
+import { sectionOf, visibleGroups, type SectionFilter } from './sections'
 import { groceryKeys, type useTripItems } from './useGrocery'
 import { fmtQty, type GroceryBudget, type GroceryItem, type GroceryProduct, type GroceryTrip } from './types'
 
 type TripItems = ReturnType<typeof useTripItems>
 
 /**
- * No mercado: toque no item para digitar quantidade e preço, e o total do
- * carrinho sobe na hora. Pendentes no topo; o que já está no carrinho desce.
+ * No mercado: toque no item (ou no checkbox) para conferir preço e
+ * quantidade, e o total do carrinho sobe na hora. Pendentes no topo,
+ * agrupados por seção; o que já está no carrinho desce. A busca no topo
+ * filtra e adiciona item fora da lista.
  */
 export function ShoppingTab({
   trip,
@@ -38,6 +41,9 @@ export function ShoppingTab({
   const [editing, setEditing] = useState<GroceryItem | null>(null)
   const [finishing, setFinishing] = useState(false)
   const [purchasedOn, setPurchasedOn] = useState(todayIso())
+  const [query, setQuery] = useState('')
+  const [filter, setFilter] = useState<SectionFilter>('todas')
+  const catalog = useMemo(() => new Map(products.map((p) => [p.id, p])), [products])
 
   const start = useMutation({
     mutationFn: () => api.post<GroceryTrip>(`/grocery/trips/${trip!.id}/status`, { status: 'shopping' }),
@@ -79,14 +85,20 @@ export function ShoppingTab({
   }
 
   const { items, totals, setItem } = tripItems
-  const pending = items.filter((i) => !i.checked).sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))
-  const done = items.filter((i) => i.checked).sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))
-  const inList = new Set(items.map((i) => i.productId))
+  const pending = items.filter((i) => !i.checked)
+  const pendingGroups = visibleGroups(pending, catalog, query, filter)
+  const done = visibleGroups(
+    items.filter((i) => i.checked),
+    catalog,
+    query,
+    filter,
+  ).flatMap((g) => g.items)
 
+  // Marcar sempre passa pelo modal (08/12/2026): marcar direto com o último
+  // preço e a quantidade planejada escondia preço novo e quantidade diferente.
   const toggle = (item: GroceryItem) => {
     if (item.checked) setItem(item, { checked: false })
-    else if (item.unitPriceCents === null && item.lastUnitPriceCents === null) setEditing(item)
-    else setItem(item, { checked: true, qty: item.qty ?? item.plannedQty, unitPriceCents: item.unitPriceCents ?? item.lastUnitPriceCents })
+    else setEditing(item)
   }
 
   const row = (item: GroceryItem) => {
@@ -122,8 +134,42 @@ export function ShoppingTab({
     )
   }
 
+  const editingItem = editing
+    ? (() => {
+        // Item recém-adicionado só existe na fila, sem o último preço: usa o do catálogo.
+        const found = items.find((i) => i.productId === editing.productId)
+        const base = found ? { ...found, lastUnitPriceCents: found.lastUnitPriceCents ?? editing.lastUnitPriceCents } : editing
+        return { ...base, section: sectionOf(base, catalog) }
+      })()
+    : null
+
   return (
     <div className="stack">
+      <ListToolbar
+        items={items}
+        products={products}
+        catalog={catalog}
+        query={query}
+        onQuery={setQuery}
+        filter={filter}
+        onFilter={setFilter}
+        onAdd={(p) => {
+          const item: GroceryItem = {
+            productId: p.id,
+            name: p.name,
+            unit: p.unit,
+            section: p.section,
+            plannedQty: p.defaultQty,
+            qty: null,
+            unitPriceCents: null,
+            checked: false,
+            clientRev: 0,
+            lastUnitPriceCents: p.lastUnitPriceCents,
+          }
+          setItem(item, { plannedQty: p.defaultQty })
+          setEditing(item)
+        }}
+      />
       {trip.status === 'planning' && (
         <Card muted>
           <div className="row row--between row--wrap">
@@ -134,31 +180,19 @@ export function ShoppingTab({
           </div>
         </Card>
       )}
-      <Card
-        title={pending.length ? `Faltam ${pending.length}` : 'Tudo no carrinho'}
-        actions={<SyncIndicator status={tripItems.status} pending={tripItems.pending} />}
-      >
-        {pending.length > 0 && <ul className="grocery-list">{pending.map(row)}</ul>}
-        <AddProduct
-          label="Item fora da lista"
-          products={products}
-          excludeIds={inList}
-          onAdd={(p) => {
-            const item: GroceryItem = {
-              productId: p.id,
-              name: p.name,
-              unit: p.unit,
-              plannedQty: p.defaultQty,
-              qty: null,
-              unitPriceCents: null,
-              checked: false,
-              clientRev: 0,
-              lastUnitPriceCents: p.lastUnitPriceCents,
-            }
-            setItem(item, { plannedQty: p.defaultQty })
-            setEditing(item)
-          }}
-        />
+      <Card title={pending.length ? `Faltam ${pending.length}` : 'Tudo no carrinho'} actions={<SyncIndicator status={tripItems.status} pending={tripItems.pending} />}>
+        {pendingGroups.map((group) => (
+          <section key={group.section} aria-label={group.label}>
+            <h3 className="grocery-section__head">
+              <span>{group.label}</span>
+              <span>
+                {group.items.length} {group.items.length === 1 ? 'falta' : 'faltam'}
+              </span>
+            </h3>
+            <ul className="grocery-list">{group.items.map(row)}</ul>
+          </section>
+        ))}
+        {pending.length > 0 && pendingGroups.length === 0 && <p className="muted">Nenhum pendente com esse filtro.</p>}
       </Card>
       {done.length > 0 && (
         <Card title={`No carrinho (${done.length})`}>
@@ -167,23 +201,17 @@ export function ShoppingTab({
       )}
 
       <BudgetFooter mode="store" totals={totals} budget={budget}>
-        <div className="row row--between row--wrap">
-          <Button variant="quiet" icon="list" onClick={onGoToList}>
-            Editar lista
-          </Button>
+        <div className="row row--between row--wrap grocery-footer__actions">
+          <Button variant="quiet" icon="list" title="Editar lista" onClick={onGoToList} />
           <Button variant="primary" icon="check" disabled={totals.checkedCount === 0} onClick={() => setFinishing(true)}>
             Concluir compra
           </Button>
         </div>
       </BudgetFooter>
 
-      {editing && (
+      {editing && editingItem && (
         <ItemModal
-          item={(() => {
-            // Item recém-adicionado só existe na fila, sem o último preço: usa o do catálogo.
-            const found = items.find((i) => i.productId === editing.productId)
-            return found ? { ...found, lastUnitPriceCents: found.lastUnitPriceCents ?? editing.lastUnitPriceCents } : editing
-          })()}
+          item={editingItem}
           onClose={() => setEditing(null)}
           onUncheck={() => {
             setItem(editing, { checked: false })

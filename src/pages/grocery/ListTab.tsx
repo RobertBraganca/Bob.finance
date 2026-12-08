@@ -1,19 +1,21 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { subtotalCents } from '@shared/grocery'
 import { api, ApiError } from '../../lib/api'
 import { money } from '../../lib/format'
 import { Button, Card, ConfirmDeleteModal, EmptyState, useToast } from '../../components/ui'
-import { AddProduct } from './AddProduct'
+import { ListToolbar } from './ListToolbar'
 import { BudgetFooter, SyncIndicator, qtyStep } from './parts'
+import { visibleGroups, type SectionFilter } from './sections'
 import { groceryKeys, type useTripItems } from './useGrocery'
 import { fmtQty, type GroceryBudget, type GroceryProduct, type GroceryTrip } from './types'
 
 type TripItems = ReturnType<typeof useTripItems>
 
 /**
- * Montar a lista em casa: produtos e quantidades, com o previsto calculado
- * pelos últimos preços pagos e o quanto sobra do teto do mês.
+ * Montar a lista em casa: produtos e quantidades, agrupados por seção, com o
+ * previsto calculado pelos últimos preços pagos e o quanto sobra do teto do
+ * mês. A busca no topo filtra e adiciona.
  */
 export function ListTab({
   trip,
@@ -31,6 +33,9 @@ export function ListTab({
   const toast = useToast()
   const queryClient = useQueryClient()
   const [discarding, setDiscarding] = useState(false)
+  const [query, setQuery] = useState('')
+  const [filter, setFilter] = useState<SectionFilter>('todas')
+  const catalog = useMemo(() => new Map(products.map((p) => [p.id, p])), [products])
   const refresh = () => queryClient.invalidateQueries({ queryKey: groceryKeys.active })
   const fail = (fallback: string) => (e: unknown) => toast(e instanceof ApiError ? e.message : fallback, 'error')
 
@@ -82,73 +87,98 @@ export function ListTab({
   }
 
   const { items, totals, setItem, removeItem } = tripItems
-  const inList = new Set(items.map((i) => i.productId))
-  const sorted = [...items].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))
+  const groups = visibleGroups(items, catalog, query, filter)
+  const filtered = query.trim() !== '' || filter !== 'todas'
 
   return (
     <div className="stack">
+      <ListToolbar
+        items={items}
+        products={products}
+        catalog={catalog}
+        query={query}
+        onQuery={setQuery}
+        filter={filter}
+        onFilter={setFilter}
+        onAdd={(p) => setItem({ productId: p.id, name: p.name, unit: p.unit }, { plannedQty: p.defaultQty })}
+      />
       <Card
         title="Lista"
         subtitle={trip.status === 'shopping' ? 'Compra em andamento: o que mudar aqui aparece na aba No mercado.' : `${items.length} ${items.length === 1 ? 'produto' : 'produtos'}`}
         actions={<SyncIndicator status={tripItems.status} pending={tripItems.pending} />}
       >
-        <AddProduct
-          products={products}
-          excludeIds={inList}
-          onAdd={(p) => setItem({ productId: p.id, name: p.name, unit: p.unit }, { plannedQty: p.defaultQty })}
-        />
-        {sorted.length === 0 ? (
-          <p className="muted">Nenhum produto ainda. Comece digitando acima.</p>
+        {items.length === 0 ? (
+          <p className="muted">Nenhum produto ainda. Digite na busca acima para adicionar.</p>
+        ) : groups.length === 0 ? (
+          <p className="muted">Nada na lista com esse filtro{query.trim() ? `. Para adicionar “${query.trim()}”, use a sugestão acima.` : '.'}</p>
         ) : (
-          <ul className="grocery-list">
-            {sorted.map((item) => {
-              const step = qtyStep(item.unit)
-              return (
-                <li key={item.productId} className="grocery-row">
-                  <div className="grocery-row__main" style={{ cursor: 'default' }}>
-                    <span className="grocery-row__name">{item.name}</span>
-                    <span className="grocery-row__sub" style={item.lastUnitPriceCents === null ? { color: 'var(--status-warning)' } : undefined}>
-                      {item.lastUnitPriceCents === null
-                        ? 'sem preço ainda'
-                        : `últ. ${money(item.lastUnitPriceCents)}/${item.unit} · ${money(subtotalCents(item.plannedQty, item.lastUnitPriceCents))}`}
-                    </span>
-                  </div>
-                  <div className="grocery-stepper">
-                    <Button
-                      size="sm"
-                      variant="quiet"
-                      icon={item.plannedQty - step <= 0 ? 'trash' : 'minus'}
-                      title={item.plannedQty - step <= 0 ? `Tirar ${item.name} da lista` : `Menos ${item.name}`}
-                      onClick={() =>
-                        item.plannedQty - step <= 0
-                          ? removeItem(item)
-                          : setItem(item, { plannedQty: Math.round((item.plannedQty - step) * 1000) / 1000 })
-                      }
-                    />
-                    <span className="grocery-stepper__value">
-                      {fmtQty(item.plannedQty)} {item.unit}
-                    </span>
-                    <Button
-                      size="sm"
-                      variant="quiet"
-                      icon="plus"
-                      title={`Mais ${item.name}`}
-                      onClick={() => setItem(item, { plannedQty: Math.round((item.plannedQty + step) * 1000) / 1000 })}
-                    />
-                  </div>
-                </li>
-              )
-            })}
-          </ul>
+          <div>
+            {groups.map((group) => (
+              <section key={group.section} aria-label={group.label}>
+                <h3 className="grocery-section__head">
+                  <span>{group.label}</span>
+                  <span>{group.items.length}</span>
+                </h3>
+                <ul className="grocery-list">
+                  {group.items.map((item) => {
+                    const step = qtyStep(item.unit)
+                    const last = item.plannedQty - step <= 0
+                    return (
+                      <li key={item.productId} className="grocery-row">
+                        <div className="grocery-row__main" style={{ cursor: 'default' }}>
+                          <span className="grocery-row__name">{item.name}</span>
+                          <span className="grocery-row__sub" style={item.lastUnitPriceCents === null ? { color: 'var(--status-warning)' } : undefined}>
+                            {item.lastUnitPriceCents === null
+                              ? 'sem preço ainda'
+                              : `últ. ${money(item.lastUnitPriceCents)}/${item.unit} · ${money(subtotalCents(item.plannedQty, item.lastUnitPriceCents))}`}
+                          </span>
+                        </div>
+                        <div className="grocery-stepper">
+                          <Button
+                            size="sm"
+                            variant="quiet"
+                            icon={last ? 'trash' : 'minus'}
+                            title={last ? `Tirar ${item.name} da lista` : `Menos ${item.name}`}
+                            onClick={() => (last ? removeItem(item) : setItem(item, { plannedQty: Math.round((item.plannedQty - step) * 1000) / 1000 }))}
+                          />
+                          <span className="grocery-stepper__value">
+                            {fmtQty(item.plannedQty)} {item.unit}
+                          </span>
+                          <Button
+                            size="sm"
+                            variant="quiet"
+                            icon="plus"
+                            title={`Mais ${item.name}`}
+                            onClick={() => setItem(item, { plannedQty: Math.round((item.plannedQty + step) * 1000) / 1000 })}
+                          />
+                        </div>
+                      </li>
+                    )
+                  })}
+                </ul>
+              </section>
+            ))}
+          </div>
+        )}
+        {filtered && groups.length > 0 && (
+          <Button
+            size="sm"
+            variant="quiet"
+            onClick={() => {
+              setQuery('')
+              setFilter('todas')
+            }}
+          >
+            Mostrar a lista toda
+          </Button>
         )}
       </Card>
 
       <BudgetFooter mode="home" totals={totals} budget={budget}>
-        <div className="row row--between row--wrap">
+        <div className="row row--between row--wrap grocery-footer__actions">
           {trip.status === 'planning' ? (
-            <Button variant="quiet" icon="trash" onClick={() => setDiscarding(true)}>
-              Descartar lista
-            </Button>
+            // Só ícone: com o texto, os dois botões quebravam em duas linhas no celular.
+            <Button variant="quiet" icon="trash" title="Descartar lista" onClick={() => setDiscarding(true)} />
           ) : (
             <span />
           )}
