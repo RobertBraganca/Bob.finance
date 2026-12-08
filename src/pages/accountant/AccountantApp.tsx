@@ -48,7 +48,7 @@ export function AccountantApp({ email }: { email: string | null }) {
           ) : (
             <AccountantMonthView month={month.data} />
           )}
-          <Card title="Pacotes do mês" subtitle="PDF com resumo, notas e extrato, e o extrato PJ em CSV">
+          <Card title="Pacotes do mês" subtitle="PDF com resumo e extrato, e o extrato PJ em CSV">
             {packages.isError ? (
               <LoadError onRetry={() => packages.refetch()} retrying={packages.isFetching} />
             ) : !packages.data ? (

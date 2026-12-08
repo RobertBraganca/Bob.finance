@@ -1,6 +1,6 @@
 # Estudo: tarefas, Comercial e acesso do contador
 
-Status: fases 0 a 5 implementadas em 22/10/2026 (seção 9). Faltam: aplicar as migrações, configurar o Google e publicar as funções.
+Status: fases 0 a 5 implementadas em 22/10/2026 (seção 9). **Em 08/12/2026 a área de Tarefas saiu do app** (pedido do usuário: "totalmente inutilizada"), junto com a sincronização com o Google Agenda: tela `/tarefas` (o link antigo volta para a Visão geral), item do menu, rotas `/tasks` e `/google` da `insights` e do Fastify, serviços `tasks` e `googleCalendar`, página `/privacidade` (existia para o app OAuth do Google) e o card "Notas fiscais emitidas" da área do contador e do PDF do mês (lia as notas marcadas nas tarefas). As tabelas `tasks`, `task_completions`, `task_notes` e `google_calendar_*` ficaram no banco, sem uso; nada foi apagado. Comercial e contador seguem como descritos abaixo.
 
 ## Decisões (22/10/2026)
 

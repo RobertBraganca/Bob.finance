@@ -8,7 +8,7 @@ import type { AccountantMonth } from '../pages/accountant/types'
 
 /**
  * PDF do pacote do mês para o contador (docs/specs/tarefas-comercial-contador,
- * fase 4): o resumo da empresa, as notas emitidas e o extrato da conta PJ,
+ * fase 4): o resumo da empresa e o extrato da conta PJ,
  * montado no navegador com as mesmas fontes do PDF do orçamento. Só dados da
  * PJ: o recorte vem de `/accountant/month`, que não traz nada pessoal.
  */
@@ -103,26 +103,6 @@ export async function buildAccountantPdf(month: AccountantMonth, businessName: s
     }
     y -= 14
   }
-
-  // Notas fiscais
-  ensure(60)
-  text('Notas fiscais emitidas', MARGIN, 13, fonts.semi)
-  y -= 18
-  if (month.invoices.length === 0) {
-    text('Nenhuma nota marcada como emitida nas tarefas deste mês.', MARGIN, 10, fonts.regular, MUTED)
-    y -= 16
-  } else {
-    for (const n of month.invoices) {
-      ensure(18)
-      text(fit(n.clientName ?? n.title, fonts.regular, 10, width * 0.55), MARGIN, 10, fonts.regular)
-      text(fmtDate(n.dueOn), MARGIN + width * 0.6, 10, fonts.regular, MUTED)
-      const ref = n.reference ? `NF ${n.reference}` : 'sem número'
-      page.drawText(ref, { x: MARGIN + width - fonts.semi.widthOfTextAtSize(ref, 10), y, size: 10, font: fonts.semi, color: INK })
-      y -= 15
-      rule()
-    }
-  }
-  y -= 18
 
   // Extrato PJ
   ensure(60)
