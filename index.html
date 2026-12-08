@@ -5,6 +5,58 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Finanças</title>
     <link rel="icon" type="image/svg+xml" href="/src/assets/logo-red.svg" />
+    <!--
+      App instalado na tela inicial: ícone vermelho com a logo preta e a
+      abertura (#splash, no fim do body) nas mesmas cores. A barra de status
+      acompanha o fundo do app depois que ele abre.
+    -->
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="BOB" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#080808" media="(prefers-color-scheme: dark)" />
+    <style>
+      #splash {
+        position: fixed;
+        inset: 0;
+        z-index: 2147483647;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: #ff0000;
+        transition: opacity 0.35s ease, visibility 0.35s;
+      }
+      #splash img {
+        width: min(52vw, 240px);
+        height: auto;
+        animation: splash-in 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+      }
+      #splash.splash--out {
+        opacity: 0;
+        visibility: hidden;
+      }
+      @keyframes splash-in {
+        from {
+          opacity: 0;
+          transform: translateY(10px) scale(0.94) rotate(-3deg);
+        }
+        to {
+          opacity: 1;
+          transform: none;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #splash img {
+          animation: none;
+        }
+        #splash {
+          transition: none;
+        }
+      }
+    </style>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <!--
@@ -26,6 +78,43 @@
   </head>
   <body>
     <div id="root"></div>
+    <div id="splash" aria-hidden="true"><img src="/icons/logo-black.svg" alt="" /></div>
+    <script>
+      // A abertura só aparece no app instalado. No navegador comum sai antes
+      // da primeira pintura. No app, fica até o React montar algo em #root,
+      // com um mínimo de 0,9 s para a animação não piscar, e some em fade.
+      ;(function () {
+        var splash = document.getElementById('splash')
+        var installed =
+          window.matchMedia('(display-mode: standalone)').matches ||
+          window.navigator.standalone === true
+        if (!installed) {
+          splash.remove()
+          return
+        }
+        var start = Date.now()
+        var closed = false
+        function close() {
+          if (closed) return
+          closed = true
+          setTimeout(function () {
+            splash.classList.add('splash--out')
+            setTimeout(function () {
+              splash.remove()
+            }, 400)
+          }, Math.max(0, 900 - (Date.now() - start)))
+        }
+        var root = document.getElementById('root')
+        new MutationObserver(function (_, observer) {
+          if (root.childElementCount) {
+            observer.disconnect()
+            close()
+          }
+        }).observe(root, { childList: true })
+        // Se o app travar no carregamento, a abertura não fica presa na tela.
+        setTimeout(close, 6000)
+      })()
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
