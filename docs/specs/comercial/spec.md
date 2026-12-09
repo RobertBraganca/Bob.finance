@@ -1,6 +1,6 @@
 # Spec: Comercial (fase 1)
 
-Status: rascunho (08/12/2026)
+Status: implementada, em PR (08/12/2026)
 
 Referência visual: BERA.OS no Figma (área comercial, nó 49-13298, e mobile, nó 60-30377). O visual segue `docs/design-system-bob-finance.md`.
 Antecede: `docs/specs/clientes-e-negocios/estudo.md` (fases 1 a 4, em que o negócio era uma lista virtual de cotações e orçamentos).
@@ -161,4 +161,9 @@ Decisões que não são óbvias no código:
 - Apagar `client_contacts` (fica para uma limpeza futura, depois que a fase 1 estiver estável).
 
 ## Desvios da implementação
-(nenhum ainda)
+- **Texto com check no lugar de enum** para estágio, tipo, origem, tipo de toque e ciclo manual (o padrão da wishlist): acrescentar um valor é trocar o check, sem `ALTER TYPE`.
+- **Receita do negócio derivada dos documentos.** Vem do orçamento ou cotação ligados, da previsão ligada (`source_deal_id`) e de `transactions.source_deal_id`, que só o script de migração preenche. Ganhar sem documento cria um orçamento de um item já aprovado (pontual) ou uma previsão mensal (recorrente); assim a conciliação com o extrato não muda.
+- **`Pricing.tsx` continua como a casca da seção** (Painel, Serviços, Parceiros e Parâmetros moram nele). As telas novas ficam em `src/pages/comercial/`; a aba é o caminho (`/comercial/negocios`), e `/precificacao...` redireciona.
+- **`/pricing/deals/summary` e `/pricing/deals/analytics` ficaram** porque o Painel ainda os lê; a troca do Painel para `/pricing/comercial/analytics` é a próxima etapa.
+- **Ficha da empresa:** a seção comercial (ciclo de vida, negócios, trilha) entrou na ficha de cliente que já existia, em vez de uma página nova. O cartão antigo "Negócios" (documentos) continua ali por enquanto.
+- **Removidos** `DealsTab`, `ClientsTab` e `DealStageSelect`, substituídos pelo funil e pela Base.
