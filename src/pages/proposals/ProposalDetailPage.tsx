@@ -79,7 +79,7 @@ export function ProposalDetailPage() {
     onSuccess: (result) => {
       if (result.outcome === 'missing-issuer') {
         toast('Preencha os dados do seu negócio para o cabeçalho do PDF', 'error')
-        navigate('/precificacao?aba=parametros')
+        navigate('/comercial/parametros')
         return
       }
       if (result.outcome === 'cancelled') return
@@ -105,7 +105,7 @@ export function ProposalDetailPage() {
     onSuccess: (copy) => {
       toast(`Cópia criada: ${copy.numberLabel}`)
       refresh()
-      navigate(`/precificacao/orcamentos/${copy.id}`)
+      navigate(`/comercial/orcamentos/${copy.id}`)
     },
     onError: (error) => toast(error instanceof Error ? error.message : 'falha ao duplicar', 'error'),
   })
@@ -115,7 +115,7 @@ export function ProposalDetailPage() {
     onSuccess: () => {
       toast('Orçamento excluído')
       queryClient.invalidateQueries()
-      navigate('/precificacao')
+      navigate('/comercial')
     },
     onError: (error) => {
       setDeleting(false)
@@ -135,7 +135,7 @@ export function ProposalDetailPage() {
               icon="alert"
               title="Orçamento não encontrado"
               body="Ele pode ter sido excluído."
-              action={<Button onClick={() => navigate('/precificacao')}>Voltar aos orçamentos</Button>}
+              action={<Button onClick={() => navigate('/comercial')}>Voltar aos orçamentos</Button>}
             />
           </Card>
         </div>
@@ -156,7 +156,7 @@ export function ProposalDetailPage() {
         subtitle={p ? p.clientLabel : undefined}
         actions={
           <div className="row row--wrap" style={{ gap: 'var(--sp-2)' }}>
-            <Button variant="quiet" icon="arrowLeft" onClick={() => navigate('/precificacao')}>
+            <Button variant="quiet" icon="arrowLeft" onClick={() => navigate('/comercial')}>
               Orçamentos
             </Button>
             {p && <ProposalStatusBadge status={p.status} />}
@@ -289,7 +289,7 @@ export function ProposalDetailPage() {
               <div className="row row--wrap" style={{ gap: 'var(--sp-2)', justifyContent: 'flex-end' }}>
                 <Button variant="quiet" icon="trash" title="Excluir orçamento" onClick={() => setDeleting(true)} />
                 <Button variant="quiet" icon="copy" title="Duplicar orçamento" onClick={() => duplicate.mutate()} disabled={duplicate.isPending} />
-                <Button variant="quiet" icon="pencil" title="Editar orçamento" onClick={() => navigate(`/precificacao/orcamentos/${p.id}/editar`)} />
+                <Button variant="quiet" icon="pencil" title="Editar orçamento" onClick={() => navigate(`/comercial/orcamentos/${p.id}/editar`)} />
                 <span className="grow" />
                 {p.status === 'draft' && shareButton(true)}
                 {p.status === 'sent' && (

@@ -8,6 +8,7 @@ import { PageHeader } from '../../components/shell/Shell'
 import { Button, Card, ConfirmDeleteModal, EmptyState, Field, Icon, KpiTile, Modal, SkeletonLines, TextInput, useToast } from '../../components/ui'
 import { EditQuoteModal, type Quote } from '../Pricing'
 import { ClientFormModal } from './ClientFormModal'
+import { CompanySection } from '../comercial/CompanySection'
 import { TransactionPickerModal } from './TransactionPickerModal'
 import {
   CLIENT_KIND_LABEL,
@@ -79,7 +80,7 @@ export function ClientDetailPage() {
       toast('Cliente excluído')
       queryClient.invalidateQueries({ queryKey: ['clients'] })
       queryClient.invalidateQueries({ queryKey: ['deals'] })
-      navigate('/precificacao?aba=clientes')
+      navigate('/comercial/base')
     },
     onError: (error) => toast(error instanceof Error ? error.message : 'falha ao excluir', 'error'),
   })
@@ -124,7 +125,7 @@ export function ClientDetailPage() {
               icon="alert"
               title="Cliente não encontrado"
               body="Ele pode ter sido excluído."
-              action={<Button onClick={() => navigate('/precificacao?aba=clientes')}>Voltar aos clientes</Button>}
+              action={<Button onClick={() => navigate('/comercial/base')}>Voltar aos clientes</Button>}
             />
           </Card>
         </div>
@@ -143,7 +144,7 @@ export function ClientDetailPage() {
         subtitle={c ? [CLIENT_KIND_LABEL[c.kind], c.segment].filter(Boolean).join(' · ') : undefined}
         actions={
           <div className="row row--wrap" style={{ gap: 'var(--sp-2)' }}>
-            <Button variant="quiet" icon="arrowLeft" onClick={() => navigate('/precificacao?aba=clientes')}>
+            <Button variant="quiet" icon="arrowLeft" onClick={() => navigate('/comercial/base')}>
               Clientes
             </Button>
             {c && (
@@ -151,7 +152,7 @@ export function ClientDetailPage() {
                 <Button icon="pencil" onClick={() => setEditing(true)}>
                   Editar
                 </Button>
-                <Button variant="primary" icon="plus" onClick={() => navigate(`/precificacao/orcamentos/novo?cliente=${c.id}`)}>
+                <Button variant="primary" icon="plus" onClick={() => navigate(`/comercial/orcamentos/novo?cliente=${c.id}`)}>
                   Novo orçamento
                 </Button>
               </>
@@ -259,6 +260,8 @@ export function ClientDetailPage() {
               </Card>
             </div>
 
+            <CompanySection clientId={c.id} />
+
             <Card
               title="Nomes no extrato"
               subtitle="Com que nome este cliente paga. As entradas com esse nome passam a contar no LTV, mesmo sem orçamento."
@@ -339,7 +342,7 @@ export function ClientDetailPage() {
                     </thead>
                     <tbody>
                       {c.deals.map((d) => {
-                        const open = () => (d.kind === 'proposal' ? navigate(`/precificacao/orcamentos/${d.id}`) : void openQuote(d.id))
+                        const open = () => (d.kind === 'proposal' ? navigate(`/comercial/orcamentos/${d.id}`) : void openQuote(d.id))
                         return (
                           <tr key={`${d.kind}-${d.id}`} tabIndex={0} onClick={open} onKeyDown={(event) => event.key === 'Enter' && open()}>
                             <td data-label="__lead">

@@ -160,7 +160,7 @@ export function PricingDashboard() {
           subtitle="O que entrou mais o que está a receber, por cliente"
           assumptions={{ formula: clients.data?.assumptions.ltv ?? '' }}
           actions={
-            <Button variant="quiet" size="sm" onClick={() => navigate('/precificacao?aba=clientes')}>
+            <Button variant="quiet" size="sm" onClick={() => navigate('/comercial/base')}>
               Ver clientes
             </Button>
           }
@@ -182,7 +182,7 @@ export function PricingDashboard() {
                     : `${money(c.metrics.ltvRealizedCents)} recebido`,
                 valueCents: c.metrics.ltvForecastCents,
                 share: c.metrics.ltvForecastCents / maxClient,
-                onOpen: () => navigate(`/precificacao/clientes/${c.id}`),
+                onOpen: () => navigate(`/comercial/empresas/${c.id}`),
               }))}
             />
           )}
@@ -194,7 +194,7 @@ export function PricingDashboard() {
           subtitle="Nos orçamentos aprovados, com a fatia de cada item no valor fechado"
           assumptions={{ base: services.data?.assumptions.base ?? '', receita: services.data?.assumptions.receita ?? '' }}
           actions={
-            <Button variant="quiet" size="sm" onClick={() => navigate('/precificacao?aba=servicos')}>
+            <Button variant="quiet" size="sm" onClick={() => navigate('/comercial/servicos')}>
               Ver serviços
             </Button>
           }

@@ -1,0 +1,237 @@
+/* ------------------------------------------------------------------ *
+ * Comercial (docs/specs/comercial): funil, trilha, ficha do negócio.
+ * ------------------------------------------------------------------ */
+.alert-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+}
+.alert-strip .badge.is-active {
+  outline: 2px solid currentColor;
+  outline-offset: 1px;
+}
+/* Chips por estágio: no celular trocam as quatro colunas por uma. */
+.deal-chips {
+  display: none;
+  gap: var(--sp-2);
+  overflow-x: auto;
+  padding-bottom: 2px;
+  scrollbar-width: none;
+}
+.deal-chips--always {
+  display: flex;
+  flex-wrap: wrap;
+}
+.deal-chips__chip {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 var(--sp-3);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink-2);
+  font: inherit;
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+.deal-chips__chip.is-active {
+  background: var(--ink-1);
+  border-color: var(--ink-1);
+  color: var(--paper);
+}
+.deal-board--funnel {
+  grid-auto-columns: minmax(250px, 1fr);
+}
+.deal-card__step {
+  margin: 0;
+  font-size: var(--text-xs);
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+.deal-card__step.is-overdue {
+  color: #cc0000;
+  font-weight: 600;
+}
+.fab-pill {
+  display: none;
+}
+@media (max-width: 767px) {
+  .deal-chips {
+    display: flex;
+  }
+  .deal-board--funnel {
+    display: block;
+    overflow: visible;
+    padding: 0;
+  }
+  .deal-board--funnel .deal-board__col {
+    display: none;
+  }
+  .deal-board--funnel .deal-board__col.is-chip-active {
+    display: flex;
+  }
+  .fab-pill {
+    position: fixed;
+    left: var(--sp-4);
+    bottom: calc(var(--bottom-nav-h, 0px) + var(--sp-3));
+    z-index: 30;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 48px;
+    padding: 0 var(--sp-4);
+    border: 0;
+    border-radius: 999px;
+    background: var(--ink-1);
+    color: var(--paper);
+    font: inherit;
+    font-weight: 600;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.18);
+    cursor: pointer;
+  }
+}
+
+/* Ficha: conteúdo largo à esquerda, contexto à direita. */
+.detail-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(260px, 1fr);
+  gap: var(--sp-4);
+  align-items: start;
+}
+@media (max-width: 1023px) {
+  .detail-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.plain-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  font-size: var(--text-sm);
+}
+.plain-list--rows {
+  gap: 0;
+}
+.plain-list--rows > li {
+  min-height: 48px;
+  padding: var(--sp-2) var(--sp-4);
+  border-top: 1px solid var(--line);
+}
+.plain-list--rows > li:first-child {
+  border-top: 0;
+}
+.mini-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--sp-3);
+  background: var(--surface-muted);
+  border-radius: var(--r-md);
+}
+.stage-timeline {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}
+.stage-timeline__step {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 110px;
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  font-size: var(--text-xs);
+}
+.stage-timeline__step.is-current {
+  border-color: var(--ink-1);
+}
+.stage-timeline__label {
+  font-weight: 600;
+  font-size: var(--text-sm);
+}
+.billing-months {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: var(--sp-2);
+}
+.billing-months__item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  font-size: var(--text-sm);
+}
+.billing-months__item.is-missing {
+  border-style: dashed;
+}
+/* Trilha: toques e eventos, um embaixo do outro. */
+.trail {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+.trail__item {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  gap: var(--sp-3);
+  padding: var(--sp-3) 0;
+  border-top: 1px solid var(--line);
+}
+.trail__item:first-child {
+  border-top: 0;
+}
+.trail__icon {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--surface-muted);
+  color: var(--ink-2);
+}
+.trail__item--touch .trail__icon {
+  background: var(--ink-1);
+  color: var(--paper);
+}
+.trail__title {
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+.trail__date {
+  font-size: var(--text-xs);
+  white-space: nowrap;
+}
+.trail__text {
+  margin: 4px 0 0;
+  font-size: var(--text-sm);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.trail__deal,
+.trail__remove {
+  font-size: var(--text-xs);
+}
+.touch-composer {
+  padding: var(--sp-3);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--surface-muted);
+}

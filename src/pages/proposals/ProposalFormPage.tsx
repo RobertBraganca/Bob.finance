@@ -103,6 +103,8 @@ export function ProposalFormPage() {
   // "Novo orçamento" a partir da ficha do cliente (`?cliente=12`): já vem com ele.
   const [params] = useSearchParams()
   const presetClientId = proposalId === null ? Number(params.get('cliente')) || null : null
+  // e a partir da ficha do negócio (`?negocio=7`, docs/specs/comercial): já nasce ligado a ele
+  const presetDealId = proposalId === null ? Number(params.get('negocio')) || null : null
   const clientOptions = useClientOptions()
   const [presetApplied, setPresetApplied] = useState(false)
   useEffect(() => {
@@ -148,6 +150,7 @@ export function ProposalFormPage() {
         paymentTerms: form.paymentTerms.trim() || null,
         deliveryTerms: form.deliveryTerms.trim() || null,
         notes: form.notes.trim() || null,
+        ...(proposalId === null && presetDealId !== null ? { dealId: presetDealId } : {}),
       }
       const saved =
         proposalId === null
@@ -157,14 +160,14 @@ export function ProposalFormPage() {
     },
     onSuccess: ({ saved, wantsApproval }) => {
       setInitial(form)
-      for (const key of ['proposals', 'deals', 'clients', 'client', 'services']) queryClient.invalidateQueries({ queryKey: [key] })
+      for (const key of ['proposals', 'deals', 'clients', 'client', 'services', 'comercial']) queryClient.invalidateQueries({ queryKey: [key] })
       if (wasApproved && saved.status !== 'approved') queryClient.invalidateQueries()
       if (wantsApproval) {
         setApproving(saved)
         return
       }
       toast(proposalId === null ? 'Orçamento criado' : 'Orçamento salvo')
-      navigate(`/precificacao/orcamentos/${saved.id}`, { replace: true })
+      navigate(`/comercial/orcamentos/${saved.id}`, { replace: true })
     },
     onError: (error) => toast(error instanceof Error ? error.message : 'falha ao salvar', 'error'),
   })
@@ -173,7 +176,13 @@ export function ProposalFormPage() {
   const cancel = () => {
     if (dirty && !window.confirm('Sair sem salvar? As alterações deste orçamento serão perdidas.')) return
     navigate(
-      proposalId !== null ? `/precificacao/orcamentos/${proposalId}` : presetClientId !== null ? `/precificacao/clientes/${presetClientId}` : '/precificacao',
+      proposalId !== null
+        ? `/comercial/orcamentos/${proposalId}`
+        : presetDealId !== null
+          ? `/comercial/negocios/${presetDealId}`
+          : presetClientId !== null
+            ? `/comercial/empresas/${presetClientId}`
+            : '/comercial/negocios',
     )
   }
 
@@ -446,7 +455,7 @@ export function ProposalFormPage() {
           proposal={approving}
           onClose={() => {
             setApproving(null)
-            navigate(`/precificacao/orcamentos/${approving.id}`, { replace: true })
+            navigate(`/comercial/orcamentos/${approving.id}`, { replace: true })
           }}
         />
       )}

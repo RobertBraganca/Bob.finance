@@ -65,7 +65,7 @@ const NAV_SECTIONS: NavSection[] = [
       { to: '/investimentos', label: 'Investimentos', icon: 'trending' },
       { to: '/dividas', label: 'Endividamento', icon: 'landmark' },
       // Comercial: Precificação e Receita de parceiros juntas (`/parceiros` abre a aba Parceiros).
-      { to: '/precificacao', label: 'Comercial', icon: 'calculator', freelancerOnly: true },
+      { to: '/comercial', label: 'Comercial', icon: 'calculator', freelancerOnly: true },
     ],
   },
 ]
