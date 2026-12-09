@@ -364,3 +364,15 @@ body:has(.assistant-fab) .grocery-footer__actions {
 .wish-list {
   padding: 0 var(--sp-5) var(--sp-2);
 }
+/* No celular o preço e o "Comprei" tomam boa parte da linha: o nome quebra em
+   até duas linhas em vez de truncar na primeira. */
+@media (max-width: 767.98px) {
+  .wish-list .grocery-row__name {
+    white-space: normal;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow-wrap: anywhere;
+  }
+}
