@@ -1937,4 +1937,16 @@ receita líquida; markup = preço ÷ custo).
 - **Entregue**: PR #50, merge `2adf0b3` (rebase sobre o #49, conflito em
   `App.tsx` resolvido mantendo a remoção de Tarefas). `ledger` e `insights`
   republicadas pelo usuário a partir do `main`. Typecheck, `vite build` e
-  testes passaram; a tela não foi vista no navegador (o app local pede login).
+  testes passaram. Project-memory no PR #52 (merge `2d550ac`).
+- **Conferido no navegador (mesma noite)**: o painel de navegador do app já
+  estava logado (a sessão persiste entre rodadas; checar antes de assumir o
+  muro de login). Aba Desejos: chips com contagem (Todos 44, Pessoal 10, Casa
+  23, Pets 5, Bebê 6, Rafa vazio), filtros Pets e Bebê com os totais certos,
+  formulário de edição com o destinatário marcado e a dica embaixo. Painel:
+  KPIs, plano por mês com uma cor por destinatário e próximas compras. Console
+  sem erros; nada foi salvo.
+- **Servidores de dev**: um Vite antigo de outra sessão segurava a 5173 e outro,
+  da worktree `.claude/worktrees/ajustes-nav-comercial`, a 5174; os dois foram
+  encerrados a pedido do usuário (identificar pelo CommandLine do processo
+  antes de matar). O `preview_start` cai para a próxima porta livre quando a
+  5173 está ocupada.
