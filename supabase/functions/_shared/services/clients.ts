@@ -3,7 +3,7 @@ import { db, type DbExecutor } from '../db/client.ts'
 import {
   accounts,
   categories,
-  clientContacts,
+  people,
   clientPayerAliases,
   clientTransactionLinks,
   clients,
@@ -292,7 +292,7 @@ export async function listClients(
   const rows = await executor.select().from(clients).orderBy(asc(clients.name))
   const revenue = await linkedRevenue(executor)
   const deals = await dealsByClient(executor)
-  const contacts = await executor.select().from(clientContacts).orderBy(desc(clientContacts.isPrimary), asc(clientContacts.id))
+  const contacts = await executor.select().from(people).orderBy(desc(people.isPrimary), asc(people.id))
   const period = todayIso().slice(0, 7)
 
   const revenueBy = new Map<number, LinkedRevenue[]>()
@@ -339,9 +339,9 @@ export async function getClient(id: number, executor: DbExecutor = db) {
   if (!client) return null
   const contacts = await executor
     .select()
-    .from(clientContacts)
-    .where(eq(clientContacts.clientId, id))
-    .orderBy(desc(clientContacts.isPrimary), asc(clientContacts.id))
+    .from(people)
+    .where(eq(people.clientId, id))
+    .orderBy(desc(people.isPrimary), asc(people.id))
   const aliases = await executor.select().from(clientPayerAliases).where(eq(clientPayerAliases.clientId, id)).orderBy(asc(clientPayerAliases.alias))
   const revenue = (await linkedRevenue(executor, id)).sort((a, b) => b.postedOn.localeCompare(a.postedOn))
   const deals = ((await dealsByClient(executor, id)).get(id) ?? []).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
@@ -593,10 +593,10 @@ export async function addContact(clientId: number, input: ContactInput, executor
   if (!input.name.trim()) throw new PricingError('informe o nome do contato')
   await requireClient(clientId, executor)
   return executor.transaction(async (tx) => {
-    if (input.isPrimary) await tx.update(clientContacts).set({ isPrimary: false }).where(eq(clientContacts.clientId, clientId))
+    if (input.isPrimary) await tx.update(people).set({ isPrimary: false }).where(eq(people.clientId, clientId))
     return (
       await tx
-        .insert(clientContacts)
+        .insert(people)
         .values({
           clientId,
           name: input.name.trim(),
@@ -613,10 +613,10 @@ export async function addContact(clientId: number, input: ContactInput, executor
 export async function updateContact(clientId: number, contactId: number, patch: Partial<ContactInput>, executor: DbExecutor = db) {
   if (patch.name !== undefined && !patch.name.trim()) throw new PricingError('informe o nome do contato')
   return executor.transaction(async (tx) => {
-    if (patch.isPrimary) await tx.update(clientContacts).set({ isPrimary: false }).where(eq(clientContacts.clientId, clientId))
+    if (patch.isPrimary) await tx.update(people).set({ isPrimary: false }).where(eq(people.clientId, clientId))
     const row = (
       await tx
-        .update(clientContacts)
+        .update(people)
         .set({
           ...(patch.name !== undefined ? { name: patch.name.trim() } : {}),
           ...(patch.role !== undefined ? { role: blankToNull(patch.role) } : {}),
@@ -624,7 +624,7 @@ export async function updateContact(clientId: number, contactId: number, patch: 
           ...(patch.phone !== undefined ? { phone: blankToNull(patch.phone) } : {}),
           ...(patch.isPrimary !== undefined ? { isPrimary: patch.isPrimary } : {}),
         })
-        .where(and(eq(clientContacts.id, contactId), eq(clientContacts.clientId, clientId)))
+        .where(and(eq(people.id, contactId), eq(people.clientId, clientId)))
         .returning()
     )[0]
     return row ?? null
@@ -632,7 +632,7 @@ export async function updateContact(clientId: number, contactId: number, patch: 
 }
 
 export async function deleteContact(clientId: number, contactId: number, executor: DbExecutor = db) {
-  const result = await executor.delete(clientContacts).where(and(eq(clientContacts.id, contactId), eq(clientContacts.clientId, clientId)))
+  const result = await executor.delete(people).where(and(eq(people.id, contactId), eq(people.clientId, clientId)))
   return { removed: result.count }
 }
 

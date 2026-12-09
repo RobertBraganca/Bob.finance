@@ -289,6 +289,8 @@ export type ForecastInput = {
   notes?: string | null
   /** the approved quote this forecast was created from, if any (Precificação -> fatura recorrente) */
   sourceQuoteId?: number | null
+  /** o negócio recorrente ganho sem cotação (docs/specs/comercial) */
+  sourceDealId?: number | null
 }
 
 export async function createForecast(input: ForecastInput) {

@@ -5,6 +5,7 @@ import { addMonthsToDate } from '../core/dates.ts'
 import { formatProposalNumber, proposalTotals, proposalValidUntil, splitProposalInstallments } from '../core/proposals.ts'
 import { createTransaction } from './transactions.ts'
 import { PricingError } from './pricing.ts'
+import { ensureDealForDocument, syncDealFromDocument } from './dealLinks.ts'
 
 /**
  * Orçamentos de serviço (decisions/0040, specs/service-proposals).
@@ -49,9 +50,11 @@ export type ProposalInput = {
   deliveryTerms?: string | null
   notes?: string | null
   items: ProposalItemInput[]
+  /** o negócio do orçamento (docs/specs/comercial); sem ele, nasce um */
+  dealId?: number | null
 }
 
-export type ProposalPatch = Partial<ProposalInput>
+export type ProposalPatch = Partial<Omit<ProposalInput, 'dealId'>>
 
 type ProposalRecord = typeof serviceProposals.$inferSelect
 type ItemRecord = typeof serviceProposalItems.$inferSelect
@@ -65,6 +68,7 @@ function summarize(proposal: ProposalRecord, items: ItemRecord[]) {
     title: proposal.title,
     clientLabel: proposal.clientLabel,
     clientId: proposal.clientId,
+    dealId: proposal.dealId,
     status: proposal.status as ProposalStatus,
     discountBps: proposal.discountBps,
     validityDays: proposal.validityDays,
@@ -250,6 +254,7 @@ export async function createProposal(input: ProposalInput) {
         title: input.title.trim(),
         clientLabel: input.clientLabel.trim(),
         clientId: input.clientId ?? null,
+        dealId: input.dealId ?? null,
         status,
         discountBps: input.discountBps ?? 0,
         validityDays: input.validityDays ?? (await defaultValidityDays()),
@@ -262,6 +267,7 @@ export async function createProposal(input: ProposalInput) {
       .returning()
   )[0]!
   await replaceItems(row.id, input.items)
+  await ensureDealForDocument({ kind: 'proposal', id: row.id })
   return getProposal(row.id)
 }
 
@@ -348,6 +354,7 @@ export async function setProposalStatus(id: number, status: EditableStatus) {
       updatedAt: sql`now_iso()`,
     })
     .where(eq(serviceProposals.id, id))
+  await syncDealFromDocument({ kind: 'proposal', id })
   return getProposal(id)
 }
 
@@ -406,6 +413,7 @@ export async function approveProposal(id: number, input: ApproveProposalInput) {
       updatedAt: sql`now_iso()`,
     })
     .where(eq(serviceProposals.id, id))
+  await syncDealFromDocument({ kind: 'proposal', id })
   return getProposal(id)
 }
 
@@ -432,6 +440,8 @@ export async function duplicateProposal(id: number) {
     deliveryTerms: detail.deliveryTerms,
     notes: detail.notes,
     items: detail.items,
+    // a cópia fica no mesmo negócio
+    dealId: detail.dealId,
   })
 }
 

@@ -177,16 +177,5 @@ export async function clientsRoutes(app: FastifyInstance) {
   /* ---- negócios (cotações e orçamentos juntos) ---- */
   app.get('/pricing/deals/summary', async () => dealsService.dealsSummary())
   app.get('/pricing/deals/analytics', async () => dealsService.dealsAnalytics())
-  app.get('/pricing/deals', async (req) => {
-    const query = dealListQuery.parse(req.query)
-    return { deals: await dealsService.listDeals({ q: query.q, kind: query.kind, stages: stageList(query.stage), clientId: query.clientId }) }
-  })
-  app.post('/pricing/deals/:kind/:id/stage', async (req, reply) =>
-    guarded(reply, async () => {
-      const { kind, id } = dealStageParams.parse(req.params)
-      const deal = await dealsService.setDealStage(kind, id, dealStageBody.parse(req.body).stage)
-      if (!deal) return reply.code(404).send({ error: kind === 'proposal' ? 'orçamento não encontrado' : 'cotação não encontrada' })
-      return deal
-    }),
-  )
+  // a lista e o estágio dos negócios moram em routes/comercial.ts (docs/specs/comercial)
 }
