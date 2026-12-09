@@ -34,6 +34,7 @@ import { ClientFormModal } from './clients/ClientFormModal'
 import { DealsBoard } from './comercial/DealsBoard'
 import { BaseTab } from './comercial/BaseTab'
 import { NewDealModal } from './comercial/DealControls'
+import { SectionTabs } from './comercial/ui'
 import { ClientPicker } from './clients/ClientPicker'
 import { ServicesTab } from './services/ServicesTab'
 import { PartnersTab } from './Partners'
@@ -148,9 +149,8 @@ export function PricingPage() {
         title="Comercial"
         subtitle={TAB_SUBTITLE[tab]}
         filters={
-          <Segmented
-            ariaLabel="Seção"
-            className="segmented--nav"
+          <SectionTabs
+            ariaLabel="Seções do Comercial"
             value={tab}
             onChange={setTab}
             options={[
@@ -165,9 +165,10 @@ export function PricingPage() {
         }
         actions={
           tab === 'painel' || tab === 'negocios' ? (
-            <div className="row row--wrap" style={{ gap: 'var(--sp-2)' }}>
-              <Button icon="calculator" onClick={() => setSimulating(true)}>
-                Calcular preço
+            <div className="cx-head-actions">
+              {/* No celular fica só o ícone: um botão principal por tela. */}
+              <Button icon="calculator" onClick={() => setSimulating(true)} title="Calcular preço">
+                <span className="cx-hide-mobile">Calcular preço</span>
               </Button>
               <Button variant="primary" icon="plus" onClick={() => setCreatingDeal(true)}>
                 Novo negócio

@@ -108,8 +108,8 @@ export function DealsBoard({ onNewDeal }: { onNewDeal: () => void }) {
             ' '
           )}
         </p>
-        <div className="row row--wrap" style={{ gap: 'var(--sp-2)' }}>
-          <div className="search-field" style={{ minWidth: 200 }}>
+        <div className="cx-board-tools">
+          <div className="search-field cx-board-tools__search">
             <Icon name="search" size={15} />
             <TextInput value={search} onChange={setSearch} placeholder="Negócio ou empresa" ariaLabel="Buscar negócios" />
           </div>
@@ -135,7 +135,7 @@ export function DealsBoard({ onNewDeal }: { onNewDeal: () => void }) {
         </div>
       </div>
 
-      {s && (
+      {s && (ALERT_KEYS.some((a) => s.alerts[a] > 0) || recurringMonthly > 0 || alert) && (
         <div className="cx-pills" role="group" aria-label="Resumo e alertas do funil">
           {ALERT_KEYS.filter((a) => s.alerts[a] > 0).map((a) => (
             <StatPill
@@ -147,7 +147,6 @@ export function DealsBoard({ onNewDeal }: { onNewDeal: () => void }) {
               onClick={() => setParam('alerta', alert === a ? null : a)}
             />
           ))}
-          <StatPill value={money(sum('won'))} label={`ganho em ${year()}`} />
           {recurringMonthly > 0 && <StatPill value={money(recurringMonthly)} label="recorrente por mês" />}
           {alert && (
             <Button variant="quiet" size="sm" icon="x" onClick={() => setParam('alerta', null)}>
@@ -182,19 +181,29 @@ export function DealsBoard({ onNewDeal }: { onNewDeal: () => void }) {
         <DealTable deals={deals} onOpen={open} />
       ) : (
         <>
-          <div className="deal-chips" role="tablist" aria-label="Etapas">
-            {COLUMNS.map((c) => (
-              <button
-                key={c.key}
-                type="button"
-                role="tab"
-                aria-selected={chip === c.key}
-                className={`deal-chips__chip${chip === c.key ? ' is-active' : ''}`}
-                onClick={() => setChip(c.key)}
-              >
-                {c.label} <span className="tabular">{(byColumn.get(c.key) ?? []).length}</span>
-              </button>
-            ))}
+          {/* Régua do funil: as sete etapas com quantidade e valor, de relance.
+              No desktop leva até a coluna; no celular escolhe a coluna mostrada. */}
+          <div className="cx-strip" role="tablist" aria-label="Etapas do funil">
+            {COLUMNS.map((c) => {
+              const count = (byColumn.get(c.key) ?? []).length
+              return (
+                <button
+                  key={c.key}
+                  type="button"
+                  role="tab"
+                  aria-selected={chip === c.key}
+                  className={`cx-strip__cell cx-strip__cell--${c.key}${chip === c.key ? ' is-active' : ''}`}
+                  onClick={() => {
+                    setChip(c.key)
+                    document.getElementById(`cx-col-${c.key}`)?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'start' })
+                  }}
+                >
+                  <span className="cx-eyebrow">{c.label}</span>
+                  <strong className="tabular">{money(sum(c.key))}</strong>
+                  <span className="cx-strip__count tabular">{count === 1 ? '1 negócio' : `${count} negócios`}</span>
+                </button>
+              )
+            })}
           </div>
           <div className="cx-board" role="list" aria-label="Negócios por etapa">
             {COLUMNS.map((c) => {
@@ -204,6 +213,7 @@ export function DealsBoard({ onNewDeal }: { onNewDeal: () => void }) {
               return (
                 <section
                   key={c.key}
+                  id={`cx-col-${c.key}`}
                   className={`cx-col cx-col--${c.key}${chip === c.key ? ' is-chip-active' : ''}`}
                   role="listitem"
                   aria-label={`${c.label}: ${column.length}`}
@@ -226,9 +236,6 @@ export function DealsBoard({ onNewDeal }: { onNewDeal: () => void }) {
           </div>
         </>
       )}
-      <button type="button" className="fab-pill" onClick={onNewDeal}>
-        <Icon name="plus" size={16} /> Novo negócio
-      </button>
     </div>
   )
 }
