@@ -1950,3 +1950,10 @@ receita líquida; markup = preço ÷ custo).
   encerrados a pedido do usuário (identificar pelo CommandLine do processo
   antes de matar). O `preview_start` cai para a próxima porta livre quando a
   5173 está ocupada.
+- **Espaçamento da lista (PR #54, merge `3a4c8a1`)**: preço e "Comprei"
+  saíam cortados na borda direita. Os cartões da lista são `Card flush`
+  (padding 0 e `overflow: hidden`) e a lista não tinha respiro. A `.wish-list`
+  ganhou o padding da `.grocery-analysis-list` (`0 var(--sp-5) var(--sp-2)`).
+  Regra: lista dentro de `Card flush` leva o próprio padding lateral. Conferido
+  em 375 px e no desktop. No celular os nomes ainda truncam com "…"; quebrar
+  em duas linhas ficou como opção, sem decisão do usuário.
