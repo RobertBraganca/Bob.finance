@@ -568,6 +568,22 @@ app.post('/financial-health/closing-checklist', async (c) => {
   return c.json(await monthlyClosingService.closingChecklist(body.period))
 })
 
+/* ---------------------------------------------------------------- *
+ * Lista de compras / Compras (docs/specs/lista-de-compras): orçamento
+ * e análise do Painel. As escritas e a lista ativa ficam na `ledger`
+ * (/grocery). Saíram por engano junto com Tarefas (4401e96) e o Painel
+ * de Compras ficou sem carregar em produção; o dev local não pegava
+ * porque usa o Fastify (server/src/routes/grocery.ts), que as manteve.
+ * ---------------------------------------------------------------- */
+app.get('/grocery-insights/budget', async (c) => {
+  const { period } = z.object({ period: z.string().regex(/^\d{4}-\d{2}$/).optional() }).parse(c.req.query())
+  return c.json(await grocery.budget(period ?? todayIso().slice(0, 7)))
+})
+app.get('/grocery-insights/analytics', async (c) => {
+  const { year } = z.object({ year: z.string().regex(/^\d{4}$/).optional() }).parse(c.req.query())
+  return c.json(await grocery.analytics(year ?? todayIso().slice(0, 4)))
+})
+
 app.get('/financial-health/runway', async (c) => {
   const query = z.object({ liquidClasses: z.string().optional() }).parse(c.req.query())
   const liquidClasses = query.liquidClasses
