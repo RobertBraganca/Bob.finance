@@ -7,6 +7,7 @@ import { insightsRoutes } from './routes/insights'
 import { pricingRoutes } from './routes/pricing'
 import { assistantRoutes } from './routes/assistant'
 import { clientsRoutes } from './routes/clients'
+import { comercialRoutes } from './routes/comercial'
 import { groceryRoutes } from './routes/grocery'
 import { wishlistRoutes } from './routes/wishlist'
 import { accountantRoutes } from './routes/accountant'
@@ -60,6 +61,7 @@ await app.register(pricingRoutes, { prefix: '/api' })
 await app.register(simulateRoutes, { prefix: '/api' })
 await app.register(assistantRoutes, { prefix: '/api' })
 await app.register(clientsRoutes, { prefix: '/api' })
+await app.register(comercialRoutes, { prefix: '/api' })
 await app.register(groceryRoutes, { prefix: '/api' })
 await app.register(wishlistRoutes, { prefix: '/api' })
 await app.register(accountantRoutes, { prefix: '/api' })

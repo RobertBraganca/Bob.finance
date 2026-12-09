@@ -8,6 +8,8 @@ import * as proposals from '../_shared/services/proposals.ts'
 import * as clientsService from '../_shared/services/clients.ts'
 import * as catalog from '../_shared/services/serviceCatalog.ts'
 import * as dealsService from '../_shared/services/deals.ts'
+import * as comercial from '../_shared/services/comercial.ts'
+import * as cs from '../_shared/core/comercialSchemas.ts'
 import { DEAL_STAGES } from '../_shared/core/deals.ts'
 import { requireAdmin } from '../_shared/auth.ts'
 
@@ -68,7 +70,7 @@ const proposalFields = {
   notes: z.string().max(4000).nullable().optional(),
   items: z.array(proposalItemSchema).max(100),
 }
-const proposalCreateBody = z.object(proposalFields)
+const proposalCreateBody = z.object({ ...proposalFields, dealId: z.number().int().positive().nullable().optional() })
 const proposalPatchBody = z.object(proposalFields).partial()
 
 const proposalListQuery = z.object({
@@ -121,6 +123,9 @@ app.onError((error, c) => {
     // falha de servidor — mesmo tratamento que o resto do app dá para
     // uma divisão que ele se recusa a fazer.
     return c.json({ error: error.message }, 422)
+  }
+  if (error instanceof comercial.ComercialError) {
+    return c.json({ error: error.message }, error.status)
   }
   console.error(error)
   return c.json({ error: 'erro interno' }, 500)
@@ -223,7 +228,12 @@ app.get('/quotes', async (c) => c.json({ quotes: await pricing.listQuotes() }))
 
 app.post('/quotes', async (c) => {
   const body = simulateBody
-    .extend({ clientLabel: z.string().min(1).max(120), clientId: z.number().int().positive().nullable().optional(), ...commercialTerms })
+    .extend({
+        clientLabel: z.string().min(1).max(120),
+        clientId: z.number().int().positive().nullable().optional(),
+        dealId: z.number().int().positive().nullable().optional(),
+        ...commercialTerms,
+      })
     .parse(await c.req.json())
   return c.json(await pricing.saveQuote(body))
 })
@@ -471,23 +481,51 @@ app.post('/services/:id/adopt', async (c) => c.json(await catalog.adoptItemsByTi
 
 app.get('/deals/summary', async (c) => c.json(await dealsService.dealsSummary()))
 app.get('/deals/analytics', async (c) => c.json(await dealsService.dealsAnalytics()))
-app.get('/deals', async (c) => {
-  const query = z
-    .object({
-      q: z.string().max(160).optional(),
-      kind: z.enum(['proposal', 'quote']).optional(),
-      stage: z.string().optional(),
-      clientId: z.coerce.number().int().positive().optional(),
-    })
-    .parse(c.req.query())
-  return c.json({ deals: await dealsService.listDeals({ q: query.q, kind: query.kind, stages: dealStageList(query.stage), clientId: query.clientId }) })
+/* ---------------------------------------------------------------- *
+ * Área Comercial (docs/specs/comercial/spec.md). Porta de
+ * server/src/routes/comercial.ts. ComercialError vira o status dela no onError.
+ * ---------------------------------------------------------------- */
+const cid = (c: { req: { param: () => unknown } }) => cs.idParamSchema.parse(c.req.param()).id
+
+app.get('/deals', async (c) => c.json(await comercial.listDeals(cs.dealListQuerySchema.parse(c.req.query()))))
+app.get('/comercial/analytics', async (c) => c.json(await comercial.comercialAnalytics()))
+app.post('/deals', async (c) => c.json(await comercial.createDeal(cs.dealCreateSchema.parse(await c.req.json()))))
+app.get('/deals/:id', async (c) => c.json(await comercial.dealDetail(cid(c))))
+app.patch('/deals/:id', async (c) => c.json(await comercial.updateDeal(cid(c), cs.dealPatchSchema.parse(await c.req.json()))))
+app.delete('/deals/:id', async (c) => c.json(await comercial.deleteDeal(cid(c))))
+app.post('/deals/:id/stage', async (c) => {
+  const body = cs.dealStageSchema.parse(await c.req.json())
+  return c.json(await comercial.setDealStage(cid(c), body.stage, body.lostReason))
 })
-app.post('/deals/:kind/:id/stage', async (c) => {
-  const { kind, id } = dealStageParams.parse(c.req.param())
-  const { stage } = z.object({ stage: z.enum(DEAL_STAGES) }).parse(await c.req.json())
-  const deal = await dealsService.setDealStage(kind, id, stage)
-  if (!deal) return c.json({ error: kind === 'proposal' ? 'orçamento não encontrado' : 'cotação não encontrada' }, 404)
-  return c.json(deal)
+app.post('/deals/:id/pause', async (c) => c.json(await comercial.setDealPaused(cid(c), cs.dealPauseSchema.parse(await c.req.json()).paused)))
+app.post('/deals/:id/win', async (c) => c.json(await comercial.winDeal(cid(c), cs.dealWinSchema.parse(await c.req.json()))))
+app.post('/deals/:id/reopen', async (c) => c.json(await comercial.reopenDeal(cid(c))))
+
+app.post('/touches', async (c) => c.json(await comercial.createTouch(cs.touchCreateSchema.parse(await c.req.json()))))
+app.patch('/touches/:id', async (c) => c.json(await comercial.updateTouch(cid(c), cs.touchPatchSchema.parse(await c.req.json()))))
+app.delete('/touches/:id', async (c) => c.json(await comercial.deleteTouch(cid(c))))
+
+app.get('/people', async (c) => c.json({ people: await comercial.listPeople(cs.peopleQuerySchema.parse(c.req.query())) }))
+app.post('/people', async (c) => {
+  const body = cs.personCreateSchema.parse(await c.req.json())
+  return c.json(await comercial.createPerson({ ...body, email: body.email || null }))
 })
+app.get('/people/:id', async (c) => c.json(await comercial.personDetail(cid(c))))
+app.patch('/people/:id', async (c) => {
+  const body = cs.personPatchSchema.parse(await c.req.json())
+  return c.json(await comercial.updatePerson(cid(c), body.email === '' ? { ...body, email: null } : body))
+})
+app.delete('/people/:id', async (c) => c.json(await comercial.deletePerson(cid(c))))
+
+app.get('/base/companies', async (c) => c.json(await comercial.listCompanies(cs.companiesQuerySchema.parse(c.req.query()))))
+app.get('/companies/:id', async (c) => {
+  const client = await clientsService.getClient(cid(c))
+  const extras = await comercial.companyExtras(cid(c))
+  if (!client || !extras) return c.json({ error: 'empresa não encontrada' }, 404)
+  return c.json({ ...client, ...extras })
+})
+app.patch('/companies/:id/lifecycle', async (c) =>
+  c.json(await comercial.setLifecycleManual(cid(c), cs.lifecycleSchema.parse(await c.req.json()).lifecycleManual)),
+)
 
 Deno.serve(app.fetch)

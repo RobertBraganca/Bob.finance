@@ -44,6 +44,8 @@ const PricingPage = lazy(() => import('./pages/Pricing').then((m) => ({ default:
 const ProposalFormPage = lazy(() => import('./pages/proposals/ProposalFormPage').then((m) => ({ default: m.ProposalFormPage })))
 const ProposalDetailPage = lazy(() => import('./pages/proposals/ProposalDetailPage').then((m) => ({ default: m.ProposalDetailPage })))
 const ClientDetailPage = lazy(() => import('./pages/clients/ClientDetailPage').then((m) => ({ default: m.ClientDetailPage })))
+const DealDetailPage = lazy(() => import('./pages/comercial/DealDetailPage').then((m) => ({ default: m.DealDetailPage })))
+const PersonDetailPage = lazy(() => import('./pages/comercial/PersonDetailPage').then((m) => ({ default: m.PersonDetailPage })))
 const SettingsPage = lazy(() => import('./pages/Settings').then((m) => ({ default: m.SettingsPage })))
 const ProfilePage = lazy(() => import('./pages/Profile').then((m) => ({ default: m.ProfilePage })))
 
@@ -109,7 +111,7 @@ const FEATURE_BY_PATH: Record<string, string> = {
   '/investimentos': 'investments',
   '/patrimonio': 'patrimonio',
   '/saude': 'financial-health',
-  '/precificacao': 'pricing',
+  '/comercial': 'pricing',
   '/parceiros': 'partners',
   '/importar': 'import',
   '/categorias': 'categories',
@@ -117,7 +119,7 @@ const FEATURE_BY_PATH: Record<string, string> = {
   '/perfil': 'profile',
 }
 
-/** `/precificacao/orcamentos/12` → `/precificacao`: subpáginas herdam a seção nos mapas abaixo. */
+/** `/comercial/orcamentos/12` → `/comercial`: subpáginas herdam a seção nos mapas abaixo. */
 function sectionOf(pathname: string): string {
   return `/${pathname.split('/')[1] ?? ''}`
 }
@@ -140,7 +142,7 @@ const PAGE_TITLE_BY_PATH: Record<string, string> = {
   '/lancamentos': 'Lançamentos',
   '/dre': 'Minha empresa',
   '/saude': 'Saúde financeira',
-  '/precificacao': 'Comercial',
+  '/comercial': 'Comercial',
   '/parceiros': 'Receita de parceiros',
   '/metas': 'Orçamento',
   '/dividas': 'Endividamento',
@@ -217,32 +219,21 @@ function AuthedApp() {
               {/* Mercado virou Compras (08/12/2026): link antigo mantém a aba. */}
               <Route path="/mercado" element={<LegacyRedirect to="/compras" />} />
               <Route path="/contador" element={isPersonalAccount ? <Navigate to="/" replace /> : <AccountantPage />} />
-              <Route
-                path="/precificacao"
-                element={isPersonalAccount ? <Navigate to="/" replace /> : <PricingPage />}
-              />
+              {/* Comercial (docs/specs/comercial): a aba é o endereço. */}
+              <Route path="/comercial" element={isPersonalAccount ? <Navigate to="/" replace /> : <PricingPage />} />
+              {['negocios', 'base', 'servicos', 'parceiros', 'parametros'].map((tab) => (
+                <Route key={tab} path={`/comercial/${tab}`} element={isPersonalAccount ? <Navigate to="/" replace /> : <PricingPage />} />
+              ))}
+              <Route path="/comercial/negocios/:id" element={isPersonalAccount ? <Navigate to="/" replace /> : <DealDetailPage />} />
+              <Route path="/comercial/empresas/:id" element={isPersonalAccount ? <Navigate to="/" replace /> : <ClientDetailPage />} />
+              <Route path="/comercial/pessoas/:id" element={isPersonalAccount ? <Navigate to="/" replace /> : <PersonDetailPage />} />
               {/* Orçamentos de serviço (decisions/0040): páginas próprias, com endereço. */}
-              <Route
-                path="/precificacao/orcamentos/novo"
-                element={isPersonalAccount ? <Navigate to="/" replace /> : <ProposalFormPage />}
-              />
-              <Route
-                path="/precificacao/orcamentos/:id"
-                element={isPersonalAccount ? <Navigate to="/" replace /> : <ProposalDetailPage />}
-              />
-              <Route
-                path="/precificacao/orcamentos/:id/editar"
-                element={isPersonalAccount ? <Navigate to="/" replace /> : <ProposalFormPage />}
-              />
-              {/* Ficha do cliente (specs/clientes-e-negocios). */}
-              <Route
-                path="/precificacao/clientes/:id"
-                element={isPersonalAccount ? <Navigate to="/" replace /> : <ClientDetailPage />}
-              />
-              <Route
-                path="/parceiros"
-                element={<Navigate to={isPersonalAccount ? '/' : '/precificacao?aba=parceiros'} replace />}
-              />
+              <Route path="/comercial/orcamentos/novo" element={isPersonalAccount ? <Navigate to="/" replace /> : <ProposalFormPage />} />
+              <Route path="/comercial/orcamentos/:id" element={isPersonalAccount ? <Navigate to="/" replace /> : <ProposalDetailPage />} />
+              <Route path="/comercial/orcamentos/:id/editar" element={isPersonalAccount ? <Navigate to="/" replace /> : <ProposalFormPage />} />
+              {/* Precificação virou Comercial (08/12/2026): links antigos continuam. */}
+              <Route path="/precificacao/*" element={<PricingRedirect />} />
+              <Route path="/parceiros" element={<Navigate to={isPersonalAccount ? '/' : '/comercial/parceiros'} replace />} />
               <Route path="/importar" element={<ImportPage />} />
               <Route path="/categorias" element={<CategoriesPage />} />
               <Route path="/ajustes" element={<SettingsPage />} />
@@ -315,6 +306,21 @@ function RoleGate({ userId }: { userId: string }) {
   if (me.data?.role === 'accountant') return <AccountantApp email={me.data.email} />
   if (me.data?.role === 'owner') return <AuthedApp />
   return <AccessDenied />
+}
+
+/**
+ * `/precificacao...` (antes de 08/12/2026) → `/comercial...`: `?aba=clientes`
+ * vira a Base, as outras abas viram caminho, `clientes/:id` vira `empresas/:id`.
+ */
+function PricingRedirect() {
+  const { pathname, search } = useLocation()
+  const params = new URLSearchParams(search)
+  const rest = pathname.replace(/^\/precificacao/, '')
+  if (rest.startsWith('/clientes/')) return <Navigate to={`/comercial/empresas/${rest.slice('/clientes/'.length)}`} replace />
+  if (rest.startsWith('/orcamentos')) return <Navigate to={`/comercial${rest}${search}`} replace />
+  const aba = params.get('aba')
+  const tab = aba === 'clientes' ? 'base' : aba && ['negocios', 'servicos', 'parceiros', 'parametros'].includes(aba) ? aba : null
+  return <Navigate to={tab ? `/comercial/${tab}` : '/comercial'} replace />
 }
 
 /** Rota renomeada: leva para a nova mantendo `?aba=` e o resto da busca. */

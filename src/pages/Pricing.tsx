@@ -1,5 +1,5 @@
 import { Fragment, useId, useState } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../lib/api'
 import { useAccounts } from '../lib/store'
@@ -29,9 +29,11 @@ import {
   type AssumptionBag,
 } from '../components/ui'
 import { PageHeader } from '../components/shell/Shell'
-import { DealsTab } from './deals/DealsTab'
 import { PricingDashboard } from './deals/PricingDashboard'
-import { ClientsTab } from './clients/ClientsTab'
+import { ClientFormModal } from './clients/ClientFormModal'
+import { DealsBoard } from './comercial/DealsBoard'
+import { BaseTab } from './comercial/BaseTab'
+import { NewDealModal } from './comercial/DealControls'
 import { ClientPicker } from './clients/ClientPicker'
 import { ServicesTab } from './services/ServicesTab'
 import { PartnersTab } from './Partners'
@@ -113,13 +115,13 @@ type PricingSettings = { availableHoursPerMonth: number; billablePercentageBps: 
 
 type DirectCostDraft = { label: string; value: string }
 
-type PricingTab = 'painel' | 'negocios' | 'clientes' | 'servicos' | 'parceiros' | 'parametros'
-const PRICING_TABS: PricingTab[] = ['painel', 'negocios', 'clientes', 'servicos', 'parceiros', 'parametros']
+type PricingTab = 'painel' | 'negocios' | 'base' | 'servicos' | 'parceiros' | 'parametros'
+const PRICING_TABS: PricingTab[] = ['painel', 'negocios', 'base', 'servicos', 'parceiros', 'parametros']
 
 const TAB_SUBTITLE: Record<PricingTab, string> = {
   painel: 'O resumo dos seus negócios: funil, valor por estágio, clientes e serviços',
-  negocios: 'Orçamentos e cotações numa lista só, do rascunho à aprovação',
-  clientes: 'Quem compra de você: contatos, negócios e quanto já entrou de cada um',
+  negocios: 'Cada oportunidade, do primeiro contato até o dinheiro entrar',
+  base: 'Empresas e pessoas: em que pé está cada uma e a última conversa',
   servicos: 'O que você vende, com preço de partida e o que cada serviço já rendeu',
   parceiros: 'Comissões das plataformas parceiras e o que já virou dinheiro em conta',
   parametros: 'Horas, multiplicadores e o que entra no cálculo do preço',
@@ -127,25 +129,15 @@ const TAB_SUBTITLE: Record<PricingTab, string> = {
 
 export function PricingPage() {
   const navigate = useNavigate()
-  const [params, setParams] = useSearchParams()
-  // Comercial (docs/specs/tarefas-comercial-contador, fase 2): Precificação e
-  // Receita de parceiros numa seção só; `/parceiros` abre a aba Parceiros.
-  // A aba vive no endereço (`?aba=clientes`), como em Investimentos. O Painel
-  // é a padrão e herdou os gráficos da antiga aba Cotações (as cotações em si
-  // estão em Negócios); `?aba=cotacoes` e o antigo `?aba=orcamentos` caem
-  // nele e em Negócios.
-  const raw = params.get('aba')
-  const tab: PricingTab = raw === 'orcamentos' ? 'negocios' : PRICING_TABS.includes(raw as PricingTab) ? (raw as PricingTab) : 'painel'
-  const setTab = (next: PricingTab) =>
-    setParams(
-      () => {
-        const fresh = new URLSearchParams()
-        if (next !== 'painel') fresh.set('aba', next)
-        return fresh
-      },
-      { replace: true },
-    )
+  const location = useLocation()
+  // Comercial (docs/specs/comercial): a aba é o endereço, `/comercial/negocios`,
+  // `/comercial/base`... e `/comercial` é o Painel. Os links antigos
+  // (`/precificacao?aba=...`) são redirecionados em App.tsx.
+  const segment = location.pathname.split('/')[2] ?? ''
+  const tab: PricingTab = PRICING_TABS.includes(segment as PricingTab) ? (segment as PricingTab) : 'painel'
+  const setTab = (next: PricingTab) => navigate(next === 'painel' ? '/comercial' : `/comercial/${next}`, { replace: true })
   const [simulating, setSimulating] = useState(false)
+  const [creatingDeal, setCreatingDeal] = useState(false)
   const [creatingClient, setCreatingClient] = useState(false)
   const [creatingService, setCreatingService] = useState(false)
   const [addingPlatform, setAddingPlatform] = useState(false)
@@ -164,7 +156,7 @@ export function PricingPage() {
             options={[
               { value: 'painel', label: 'Painel' },
               { value: 'negocios', label: 'Negócios' },
-              { value: 'clientes', label: 'Clientes' },
+              { value: 'base', label: 'Base' },
               { value: 'servicos', label: 'Serviços' },
               { value: 'parceiros', label: 'Parceiros' },
               { value: 'parametros', label: 'Parâmetros' },
@@ -177,13 +169,13 @@ export function PricingPage() {
               <Button icon="calculator" onClick={() => setSimulating(true)}>
                 Calcular preço
               </Button>
-              <Button variant="primary" icon="plus" onClick={() => navigate('/precificacao/orcamentos/novo')}>
-                Novo orçamento
+              <Button variant="primary" icon="plus" onClick={() => setCreatingDeal(true)}>
+                Novo negócio
               </Button>
             </div>
-          ) : tab === 'clientes' ? (
+          ) : tab === 'base' ? (
             <Button variant="primary" icon="plus" onClick={() => setCreatingClient(true)}>
-              Novo cliente
+              Nova empresa
             </Button>
           ) : tab === 'servicos' ? (
             <Button variant="primary" icon="plus" onClick={() => setCreatingService(true)}>
@@ -200,9 +192,9 @@ export function PricingPage() {
         {tab === 'painel' ? (
           <PricingDashboard />
         ) : tab === 'negocios' ? (
-          <DealsTab onNewQuote={() => setSimulating(true)} />
-        ) : tab === 'clientes' ? (
-          <ClientsTab creating={creatingClient} onCreate={() => setCreatingClient(true)} onCloseCreate={() => setCreatingClient(false)} />
+          <DealsBoard onNewDeal={() => setCreatingDeal(true)} />
+        ) : tab === 'base' ? (
+          <BaseTab />
         ) : tab === 'servicos' ? (
           <ServicesTab creating={creatingService} onCloseCreate={() => setCreatingService(false)} />
         ) : tab === 'parceiros' ? (
@@ -212,6 +204,8 @@ export function PricingPage() {
         )}
       </div>
       {simulating && <SimulateModal onClose={() => setSimulating(false)} />}
+      {creatingDeal && <NewDealModal onClose={() => setCreatingDeal(false)} onCreated={(deal) => navigate(`/comercial/negocios/${deal.id}`)} />}
+      {creatingClient && <ClientFormModal onClose={() => setCreatingClient(false)} onSaved={(client) => navigate(`/comercial/empresas/${client.id}`)} />}
     </>
   )
 }

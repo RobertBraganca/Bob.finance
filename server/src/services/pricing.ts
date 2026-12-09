@@ -6,6 +6,7 @@ import * as financialEngine from './financialEngine'
 import { createTransaction } from './transactions'
 import { createForecast } from './cashFlow'
 import type { Assumptions } from './financialHealth'
+import { ensureDealForDocument, syncDealFromDocument } from './dealLinks'
 
 /**
  * Precificação de projetos: "quanto cobrar por este projeto", derived from
@@ -383,7 +384,14 @@ const toQuoteRow = (row: typeof projectQuotes.$inferSelect): QuoteRow => ({
  * week after (spec, "números congelados").
  */
 export async function saveQuote(
-  input: SimulateInput & { clientLabel: string; clientId?: number | null; installments?: number; paymentTerms?: string | null },
+  input: SimulateInput & {
+    clientLabel: string
+    clientId?: number | null
+    installments?: number
+    paymentTerms?: string | null
+    /** o negócio da cotação (docs/specs/comercial); sem ele, nasce um */
+    dealId?: number | null
+  },
 ): Promise<QuoteRow> {
   const result = await simulate(input)
   const row = (
@@ -392,6 +400,7 @@ export async function saveQuote(
       .values({
         clientLabel: input.clientLabel,
         clientId: input.clientId ?? null,
+        dealId: input.dealId ?? null,
         estimatedHours: input.estimatedHours,
         directCosts: input.directCosts ?? [],
         complexityOptionId: input.complexityOptionId ?? null,
@@ -408,7 +417,8 @@ export async function saveQuote(
       })
       .returning()
   )[0]!
-  return toQuoteRow(row)
+  const dealId = await ensureDealForDocument({ kind: 'quote', id: row.id })
+  return toQuoteRow({ ...row, dealId })
 }
 
 export async function listQuotes(): Promise<QuoteRow[]> {
@@ -518,6 +528,7 @@ export async function deleteQuote(id: number) {
 /** Status is always manually editable back and forth — never a locked state machine. */
 export async function setQuoteStatus(id: number, status: QuoteStatus): Promise<QuoteRow | null> {
   const row = (await db.update(projectQuotes).set({ status }).where(eq(projectQuotes.id, id)).returning())[0]
+  if (row) await syncDealFromDocument({ kind: 'quote', id })
   return row ? toQuoteRow(row) : null
 }
 
@@ -643,6 +654,7 @@ export async function approveQuote(id: number, input: ApproveInput): Promise<Quo
       .where(eq(projectQuotes.id, id))
       .returning()
   )[0]!
+  await syncDealFromDocument({ kind: 'quote', id })
   return toQuoteRow(row)
 }
 

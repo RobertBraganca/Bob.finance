@@ -34,7 +34,9 @@ export default defineConfig({
     // by another session's copy of this same dev server.
     port: Number(process.env.PORT) || 5173,
     proxy: {
-      '/api': { target: 'http://127.0.0.1:3001', changeOrigin: true },
+      // FINANCE_API_PORT: a mesma variável da API local, para duas cópias
+      // (worktrees) rodarem lado a lado sem uma usar a API da outra.
+      '/api': { target: `http://127.0.0.1:${process.env.FINANCE_API_PORT ?? 3001}`, changeOrigin: true },
     },
   },
 })

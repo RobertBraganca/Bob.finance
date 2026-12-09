@@ -60,7 +60,7 @@ const proposalFields = {
   notes: z.string().max(4000).nullable().optional(),
   items: z.array(proposalItemSchema).max(100),
 }
-const proposalCreateBody = z.object(proposalFields)
+const proposalCreateBody = z.object({ ...proposalFields, dealId: z.number().int().positive().nullable().optional() })
 const proposalPatchBody = z.object(proposalFields).partial()
 
 const proposalListQuery = z.object({
@@ -194,7 +194,12 @@ export async function pricingRoutes(app: FastifyInstance) {
 
   app.post('/pricing/quotes', async (req, reply) => {
     const body = simulateBody
-      .extend({ clientLabel: z.string().min(1).max(120), clientId: z.number().int().positive().nullable().optional(), ...commercialTerms })
+      .extend({
+        clientLabel: z.string().min(1).max(120),
+        clientId: z.number().int().positive().nullable().optional(),
+        dealId: z.number().int().positive().nullable().optional(),
+        ...commercialTerms,
+      })
       .parse(req.body)
     try {
       return await pricing.saveQuote(body)

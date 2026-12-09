@@ -228,8 +228,8 @@ describe('clientes no banco (rollback)', { skip }, () => {
 
       const c1 = await svc.addContact(a.id, { name: 'Ana', isPrimary: true }, tx)
       const c2 = await svc.addContact(a.id, { name: 'Bia', isPrimary: true }, tx)
-      const { clientContacts } = loaded!.schema
-      const rows = await tx.select().from(clientContacts).where(sql`${clientContacts.clientId} = ${a.id}`)
+      const { people } = loaded!.schema
+      const rows = await tx.select().from(people).where(sql`${people.clientId} = ${a.id}`)
       assert.equal(rows.find((r) => r.id === c1.id)!.isPrimary, false)
       assert.equal(rows.find((r) => r.id === c2.id)!.isPrimary, true)
 
