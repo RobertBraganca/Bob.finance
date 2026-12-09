@@ -54,6 +54,14 @@ export function DealsBoard({ onNewDeal }: { onNewDeal: () => void }) {
   const deals = list.data?.deals ?? []
   const open = (d: DealListItem) => navigate(`/comercial/negocios/${d.id}`)
   const filtered = Boolean(debounced) || kind !== 'all' || alert !== null
+  // No celular, abre no primeiro estágio que tem negócio (uma vez por carga).
+  const [chipPicked, setChipPicked] = useState(false)
+  useEffect(() => {
+    if (chipPicked || !list.data) return
+    setChipPicked(true)
+    const first = OPEN_STAGES.find((stage) => list.data!.deals.some((d) => d.stage === stage))
+    if (first) setChip(first)
+  }, [chipPicked, list.data])
 
   return (
     <div className="stack stack--loose">
@@ -246,12 +254,10 @@ function DealCard({ deal: d, onOpen }: { deal: DealListItem; onOpen: () => void 
           <span className="muted">Sem próximo passo</span>
         )}
       </p>
-      <div className="row row--between" style={{ gap: 'var(--sp-2)' }}>
-        <span className="muted tabular" style={{ fontSize: 'var(--text-2xs)' }}>
-          {d.daysInStage === 0 ? 'hoje no estágio' : `${d.daysInStage} ${d.daysInStage === 1 ? 'dia' : 'dias'} no estágio`}
-        </span>
-        <DealStageControl deal={d} />
-      </div>
+      <span className="muted tabular" style={{ fontSize: 'var(--text-2xs)' }}>
+        {d.daysInStage === 0 ? 'entrou hoje no estágio' : `${d.daysInStage} ${d.daysInStage === 1 ? 'dia' : 'dias'} no estágio`}
+      </span>
+      <DealStageControl deal={d} />
     </article>
   )
 }

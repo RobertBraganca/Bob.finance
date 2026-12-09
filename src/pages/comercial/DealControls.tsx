@@ -26,7 +26,7 @@ export function DealStageControl({ deal }: { deal: Pick<Deal, 'id' | 'title' | '
   })
   if (!isOpenStage(deal.stage)) return null
   return (
-    <div onClick={(event) => event.stopPropagation()} onKeyDown={(event) => event.stopPropagation()} style={{ minWidth: 150 }}>
+    <div onClick={(event) => event.stopPropagation()} onKeyDown={(event) => event.stopPropagation()} style={{ minWidth: 150, maxWidth: 260 }}>
       <Select
         ariaLabel={`Estágio de ${deal.title}`}
         value={deal.stage}
