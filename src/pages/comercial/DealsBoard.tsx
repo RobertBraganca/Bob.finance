@@ -50,6 +50,7 @@ export function DealsBoard({ onNewDeal }: { onNewDeal: () => void }) {
   const alert = ALERT_KEYS.includes(params.get('alerta') as AlertKey) ? (params.get('alerta') as AlertKey) : null
   const view = params.get('vista') === 'lista' ? 'lista' : 'funil'
   const [chip, setChip] = useState<ColumnKey>('contact')
+  const [opened, setOpened] = useState<Set<ColumnKey>>(() => new Set())
   const [search, setSearch] = useState('')
   const [debounced, setDebounced] = useState('')
   useEffect(() => {
@@ -210,14 +211,37 @@ export function DealsBoard({ onNewDeal }: { onNewDeal: () => void }) {
               const column = byColumn.get(c.key) ?? []
               const total = sum(c.key)
               const noValue = column.length > 0 && total === 0
+              // Etapa vazia fica recolhida numa faixa estreita: não estica o
+              // funil com colunas em branco. Um clique abre (e fecha de novo).
+              const empty = column.length === 0
+              const collapsed = empty && !opened.has(c.key)
+              const toggle = () =>
+                setOpened((prev) => {
+                  const next = new Set(prev)
+                  if (next.has(c.key)) next.delete(c.key)
+                  else next.add(c.key)
+                  return next
+                })
               return (
                 <section
                   key={c.key}
                   id={`cx-col-${c.key}`}
-                  className={`cx-col cx-col--${c.key}${chip === c.key ? ' is-chip-active' : ''}`}
+                  className={`cx-col cx-col--${c.key}${collapsed ? ' is-collapsed' : ''}${chip === c.key ? ' is-chip-active' : ''}`}
                   role="listitem"
                   aria-label={`${c.label}: ${column.length}`}
                 >
+                  {collapsed && (
+                    <button
+                      type="button"
+                      className="cx-col__toggle"
+                      onClick={toggle}
+                      aria-expanded={false}
+                      title={`${c.label}: nenhum negócio. Clique para abrir`}
+                    >
+                      <span className="cx-col__toggle-count tabular">0</span>
+                      <span className="cx-col__toggle-label">{c.label}</span>
+                    </button>
+                  )}
                   <header className="cx-col__head">
                     <span>
                       <span className="cx-eyebrow">{c.label}</span>
@@ -226,7 +250,14 @@ export function DealsBoard({ onNewDeal }: { onNewDeal: () => void }) {
                     <span className="cx-col__count tabular">{column.length}</span>
                   </header>
                   {column.length === 0 ? (
-                    <p className="cx-col__empty">{c.empty}</p>
+                    <p className="cx-col__empty">
+                      {c.empty}
+                      {!collapsed && (
+                        <button type="button" className="cx-col__collapse" onClick={toggle}>
+                          Recolher
+                        </button>
+                      )}
+                    </p>
                   ) : (
                     column.map((d) => <DealCard key={d.id} deal={d} onOpen={() => open(d)} />)
                   )}

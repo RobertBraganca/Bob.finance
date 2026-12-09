@@ -572,10 +572,11 @@ button.cx-pill {
   font-size: var(--text-md);
   color: var(--ink-2);
 }
+/* Colunas com a altura do que têm dentro: crescem a cada negócio, em vez de
+   todas nascerem com 420px. Etapa vazia recolhe numa faixa de 52px. */
 .cx-board {
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: minmax(250px, 1fr);
+  display: flex;
+  align-items: flex-start;
   gap: var(--sp-3);
   overflow-x: auto;
   padding-bottom: var(--sp-3);
@@ -584,8 +585,9 @@ button.cx-pill {
 .cx-col {
   display: flex;
   flex-direction: column;
+  flex: 1 0 248px;
+  max-width: 340px;
   gap: var(--sp-3);
-  min-height: 420px;
   padding: var(--sp-3);
   background: var(--surface-muted);
   border: 1px solid var(--line);
@@ -638,6 +640,66 @@ button.cx-pill {
   font-size: var(--text-xs);
   line-height: 1.5;
   color: var(--ink-3);
+}
+.cx-col__collapse {
+  display: block;
+  margin-top: var(--sp-2);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink-2);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+/* Etapa vazia recolhida: faixa estreita com a contagem e o nome em pé. */
+.cx-col.is-collapsed {
+  flex: 0 0 52px;
+  padding: 0;
+  min-height: 160px;
+}
+.cx-col.is-collapsed > :not(.cx-col__toggle) {
+  display: none;
+}
+.cx-col__toggle {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sp-3);
+  flex: 1;
+  width: 100%;
+  padding: var(--sp-3) 0 var(--sp-4);
+  border: 0;
+  border-radius: inherit;
+  background: none;
+  color: var(--ink-3);
+  font: inherit;
+  cursor: pointer;
+}
+.cx-col__toggle:hover {
+  background: var(--surface-hover);
+  color: var(--ink-1);
+}
+.cx-col__toggle-count {
+  display: grid;
+  place-items: center;
+  min-width: 22px;
+  height: 22px;
+  border-radius: var(--r-pill);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  font-size: var(--text-2xs);
+}
+.cx-col__toggle-label {
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  font-size: var(--text-2xs);
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
 }
 .cx-card {
   display: flex;
@@ -841,9 +903,22 @@ button.cx-pill {
   .cx-col {
     display: none;
     min-height: 0;
+    max-width: none;
   }
+  /* no celular a etapa escolhida na régua aparece inteira, mesmo vazia */
   .cx-col.is-chip-active {
     display: flex;
+    padding: var(--sp-3);
+  }
+  .cx-col.is-chip-active > :not(.cx-col__toggle) {
+    display: revert;
+  }
+  .cx-col.is-chip-active > .cx-col__head {
+    display: flex;
+  }
+  .cx-col.is-chip-active .cx-col__toggle,
+  .cx-col__collapse {
+    display: none !important;
   }
   .cx-pill {
     min-height: 36px;
