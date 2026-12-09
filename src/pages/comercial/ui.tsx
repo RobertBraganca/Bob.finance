@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import { ORIGIN_LABEL, type DealOrigin } from '@shared/comercial'
 
 /**
@@ -136,60 +136,6 @@ export function ChoiceCard({ checked, title, sub, onClick }: { checked: boolean;
       </span>
       <span className="cx-choice__sub">{sub}</span>
     </button>
-  )
-}
-
-/**
- * Navegação de seções em abas com sublinhado. Sempre uma linha só: no
- * celular rola de lado, com a borda esmaecida avisando que tem mais, e a aba
- * ativa entra na tela sozinha. (Quebrar em duas linhas desiguais lia como
- * menu quebrado, e a pílula ativa parecia mais um botão.)
- */
-export function SectionTabs<T extends string>({
-  value,
-  options,
-  onChange,
-  ariaLabel,
-}: {
-  value: T
-  options: Array<{ value: T; label: string }>
-  onChange: (value: T) => void
-  ariaLabel: string
-}) {
-  const listRef = useRef<HTMLDivElement>(null)
-  const [edges, setEdges] = useState({ start: false, end: false })
-  const measure = () => {
-    const el = listRef.current
-    if (!el) return
-    setEdges({ start: el.scrollLeft > 4, end: el.scrollLeft + el.clientWidth < el.scrollWidth - 4 })
-  }
-  useEffect(() => {
-    const el = listRef.current
-    const active = el?.querySelector<HTMLElement>('[aria-selected="true"]')
-    if (el && active) el.scrollTo({ left: active.offsetLeft - (el.clientWidth - active.offsetWidth) / 2, behavior: 'smooth' })
-    measure()
-  }, [value])
-  useEffect(() => {
-    window.addEventListener('resize', measure)
-    return () => window.removeEventListener('resize', measure)
-  }, [])
-  return (
-    <div className={`cx-sectabs${edges.start ? ' has-start' : ''}${edges.end ? ' has-end' : ''}`}>
-      <div ref={listRef} className="cx-sectabs__list" role="tablist" aria-label={ariaLabel} onScroll={measure}>
-        {options.map((o) => (
-          <button
-            key={o.value}
-            type="button"
-            role="tab"
-            aria-selected={o.value === value}
-            className={`cx-sectabs__tab${o.value === value ? ' is-active' : ''}`}
-            onClick={() => onChange(o.value)}
-          >
-            {o.label}
-          </button>
-        ))}
-      </div>
-    </div>
   )
 }
 

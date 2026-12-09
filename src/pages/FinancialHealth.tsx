@@ -13,7 +13,6 @@ import {
   EmptyState,
   HeroFigure,
   Icon,
-  Segmented,
   Slab,
   SkeletonLines,
   StatTile,
@@ -190,6 +189,15 @@ export function FinancialHealthPage() {
         title="Saúde financeira"
         subtitle="Health Score, runway e radar de risco do mês"
         filters={<PeriodNav period={resolvedPeriod ?? currentPeriod()} onChange={setPeriod} />}
+        tabs={{
+          ariaLabel: 'Seções de Saúde financeira',
+          value: tab,
+          onChange: setTab,
+          options: [
+            { value: 'geral', label: 'Visão geral' },
+            { value: 'motor', label: 'Motor financeiro' },
+          ],
+        }}
         actions={
           <div className="row">
             {tab === 'geral' ? (
@@ -211,16 +219,6 @@ export function FinancialHealthPage() {
       />
 
       <div className="page">
-        <Segmented
-          ariaLabel="Seção"
-          value={tab}
-          onChange={setTab}
-          options={[
-            { value: 'geral', label: 'Visão geral' },
-            { value: 'motor', label: 'Motor financeiro' },
-          ]}
-        />
-
         {tab === 'motor' ? (
           <MotorFinanceiroTab period={resolvedPeriod} />
         ) : meta.isError ? (

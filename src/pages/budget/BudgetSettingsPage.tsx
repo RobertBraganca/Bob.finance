@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { api } from '../../lib/api'
-import { Button, Card, LoadError, PageSkeleton, Segmented } from '../../components/ui'
+import { Button, Card, LoadError, PageSkeleton } from '../../components/ui'
 import { PageHeader } from '../../components/shell/Shell'
 import { AllocationPanel } from './AllocationPanel'
 import { CategoryGroupsPanel } from './CategoryGroupsPanel'
@@ -29,28 +29,24 @@ export function BudgetSettingsPage() {
             Orçamento
           </Button>
         }
-        filters={
-          <Segmented
-            ariaLabel="Seção"
-            className="segmented--nav"
-            value={tab}
-            onChange={(next) =>
-              setParams(
-                (current) => {
-                  const fresh = new URLSearchParams(current)
-                  if (next === 'tags') fresh.set('aba', 'tags')
-                  else fresh.delete('aba')
-                  return fresh
-                },
-                { replace: true },
-              )
-            }
-            options={[
-              { value: 'percentuais', label: 'Percentuais' },
-              { value: 'tags', label: 'TAGs dos grupos' },
-            ]}
-          />
-        }
+        tabs={{
+          ariaLabel: 'Seções do ajuste',
+          value: tab,
+          onChange: (next: Tab) =>
+            setParams(
+              (current) => {
+                const fresh = new URLSearchParams(current)
+                if (next === 'tags') fresh.set('aba', 'tags')
+                else fresh.delete('aba')
+                return fresh
+              },
+              { replace: true },
+            ),
+          options: [
+            { value: 'percentuais', label: 'Percentuais' },
+            { value: 'tags', label: 'TAGs dos grupos' },
+          ],
+        }}
       />
       <div className="page tab-panel" key={tab}>
         {query.isError && !query.data ? (
