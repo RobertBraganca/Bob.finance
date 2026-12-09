@@ -12,10 +12,10 @@ import './grocery.css'
 
 type Tab = 'lista' | 'mercado' | 'desejos' | 'painel'
 const TABS: Array<{ value: Tab; label: string }> = [
+  { value: 'painel', label: 'Painel' },
   { value: 'lista', label: 'Lista' },
   { value: 'mercado', label: 'No mercado' },
   { value: 'desejos', label: 'Desejos' },
-  { value: 'painel', label: 'Painel' },
 ]
 /** Links antigos: a aba Análise virou Painel (08/12/2026). */
 const TAB_ALIASES: Record<string, Tab> = { analise: 'painel' }
@@ -26,8 +26,9 @@ const TAB_ALIASES: Record<string, Tab> = { analise: 'painel' }
  * do mês e, com o histórico, quanto a mesma cesta encareceu. Desejos
  * (docs/specs/lista-de-desejos): compras planejadas, pessoais ou da casa, que
  * entram no Painel junto com o mercado. A compra nunca cria lançamento: o gasto real vem do
- * Open Finance e a compra só se vincula a ele. Sem `?aba=`, abre em "No
- * mercado" se houver compra em andamento, senão em "Lista".
+ * Open Finance e a compra só se vincula a ele. Sem `?aba=`, abre sempre no
+ * Painel (pedido de 08/12/2026; antes abria em "No mercado" com compra em
+ * andamento, senão em "Lista").
  */
 export function GroceryPage() {
   const [params, setParams] = useSearchParams()
@@ -40,7 +41,7 @@ export function GroceryPage() {
 
   const raw = params.get('aba')
   const requested = (raw && (TAB_ALIASES[raw] ?? raw)) as Tab | null
-  const tab: Tab = requested && TABS.some((t) => t.value === requested) ? requested : trip?.status === 'shopping' ? 'mercado' : 'lista'
+  const tab: Tab = requested && TABS.some((t) => t.value === requested) ? requested : 'painel'
   const go = (next: Tab) => setParams((p) => {
     const copy = new URLSearchParams(p)
     copy.set('aba', next)
