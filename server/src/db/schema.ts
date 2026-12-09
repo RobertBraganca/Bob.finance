@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm'
 import type { GrocerySection } from '../core/grocery'
 import type { WishlistPriority, WishlistScope, WishlistStatus } from '../core/wishlist'
+import type { DealKindV2, DealOrigin, DealStageV2, LifecycleManual, TouchKind } from '../core/comercial'
 import {
   bigint,
   boolean,
@@ -455,6 +456,8 @@ export const transactions = pgTable(
     sourceQuoteId: int('source_quote_id').references(() => projectQuotes.id, { onDelete: 'set null' }),
     /** o orçamento de serviço aprovado de onde veio esta receita, se veio (decisions/0040) */
     sourceProposalId: int('source_proposal_id').references(() => serviceProposals.id, { onDelete: 'set null' }),
+    /** o negócio (docs/specs/comercial) cuja vitória gerou esta receita, se gerou */
+    sourceDealId: int('source_deal_id').references(() => deals.id, { onDelete: 'set null' }),
     /**
      * The partner platform whose withdrawal this row is, if any — set only
      * on the entrada that a saque generates in the destination account.
@@ -939,6 +942,8 @@ export const cashFlowForecasts = pgTable(
     active: boolean('active').notNull().default(true),
     /** the approved quote this recurring forecast was created from, if any — same shape/purpose as transactions.sourceQuoteId */
     sourceQuoteId: int('source_quote_id').references(() => projectQuotes.id, { onDelete: 'set null' }),
+    /** o negócio recorrente ganho que criou esta previsão, se criou */
+    sourceDealId: int('source_deal_id').references(() => deals.id, { onDelete: 'set null' }),
     createdAt: text('created_at').notNull().default(now),
   },
   (t) => [
@@ -1313,6 +1318,8 @@ export const clients = pgTable(
     description: text('description'),
     /** marcado pelo usuário; a recorrência também é inferida do extrato (services/clients.ts) */
     isRecurring: boolean('is_recurring').notNull().default(false),
+    /** Lead ou Qualificado: só vale enquanto a empresa não tem histórico (shared/comercial.ts) */
+    lifecycleManual: text('lifecycle_manual').$type<LifecycleManual>().notNull().default('lead'),
     createdAt: text('created_at').notNull().default(now),
     updatedAt: text('updated_at').notNull().default(now),
   },
@@ -1389,6 +1396,8 @@ export const projectQuotes = pgTable(
     clientLabel: text('client_label').notNull(),
     /** o cliente da lista, quando ligado (specs/clientes-e-negocios) */
     clientId: int('client_id').references(() => clients.id, { onDelete: 'set null' }),
+    /** o negócio de que este documento faz parte (docs/specs/comercial) */
+    dealId: int('deal_id').references(() => deals.id, { onDelete: 'set null' }),
     estimatedHours: doublePrecision('estimated_hours').notNull(),
     /** {label, amountCents}[] */
     directCosts: jsonb('direct_costs').notNull().default(sql`'[]'::jsonb`),
@@ -1453,6 +1462,8 @@ export const serviceProposals = pgTable(
     clientLabel: text('client_label').notNull(),
     /** o cliente da lista, quando ligado (specs/clientes-e-negocios) */
     clientId: int('client_id').references(() => clients.id, { onDelete: 'set null' }),
+    /** o negócio de que este documento faz parte (docs/specs/comercial) */
+    dealId: int('deal_id').references(() => deals.id, { onDelete: 'set null' }),
     status: proposalStatusEnum('status').notNull().default('draft'),
     /** desconto sobre o subtotal, 10000 = 100% */
     discountBps: int('discount_bps').notNull().default(0),
@@ -1878,4 +1889,95 @@ export const wishlistItems = pgTable(
     updatedAt: text('updated_at').notNull().default(now),
   },
   (t) => [uniqueIndex('wishlist_items_transaction_id_key').on(t.transactionId), index('wishlist_items_status_idx').on(t.status, t.targetMonth)],
+)
+
+/* ------------------------------------------------------------------ *
+ * Comercial, fase 1 (docs/specs/comercial): o negócio nasce no primeiro
+ * contato e junta cotações e orçamentos; pessoas substituem
+ * client_contacts; toques formam a trilha manual.
+ * ------------------------------------------------------------------ */
+export const deals = pgTable(
+  'deals',
+  {
+    id: id(),
+    title: text('title').notNull(),
+    clientId: int('client_id').references(() => clients.id, { onDelete: 'set null' }),
+    stage: text('stage').$type<DealStageV2>().notNull().default('contact'),
+    paused: boolean('paused').notNull().default(false),
+    kind: text('kind').$type<DealKindV2>().notNull().default('one_off'),
+    /** nulo = ainda sem valor */
+    valueCents: int('value_cents'),
+    lostReason: text('lost_reason'),
+    origin: text('origin').$type<DealOrigin>(),
+    originNote: text('origin_note'),
+    /** o que foi combinado: prazo, forma de pagamento, observações */
+    agreedNote: text('agreed_note'),
+    nextStep: text('next_step'),
+    nextStepOn: text('next_step_on'),
+    contractStart: text('contract_start'),
+    /** nulo = sem prazo */
+    contractMonths: int('contract_months'),
+    autoRenew: boolean('auto_renew').notNull().default(false),
+    adjustmentNote: text('adjustment_note'),
+    openedOn: text('opened_on').notNull(),
+    closedOn: text('closed_on'),
+    createdAt: text('created_at').notNull().default(now),
+    updatedAt: text('updated_at').notNull().default(now),
+  },
+  (t) => [index('deals_stage_idx').on(t.stage, t.paused), index('deals_client_idx').on(t.clientId)],
+)
+
+export const dealStageHistory = pgTable(
+  'deal_stage_history',
+  {
+    id: id(),
+    dealId: int('deal_id')
+      .notNull()
+      .references(() => deals.id, { onDelete: 'cascade' }),
+    /** nulo na primeira linha (o negócio nasceu) */
+    fromStage: text('from_stage').$type<DealStageV2>(),
+    toStage: text('to_stage').$type<DealStageV2>().notNull(),
+    paused: boolean('paused').notNull().default(false),
+    changedAt: text('changed_at').notNull().default(now),
+  },
+  (t) => [index('deal_stage_history_deal_idx').on(t.dealId, t.changedAt)],
+)
+
+export const people = pgTable(
+  'people',
+  {
+    id: id(),
+    clientId: int('client_id').references(() => clients.id, { onDelete: 'set null' }),
+    name: text('name').notNull(),
+    role: text('role'),
+    email: text('email'),
+    phone: text('phone'),
+    isPrimary: boolean('is_primary').notNull().default(false),
+    /** decisor, financeiro, operacional... */
+    roleInDeals: text('role_in_deals'),
+    notes: text('notes'),
+    createdAt: text('created_at').notNull().default(now),
+    updatedAt: text('updated_at').notNull().default(now),
+  },
+  (t) => [index('people_client_idx').on(t.clientId)],
+)
+
+export const touches = pgTable(
+  'touches',
+  {
+    id: id(),
+    kind: text('kind').$type<TouchKind>().notNull(),
+    happenedOn: text('happened_on').notNull(),
+    text: text('text'),
+    clientId: int('client_id').references(() => clients.id, { onDelete: 'cascade' }),
+    personId: int('person_id').references(() => people.id, { onDelete: 'cascade' }),
+    dealId: int('deal_id').references(() => deals.id, { onDelete: 'cascade' }),
+    createdAt: text('created_at').notNull().default(now),
+    updatedAt: text('updated_at').notNull().default(now),
+  },
+  (t) => [
+    index('touches_client_idx').on(t.clientId, t.happenedOn),
+    index('touches_person_idx').on(t.personId, t.happenedOn),
+    index('touches_deal_idx').on(t.dealId, t.happenedOn),
+  ],
 )

@@ -14,7 +14,7 @@ Convenções que valem para todas as etapas (conferidas no código em 08/12/2026
 ## Etapa 1: Migração do schema (sem dados)
 1. Ler as versões recentes de `supabase_migrations.schema_migrations` (só leitura) e escolher um timestamp livre posterior.
 2. Criar `supabase/migrations/<ts>_comercial.sql`:
-   - enums `deal_stage_v2` (`contact`, `meeting`, `proposal_sent`, `negotiation`, `won`, `lost`), `deal_kind` (`one_off`, `recurring`), `deal_origin`, `touch_kind` e `client_lifecycle` (`lead`, `qualified`);
+   - estágio (`contact`, `meeting`, `proposal_sent`, `negotiation`, `won`, `lost`), tipo (`one_off`, `recurring`), origem, tipo de toque e ciclo manual (`lead`, `qualified`) em texto com check, como `wishlist_items` (uma opção nova é uma linha, sem `alter type`);
    - tabelas `deals`, `deal_stage_history`, `touches` e `people`, como no spec, com o check "pelo menos um alvo" em `touches`;
    - colunas `clients.lifecycle_manual`, `service_proposals.deal_id`, `project_quotes.deal_id`, `cash_flow_forecasts.source_deal_id` e `transactions.source_deal_id`, todas com FK `on delete set null`;
    - índices nas FKs e em `deals(stage, paused)`, triggers `set_updated_at`, RLS habilitada sem policy, `attach_data_version` nas quatro tabelas novas.
