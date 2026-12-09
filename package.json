@@ -22,6 +22,7 @@
     "test:clients": "tsx --test scripts/clients/*.test.ts",
     "test:accountant": "tsx --test scripts/accountant/*.test.ts",
     "test:irpf": "tsx --test scripts/irpf/*.test.ts",
+    "test:comercial": "tsx --test --test-concurrency=1 scripts/comercial/*.test.ts",
     "test:grocery": "tsx --test --test-concurrency=1 scripts/grocery/*.test.ts",
     "test:wishlist": "tsx --test --test-concurrency=1 scripts/wishlist/*.test.ts",
     "deploy:fn": "tsx scripts/deploy-functions.ts"

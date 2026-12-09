@@ -66,7 +66,7 @@ try {
         const [d] = await tx`insert into deals (title) values ('[ensaio]') returning id, stage, opened_on`
         console.log('negócio de ensaio:', d)
         if (!apply) throw new Rollback()
-        await tx`delete from deals where id = ${d.id}`
+        await tx`delete from deals where id = ${d!.id}`
         await tx`
           insert into supabase_migrations.schema_migrations (version, name, statements)
           values (${VERSION}, ${NAME}, array[${body}]::text[])`
