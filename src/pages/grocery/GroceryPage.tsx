@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { PageHeader } from '../../components/shell/Shell'
-import { Card, LoadError, Segmented, SkeletonLines } from '../../components/ui'
+import { Card, LoadError, SkeletonLines } from '../../components/ui'
 import { AnalysisTab } from './AnalysisTab'
 import { LinkModal } from './LinkModal'
 import { ListTab } from './ListTab'
@@ -50,10 +50,13 @@ export function GroceryPage() {
 
   return (
     <>
-      <PageHeader title="Compras" subtitle="Lista do mercado com o total na hora, lista de desejos e o painel do que se gasta" />
+      <PageHeader
+        title="Compras"
+        subtitle="Lista do mercado com o total na hora, lista de desejos e o painel do que se gasta"
+        tabs={{ ariaLabel: 'Seções de Compras', value: tab, onChange: go, options: TABS }}
+      />
       <div className="page">
         <div className="stack">
-          <Segmented<Tab> ariaLabel="Seções de Compras" value={tab} onChange={go} options={TABS} />
           {tab === 'painel' ? (
             <AnalysisTab onOpenWishlist={() => go('desejos')} />
           ) : tab === 'desejos' ? (

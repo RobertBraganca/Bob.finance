@@ -3,6 +3,7 @@ import { useState, type ReactNode } from 'react'
 import { Icon, type IconName } from '../ui/Icon'
 import { FilterSelect } from '../ui'
 import { PeriodPickerPopover } from '../ui/PeriodPickerPopover'
+import { SectionTabs, type SectionTabsProps } from '../ui/SectionTabs'
 import {
   Sidebar as ShadcnSidebar,
   SidebarContent,
@@ -312,19 +313,22 @@ export function RangeFilter({ hideAccountFilter }: { hideAccountFilter?: boolean
  *   sobre esse recorte (exportar). Sempre numa faixa própria, abaixo.
  * O layout de cada largura vive em `.topbar` (base.css).
  */
-export function PageHeader({
+export function PageHeader<T extends string = string>({
   title,
   subtitle,
   actions,
   filters,
+  tabs,
 }: {
   title: string
   subtitle?: ReactNode
   actions?: ReactNode
   filters?: ReactNode
+  /** Seções da página: abas no fim do cabeçalho, iguais em todas as telas. */
+  tabs?: SectionTabsProps<T>
 }) {
   return (
-    <header className="topbar">
+    <header className={tabs ? 'topbar topbar--tabs' : 'topbar'}>
       <div className="topbar__title">
         <h1 className="h1">{title}</h1>
         {subtitle && (
@@ -340,6 +344,11 @@ export function PageHeader({
         <NotificationsBell />
       </div>
       {filters && <div className="topbar__filters">{filters}</div>}
+      {tabs && (
+        <div className="topbar__tabs">
+          <SectionTabs {...tabs} />
+        </div>
+      )}
     </header>
   )
 }

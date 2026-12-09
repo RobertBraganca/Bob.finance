@@ -463,6 +463,118 @@ svg {
   display: contents;
 }
 
+/* ---- Abas de seção no fim do cabeçalho (PageHeader tabs) ----------
+   O sublinhado da aba ativa encosta no fio de baixo do cabeçalho: sem
+   padding embaixo e sem fio próprio, para não virar fio duplo. */
+.topbar--tabs {
+  padding-bottom: 0 !important;
+}
+.topbar__tabs {
+  --tabs-pad: var(--sp-4);
+  flex: 1 0 100%;
+  min-width: 0;
+  /* a régua das abas vai de ponta a ponta do cabeçalho; o texto da primeira
+     aba fica alinhado com o título */
+  margin-inline: calc(var(--tabs-pad) * -1);
+}
+@media (min-width: 768px) {
+  .topbar__tabs {
+    --tabs-pad: var(--sp-6);
+  }
+}
+@media (min-width: 1280px) {
+  .topbar__tabs {
+    --tabs-pad: var(--sp-7);
+  }
+}
+.sectabs {
+  position: relative;
+  min-width: 0;
+}
+.sectabs__list {
+  display: flex;
+  gap: var(--sp-1);
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding-inline: calc(var(--tabs-pad, var(--sp-3)) - var(--sp-3));
+  /* sublinhado por cima do fio do cabeçalho */
+  margin-bottom: -1px;
+}
+.sectabs__list::-webkit-scrollbar {
+  display: none;
+}
+.sectabs__tab {
+  flex: none;
+  min-height: 44px;
+  padding: 0 var(--sp-3);
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--ink-3);
+  font: inherit;
+  font-size: var(--text-base);
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 0.12s, border-color 0.12s;
+}
+.sectabs__tab:hover {
+  color: var(--ink-1);
+}
+.sectabs__tab:focus-visible {
+  outline: 2px solid var(--focus, currentColor);
+  outline-offset: -4px;
+  border-radius: var(--r-sm);
+}
+.sectabs__tab.is-active {
+  color: var(--ink-1);
+  font-weight: 600;
+  border-bottom-color: var(--brand);
+}
+/* Bordas esmaecidas: avisam que há mais abas fora da tela. */
+.sectabs::before,
+.sectabs::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 32px;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.15s;
+  z-index: 1;
+}
+.sectabs::before {
+  left: 0;
+  background: linear-gradient(to right, var(--paper), transparent);
+}
+.sectabs::after {
+  right: 0;
+  background: linear-gradient(to left, var(--paper), transparent);
+}
+.sectabs.has-start::before,
+.sectabs.has-end::after {
+  opacity: 1;
+}
+/* Botão de ação que vira só ícone no celular: o texto continua para o leitor
+   de tela. Um botão principal por cabeçalho; os outros cedem espaço. */
+@media (max-width: 767px) {
+  .label-desktop {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+  .btn:has(> .label-desktop) {
+    width: 44px;
+    min-height: 44px;
+    padding: 0;
+    justify-content: center;
+  }
+}
+
 .page {
   padding: var(--sp-4) var(--sp-4) var(--sp-7);
   display: flex;

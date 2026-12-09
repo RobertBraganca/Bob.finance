@@ -147,27 +147,25 @@ export function PricingPage() {
       <PageHeader
         title="Comercial"
         subtitle={TAB_SUBTITLE[tab]}
-        filters={
-          <Segmented
-            ariaLabel="Seção"
-            className="segmented--nav"
-            value={tab}
-            onChange={setTab}
-            options={[
-              { value: 'painel', label: 'Painel' },
-              { value: 'negocios', label: 'Negócios' },
-              { value: 'base', label: 'Base' },
-              { value: 'servicos', label: 'Serviços' },
-              { value: 'parceiros', label: 'Parceiros' },
-              { value: 'parametros', label: 'Parâmetros' },
-            ]}
-          />
-        }
+        tabs={{
+          ariaLabel: 'Seções do Comercial',
+          value: tab,
+          onChange: setTab,
+          options: [
+            { value: 'painel', label: 'Painel' },
+            { value: 'negocios', label: 'Negócios' },
+            { value: 'base', label: 'Base' },
+            { value: 'servicos', label: 'Serviços' },
+            { value: 'parceiros', label: 'Parceiros' },
+            { value: 'parametros', label: 'Parâmetros' },
+          ],
+        }}
         actions={
           tab === 'painel' || tab === 'negocios' ? (
-            <div className="row row--wrap" style={{ gap: 'var(--sp-2)' }}>
-              <Button icon="calculator" onClick={() => setSimulating(true)}>
-                Calcular preço
+            <div className="row" style={{ gap: 'var(--sp-2)' }}>
+              {/* No celular fica só o ícone: um botão principal por tela. */}
+              <Button icon="calculator" onClick={() => setSimulating(true)} title="Calcular preço">
+                <span className="label-desktop">Calcular preço</span>
               </Button>
               <Button variant="primary" icon="plus" onClick={() => setCreatingDeal(true)}>
                 Novo negócio

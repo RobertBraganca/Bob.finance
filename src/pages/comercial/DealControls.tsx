@@ -19,14 +19,14 @@ const STAGE_OPTIONS: Array<{ value: OpenStage | 'lost'; label: string }> = [
 ]
 
 /** Seletor de estágio. Fica dentro de cartão clicável: segura o clique para não abrir o cartão. */
-export function DealStageControl({ deal }: { deal: Pick<Deal, 'id' | 'title' | 'stage'> }) {
+export function DealStageControl({ deal, compact }: { deal: Pick<Deal, 'id' | 'title' | 'stage'>; compact?: boolean }) {
   const [losing, setLosing] = useState(false)
   const move = useComercialMutation((stage: OpenStage) => comercialApi.setStage(deal.id, stage), {
     success: (_, stage) => `${deal.title}: ${STAGE_LABEL[stage].toLowerCase()}`,
   })
   if (!isOpenStage(deal.stage)) return null
   return (
-    <div onClick={(event) => event.stopPropagation()} onKeyDown={(event) => event.stopPropagation()} style={{ minWidth: 150, maxWidth: 260 }}>
+    <div onClick={(event) => event.stopPropagation()} onKeyDown={(event) => event.stopPropagation()} className={compact ? 'cx-stage-select' : undefined} style={compact ? undefined : { minWidth: 150, maxWidth: 260 }}>
       <Select
         ariaLabel={`Estágio de ${deal.title}`}
         value={deal.stage}

@@ -21,7 +21,6 @@ import {
 import { CategoryRing, type Slice } from '../components/charts/CategoryRing'
 import { Dialog, DialogContent, DialogFooter, DialogTitle } from '../components/ui/dialog'
 import { Input } from '../components/ui/input'
-import { Tabs, TabsList, TabsTrigger } from '../components/ui/tabs'
 import { PageHeader } from '../components/shell/Shell'
 
 /**
@@ -137,17 +136,20 @@ export function CategoriesPage() {
             </Button>
           </div>
         }
+        tabs={{
+          ariaLabel: 'Seções de TAGs e regras',
+          value: tab,
+          onChange: setTab,
+          options: [
+            { value: 'tree', label: 'Árvore' },
+            { value: 'spending', label: 'Visão por gasto' },
+            { value: 'rules', label: `Regras (${rules.data?.rules.length ?? 0})` },
+            { value: 'memory', label: `Aprendizado (${rules.data?.memory.length ?? 0})` },
+          ],
+        }}
       />
 
       <div className="page">
-        <Tabs value={tab} onValueChange={(value) => setTab(value as 'tree' | 'spending' | 'rules' | 'memory')}>
-          <TabsList aria-label="Seção">
-            <TabsTrigger value="tree">Árvore</TabsTrigger>
-            <TabsTrigger value="spending">Visão por gasto</TabsTrigger>
-            <TabsTrigger value="rules">{`Regras (${rules.data?.rules.length ?? 0})`}</TabsTrigger>
-            <TabsTrigger value="memory">{`Aprendizado (${rules.data?.memory.length ?? 0})`}</TabsTrigger>
-          </TabsList>
-        </Tabs>
 
         {tab === 'tree' && <CategoryTree />}
         {tab === 'spending' && <CategorySpendingView />}

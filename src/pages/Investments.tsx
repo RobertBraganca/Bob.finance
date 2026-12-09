@@ -176,25 +176,22 @@ export function InvestmentsPage() {
       <PageHeader
         title="Investimentos"
         subtitle="Carteira, aportes, metas e proventos"
-        filters={
-          <Segmented
-            ariaLabel="Seção"
-            className="segmented--nav"
-            value={tab}
-            onChange={setTab}
-            options={[
-              { value: 'portfolio', label: 'Carteira' },
-              { value: 'contribute', label: 'Aportar' },
-              { value: 'ledger', label: 'Movimentações' },
-              { value: 'proventos', label: 'Proventos' },
-              // Sem número até carregar: "Metas (0)" aparecia antes de "Metas (3)".
-              { value: 'goals', label: data ? `Metas (${data.goals.length})` : 'Metas' },
-              { value: 'profitability', label: 'Rentabilidade' },
-              { value: 'retirement', label: 'Aposentadoria' },
-              { value: 'calculators', label: 'Calculadoras' },
-            ]}
-          />
-        }
+        tabs={{
+          ariaLabel: 'Seções de Investimentos',
+          value: tab,
+          onChange: setTab,
+          options: [
+            { value: 'portfolio', label: 'Carteira' },
+            { value: 'contribute', label: 'Aportar' },
+            { value: 'ledger', label: 'Movimentações' },
+            { value: 'proventos', label: 'Proventos' },
+            // Sem número até carregar: "Metas (0)" aparecia antes de "Metas (3)".
+            { value: 'goals', label: data ? `Metas (${data.goals.length})` : 'Metas' },
+            { value: 'profitability', label: 'Rentabilidade' },
+            { value: 'retirement', label: 'Aposentadoria' },
+            { value: 'calculators', label: 'Calculadoras' },
+          ],
+        }}
         actions={
           /* "Atualizar cotações" foi para o card "Meus ativos", onde as
              cotações aparecem: no cabeçalho ele surgia atrasado (depende

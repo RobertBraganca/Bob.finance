@@ -28,7 +28,6 @@ import {
   type PendingDeleteScope,
 } from '../components/ui'
 import { PageHeader, RangeFilter } from '../components/shell/Shell'
-import { Tabs, TabsList, TabsTrigger } from '../components/ui/tabs'
 import { TransactionForm, type TransactionFormValue } from '../components/forms/TransactionForm'
 import { todayIso } from '../lib/period'
 import { categorizeMessage, useSaveAsRulePref, type CategorizeResult } from '../lib/autoRule'
@@ -497,15 +496,18 @@ export function TransactionsPage() {
             </label>
           )
         }
+        tabs={{
+          ariaLabel: 'Seções de Lançamentos',
+          value: tab,
+          onChange: setTab,
+          options: [
+            { value: 'ledger', label: 'Lançamentos' },
+            { value: 'installments', label: 'Parcelamentos' },
+          ],
+        }}
       />
 
       <div className="page">
-        <Tabs value={tab} onValueChange={(value) => setTab(value as 'ledger' | 'installments')}>
-          <TabsList aria-label="Seção">
-            <TabsTrigger value="ledger">Lançamentos</TabsTrigger>
-            <TabsTrigger value="installments">Parcelamentos</TabsTrigger>
-          </TabsList>
-        </Tabs>
 
         {tab === 'installments' && (
           <InstallmentsPanel
