@@ -1,25 +1,22 @@
-import { useEffect, useId, useState } from 'react'
+import { useEffect, useId, useState, type ReactNode } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { ALERT_LABEL, DEAL_ORIGINS, ORIGIN_LABEL, STAGE_LABEL, isOpenStage, type DealOrigin } from '@shared/comercial'
+import { ALERT_LABEL, DEAL_ORIGINS, OPEN_STAGES, ORIGIN_LABEL, STAGE_LABEL, isOpenStage, type DealOrigin, type DealStageV2 } from '@shared/comercial'
 import { PageHeader } from '../../components/shell/Shell'
-import { Button, Card, ConfirmDeleteModal, EmptyState, Icon, Modal, Segmented, Select, SkeletonLines, TextInput, useToast } from '../../components/ui'
-import { api } from '../../lib/api'
-import { centsToInput, date as fmtDate, money, parseMoneyInput, period as fmtPeriod } from '../../lib/format'
-import { todayIso } from '../../lib/period'
-import { useAccounts } from '../../lib/store'
-import { ApproveProposalModal } from '../proposals/ApproveProposalModal'
-import type { ProposalDetail } from '../proposals/types'
-import { ApproveQuoteModal, type Quote } from '../Pricing'
+import { Button, Card, ConfirmDeleteModal, EmptyState, Modal, Select, SkeletonLines, TextInput } from '../../components/ui'
+import { centsToInput, date as fmtDate, money, parseMoneyInput, periodLong } from '../../lib/format'
 import { ClientPicker } from '../clients/ClientPicker'
-import { DealStageControl, LongTextField, LoseDealModal } from './DealControls'
+import { LongTextField, LoseDealModal } from './DealControls'
 import { TrailCard } from './Trail'
 import { comercialApi, useComercialMutation, useDealDetail } from './useComercial'
+import { WinDealModal } from './WinDealModal'
+import { Callout, ChoiceCard, KvRow, ListRow, MoreLink, Panel, Tag } from './ui'
 import type { Deal, DealDetail } from './types'
 
 /**
- * Ficha do negócio (docs/specs/comercial, "UI"): estágio e ciclo, linha do
- * tempo, o que foi combinado, próximo passo, documentos, trilha e, no
- * recorrente, o contrato com as cobranças.
+ * Ficha do negócio (docs/specs/comercial; desenhos "30 · Registro do negócio"
+ * e "31 · Negócio recorrente" do BERA.OS): cabeçalho com valor e etapas,
+ * o combinado e a origem à esquerda, o que acontece agora no meio, empresa,
+ * pessoas e receitas à direita.
  */
 export function DealDetailPage() {
   const { id: rawId } = useParams()
@@ -29,13 +26,17 @@ export function DealDetailPage() {
   const [losing, setLosing] = useState(false)
   const [winning, setWinning] = useState(false)
   const [deleting, setDeleting] = useState(false)
+  const [editing, setEditing] = useState<'deal' | 'contract' | null>(null)
 
   const d = detail.data
-  const pause = useComercialMutation((paused: boolean) => comercialApi.setPaused(id, paused), { success: (_, p) => (p ? 'Negócio pausado' : 'Negócio retomado') })
+  const pause = useComercialMutation((paused: boolean) => comercialApi.setPaused(id, paused), {
+    success: (_, p) => (p ? 'Negócio foi para a geladeira' : 'Negócio saiu da geladeira'),
+  })
   const reopen = useComercialMutation(() => comercialApi.reopen(id), {
     success: (r) => (r.keptTransactions > 0 ? `Reaberto. ${r.keptTransactions} receitas já lançadas continuam no extrato.` : 'Negócio reaberto em Negociação'),
   })
   const remove = useComercialMutation(() => comercialApi.deleteDeal(id), { success: 'Negócio excluído', onSuccess: () => navigate('/comercial/negocios') })
+  const setKind = useComercialMutation((kind: 'one_off' | 'recurring') => comercialApi.updateDeal(id, { kind }), { success: 'Tipo do negócio salvo' })
 
   if (detail.isError) {
     return (
@@ -52,99 +53,172 @@ export function DealDetailPage() {
 
   const deal = d?.deal
   const open = deal ? isOpenStage(deal.stage) : false
+  const recurring = deal?.kind === 'recurring'
+
   return (
     <>
-      <PageHeader
-        title={deal?.title ?? 'Negócio'}
-        subtitle={
-          deal
-            ? [d!.client?.name ?? 'Sem empresa', deal.valueCents ? `${money(deal.valueCents)}${deal.kind === 'recurring' ? '/mês' : ''}` : 'sem valor', `aberto em ${fmtDate(deal.openedOn)} · ciclo de ${d!.cycleDays} ${d!.cycleDays === 1 ? 'dia' : 'dias'}`].join(' · ')
-            : undefined
-        }
-        actions={
-          <div className="row row--wrap" style={{ gap: 'var(--sp-2)' }}>
-            <Button variant="quiet" icon="arrowLeft" onClick={() => navigate('/comercial/negocios')}>
-              Funil
-            </Button>
-            {deal && open && (
-              <>
-                <Button icon="clock" onClick={() => pause.mutate(!deal.paused)}>
-                  {deal.paused ? 'Retomar' : 'Pausar'}
-                </Button>
-                <Button icon="x" onClick={() => setLosing(true)}>
-                  Perder
-                </Button>
-                <Button variant="primary" icon="check" onClick={() => setWinning(true)}>
-                  Ganhar
-                </Button>
-              </>
-            )}
-            {deal && !open && (
-              <Button icon="refresh" onClick={() => reopen.mutate(undefined)} loading={reopen.isPending}>
-                Reabrir
-              </Button>
-            )}
-          </div>
-        }
-      />
+      <PageHeader title="Comercial" />
       <div className="page stack stack--loose">
+        <nav className="cx-crumbs" aria-label="Caminho">
+          <button type="button" onClick={() => navigate('/comercial/base')}>
+            Base comercial
+          </button>
+          <span aria-hidden>/</span>
+          <button type="button" onClick={() => navigate('/comercial/negocios')}>
+            Negócios
+          </button>
+          <span aria-hidden>/</span>
+          <span aria-current="page">{deal?.title ?? '…'}</span>
+        </nav>
+
         {!d || !deal ? (
           <Card>
             <SkeletonLines lines={6} />
           </Card>
         ) : (
           <>
-            <StageHeader detail={d} />
-            <div className="detail-grid">
-              <div className="stack stack--loose">
-                <NextStepCard deal={deal} />
-                <AgreementCard deal={deal} />
-                {deal.kind === 'recurring' && <ContractCard detail={d} />}
-                <DocumentsCard detail={d} />
+            <Hero
+              detail={d}
+              actions={
+                open ? (
+                  <>
+                    <Button variant="primary" icon="check" onClick={() => setWinning(true)}>
+                      Ganhar
+                    </Button>
+                    <Button icon="x" onClick={() => setLosing(true)}>
+                      Perder
+                    </Button>
+                    <Button icon="clock" onClick={() => pause.mutate(!deal.paused)} loading={pause.isPending}>
+                      {deal.paused ? 'Tirar da geladeira' : 'Geladeira'}
+                    </Button>
+                  </>
+                ) : (
+                  <Button icon="refresh" onClick={() => reopen.mutate(undefined)} loading={reopen.isPending}>
+                    Reabrir
+                  </Button>
+                )
+              }
+            />
+
+            <div className="cx-grid">
+              <div className="cx-grid__col">
+                <Panel label="Tipo de cliente">
+                  <div className="cx-choices">
+                    <ChoiceCard
+                      checked={!recurring}
+                      title="Pontual"
+                      sub="projeto com início, entrega e fim"
+                      onClick={open && recurring ? () => setKind.mutate('one_off') : undefined}
+                    />
+                    <ChoiceCard
+                      checked={recurring}
+                      title="Recorrente"
+                      sub="fee mensal com cobrança prevista"
+                      onClick={open && !recurring ? () => setKind.mutate('recurring') : undefined}
+                    />
+                  </div>
+                  {recurring ? (
+                    <ContractRows deal={deal} detail={d} onEdit={() => setEditing('contract')} />
+                  ) : (
+                    <p className="cx-note">Recorrente vira uma previsão mensal no fluxo de caixa quando você ganha o negócio.</p>
+                  )}
+                </Panel>
+
+                <Panel label="O que foi combinado" action={<MoreLink onClick={() => setEditing('deal')}>editar</MoreLink>}>
+                  <div className="cx-kvs">
+                    <KvRow
+                      label={recurring ? 'Valor por mês' : deal.stage === 'won' ? 'Valor fechado' : 'Valor'}
+                      value={deal.valueCents ? <span className="tabular">{money(deal.valueCents)}</span> : <span className="cx-warn">sem valor</span>}
+                      tag={<Tag>{d.documents.length ? 'documento' : 'informado'}</Tag>}
+                    />
+                    <KvRow label="Empresa" value={d.client?.name ?? <span className="muted">sem empresa</span>} />
+                    <KvRow label="Prazo, pagamento e observações" value={deal.agreedNote ? <span className="cx-pre">{deal.agreedNote}</span> : <span className="muted">nada anotado</span>} />
+                  </div>
+                </Panel>
+
+                <Panel label="De onde veio" action={<MoreLink onClick={() => setEditing('deal')}>editar</MoreLink>}>
+                  {deal.origin || deal.originNote ? (
+                    <div className="stack stack--tight">
+                      {deal.originNote && <p className="cx-text">{deal.originNote}</p>}
+                      <span className="row" style={{ gap: 'var(--sp-2)' }}>
+                        {deal.origin && <Tag tone="dark">{ORIGIN_LABEL[deal.origin]}</Tag>}
+                        <span className="cx-row__sub">aberto em {fmtDate(deal.openedOn)}</span>
+                      </span>
+                    </div>
+                  ) : (
+                    <p className="cx-note">Sem origem anotada. Saber de onde vêm os negócios mostra no Painel o que mais traz venda.</p>
+                  )}
+                </Panel>
+              </div>
+
+              <div className="cx-grid__col">
+                {open && <NextStepPanel deal={deal} />}
+                {recurring && <BillingPanel detail={d} />}
+                {recurring ? (
+                  <Callout label="O que o sistema faz sozinho">
+                    Ao ganhar, cada mês do contrato vira uma receita prevista no fluxo de caixa. Quando o pagamento cai no extrato, a cobrança do mês é baixada sozinha, e o que faltar
+                    aparece aqui como não lançado.
+                  </Callout>
+                ) : deal.stage === 'won' ? (
+                  <Callout
+                    label="Este negócio virou receita"
+                    actions={
+                      <Button variant="slab" onClick={() => navigate('/lancamentos')}>
+                        ver no extrato
+                      </Button>
+                    }
+                  >
+                    {money(d.revenueReceivedCents)} já entraram
+                    {d.revenue.some((r) => r.pending)
+                      ? ` e ${money(d.revenue.filter((r) => r.pending).reduce((t, r) => t + r.amountCents, 0))} estão a receber`
+                      : ''}
+                    . As parcelas são baixadas sozinhas quando o pagamento aparece no extrato.
+                  </Callout>
+                ) : null}
+                <DocumentsPanel detail={d} />
                 <TrailCard items={d.trail} target={{ dealId: deal.id, clientId: deal.clientId }} people={d.people} />
               </div>
-              <div className="stack stack--loose">
-                <Card title="Empresa">
+
+              <div className="cx-grid__col">
+                <Panel label="Empresa" count={d.client ? 1 : 0}>
                   {d.client ? (
-                    <button type="button" className="link-button" onClick={() => navigate(`/comercial/empresas/${d.client!.id}`)}>
-                      {d.client.name}
-                    </button>
+                    <>
+                      <ListRow title={d.client.name} sub={d.people.length ? `${d.people.length} ${d.people.length === 1 ? 'pessoa' : 'pessoas'}` : 'nenhuma pessoa cadastrada'} />
+                      <MoreLink onClick={() => navigate(`/comercial/empresas/${d.client!.id}`)}>abrir empresa</MoreLink>
+                    </>
                   ) : (
-                    <p className="muted" style={{ margin: 0 }}>
-                      Sem empresa. Ligue a uma empresa em "O que foi combinado".
-                    </p>
+                    <>
+                      <p className="cx-note">Sem empresa ligada.</p>
+                      <MoreLink onClick={() => setEditing('deal')}>ligar a uma empresa</MoreLink>
+                    </>
                   )}
-                  {d.people.length > 0 && (
-                    <ul className="plain-list" style={{ marginTop: 'var(--sp-3)' }}>
-                      {d.people.map((p) => (
-                        <li key={p.id}>
-                          <button type="button" className="link-button" onClick={() => navigate(`/comercial/pessoas/${p.id}`)}>
-                            {p.name}
-                          </button>
-                          {p.roleInDeals || p.role ? <span className="muted"> · {p.roleInDeals ?? p.role}</span> : null}
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </Card>
-                <Card title="Receitas deste negócio" subtitle={d.revenue.length ? `${money(d.revenueReceivedCents)} recebidos` : undefined}>
+                </Panel>
+                {d.people.length > 0 && (
+                  <Panel label="Pessoas" count={d.people.length}>
+                    {d.people.map((p) => (
+                      <ListRow
+                        key={p.id}
+                        title={p.name}
+                        sub={[p.role, p.roleInDeals].filter(Boolean).join(' · ') || undefined}
+                        onClick={() => navigate(`/comercial/pessoas/${p.id}`)}
+                      />
+                    ))}
+                  </Panel>
+                )}
+                <Panel label="Receitas" count={d.revenue.length}>
                   {d.revenue.length === 0 ? (
-                    <p className="muted" style={{ margin: 0 }}>
-                      Nenhuma ainda. Ao ganhar, as receitas entram aqui e no extrato.
-                    </p>
+                    <p className="cx-note">Nenhuma ainda. Ao ganhar, as receitas entram aqui e no extrato.</p>
                   ) : (
-                    <ul className="plain-list">
-                      {d.revenue.slice(0, 8).map((r) => (
-                        <li key={r.id} className="row row--between" style={{ gap: 'var(--sp-2)' }}>
-                          <span>
-                            {fmtDate(r.postedOn)} <span className="muted">{r.pending ? 'a receber' : 'recebida'}</span>
-                          </span>
-                          <strong className="tabular">{money(r.amountCents)}</strong>
-                        </li>
-                      ))}
-                    </ul>
+                    d.revenue.slice(0, 6).map((r) => (
+                      <ListRow
+                        key={r.id}
+                        title={<span className="tabular">{money(r.amountCents)}</span>}
+                        sub={`${fmtDate(r.postedOn)} · ${r.pending ? 'a receber' : 'recebida'}`}
+                        right={<Tag tone={r.pending ? undefined : 'good'}>{r.pending ? 'a receber' : 'paga'}</Tag>}
+                      />
+                    ))
                   )}
-                </Card>
+                </Panel>
                 <Button variant="quiet" icon="trash" onClick={() => setDeleting(true)}>
                   Excluir negócio
                 </Button>
@@ -155,6 +229,8 @@ export function DealDetailPage() {
       </div>
       {losing && deal && <LoseDealModal deal={deal} onClose={() => setLosing(false)} />}
       {winning && d && <WinDealModal detail={d} onClose={() => setWinning(false)} />}
+      {editing === 'deal' && deal && <EditDealModal deal={deal} onClose={() => setEditing(null)} />}
+      {editing === 'contract' && deal && <ContractModal deal={deal} onClose={() => setEditing(null)} />}
       {deleting && deal && (
         <ConfirmDeleteModal
           title={`Excluir ${deal.title}?`}
@@ -169,54 +245,104 @@ export function DealDetailPage() {
   )
 }
 
-function StageHeader({ detail: d }: { detail: DealDetail }) {
+function statusTag(deal: Deal) {
+  if (deal.stage === 'won') return <Tag tone="good">{deal.kind === 'recurring' ? 'Contrato ativo' : 'Ganho'}</Tag>
+  if (deal.stage === 'lost') return <Tag>Perdido</Tag>
+  if (deal.paused) return <Tag>Geladeira</Tag>
+  return <Tag tone="dark">{STAGE_LABEL[deal.stage]}</Tag>
+}
+
+function Hero({ detail: d, actions }: { detail: DealDetail; actions: ReactNode }) {
   const deal = d.deal
+  const recurring = deal.kind === 'recurring'
+  const approved = d.documents.find((doc) => doc.status === 'approved')
+  const months = deal.contractMonths
+  const meta = [
+    d.client?.name ?? 'Sem empresa',
+    `aberto em ${fmtDate(deal.openedOn)}`,
+    deal.stage === 'won' ? `ganho em ${fmtDate(deal.closedOn)}` : deal.stage === 'lost' ? `perdido em ${fmtDate(deal.closedOn)}` : null,
+    `ciclo de ${d.cycleDays} ${d.cycleDays === 1 ? 'dia' : 'dias'}`,
+  ].filter(Boolean)
+  // Dias em cada etapa, lidos da linha do tempo (a última passagem vale).
+  const daysIn = new Map(d.timeline.map((s) => [s.stage, s.days]))
+  const current = deal.stage
+  const reached = new Set(d.timeline.map((s) => s.stage))
+  const finalStage: DealStageV2 = deal.stage === 'lost' ? 'lost' : 'won'
+
   return (
-    <Card>
-      <div className="stack">
-        <div className="row row--wrap row--between" style={{ gap: 'var(--sp-2)' }}>
-          <div className="row row--wrap" style={{ gap: 'var(--sp-2)', alignItems: 'center' }}>
-            {deal.stage === 'won' ? (
-              <span className="badge badge--good">
-                <Icon name="check" size={11} strokeWidth={2.4} />
-                Ganho em {fmtDate(deal.closedOn)}
-              </span>
-            ) : deal.stage === 'lost' ? (
-              <span className="badge">
-                <Icon name="x" size={11} strokeWidth={2.4} />
-                Perdido em {fmtDate(deal.closedOn)}: {deal.lostReason}
-              </span>
-            ) : (
-              <DealStageControl deal={deal} />
-            )}
-            {deal.paused && (
-              <span className="badge">
-                <Icon name="clock" size={11} strokeWidth={2.4} />
-                Pausado
-              </span>
-            )}
-            {d.alerts.map((a) => (
-              <span key={a} className={`badge ${a === 'overdue_step' ? 'badge--critical' : 'badge--warning'}`}>
-                <Icon name="alert" size={11} strokeWidth={2.4} />
-                {ALERT_LABEL[a]}
-              </span>
-            ))}
-          </div>
+    <section className="cx-hero">
+      <div className="cx-hero__top">
+        <div className="cx-hero__id">
+          <h1 className="cx-hero__title">
+            {deal.title} {statusTag(deal)}
+            {recurring && <Tag>Recorrente</Tag>}
+          </h1>
+          <p className="cx-hero__meta">{meta.join(' · ')}</p>
+          {d.alerts.length > 0 && (
+            <div className="row row--wrap" style={{ gap: 'var(--sp-1)' }}>
+              {d.alerts.map((a) => (
+                <Tag key={a} tone={a === 'overdue_step' || a === 'no_next_step' ? 'critical' : 'warning'}>
+                  {ALERT_LABEL[a]}
+                </Tag>
+              ))}
+            </div>
+          )}
         </div>
-        <ol className="stage-timeline" aria-label="Linha do tempo dos estágios">
-          {d.timeline.map((s, i) => (
-            <li key={`${s.stage}-${i}`} className={`stage-timeline__step${s.to == null ? ' is-current' : ''}`}>
-              <span className="stage-timeline__label">{STAGE_LABEL[s.stage]}</span>
-              <span className="muted tabular">{s.days === 0 ? 'mesmo dia' : `${s.days} ${s.days === 1 ? 'dia' : 'dias'}`}</span>
-            </li>
-          ))}
-        </ol>
+        <div className="cx-hero__value">
+          <strong className="tabular">
+            {deal.valueCents ? money(deal.valueCents) : 'sem valor'}
+            {recurring && deal.valueCents ? <span> por mês</span> : null}
+          </strong>
+          <span>
+            {recurring && deal.valueCents && months
+              ? `${money(deal.valueCents * months)} no contrato de ${months} meses`
+              : approved
+                ? `${approved.label.split(':')[0]} aprovado`
+                : deal.valueCents
+                  ? 'valor informado'
+                  : 'informe o valor em "O que foi combinado"'}
+          </span>
+        </div>
       </div>
-    </Card>
+      <ol className="cx-steps" aria-label="Etapas do negócio">
+        {([...OPEN_STAGES, finalStage] as DealStageV2[]).map((stage) => {
+          const isCurrent = stage === current
+          const done = reached.has(stage) && !isCurrent
+          const label = stage === 'won' ? 'Ganho' : stage === 'lost' ? 'Perdido' : STAGE_LABEL[stage]
+          const days = daysIn.get(stage)
+          return (
+            <li key={stage} className={`cx-step${isCurrent ? ' is-current' : ''}${done ? ' is-done' : ''}${stage === 'lost' ? ' is-lost' : ''}`} aria-current={isCurrent ? 'step' : undefined}>
+              <span className="cx-step__label">{label}</span>
+              <span className="cx-step__sub tabular">
+                {stage === 'won' || stage === 'lost' ? (isCurrent ? fmtDate(deal.closedOn).slice(0, 5) : '') : days != null ? `${days}d` : ''}
+              </span>
+            </li>
+          )
+        })}
+      </ol>
+      <div className="cx-hero__actions">{actions}</div>
+    </section>
   )
 }
 
-function NextStepCard({ deal }: { deal: Deal }) {
+function ContractRows({ deal, detail: d, onEdit }: { deal: Deal; detail: DealDetail; onEdit: () => void }) {
+  return (
+    <>
+      <div className="cx-kvs">
+        <KvRow label="Início" value={deal.contractStart ? fmtDate(deal.contractStart) : <span className="muted">não definido</span>} />
+        <KvRow
+          label="Duração"
+          value={deal.contractMonths ? `${deal.contractMonths} meses${deal.autoRenew ? ', renova sozinho' : ''}` : deal.autoRenew ? 'sem prazo, renova sozinho' : 'sem prazo definido'}
+        />
+        {d.billing?.endsOn && <KvRow label="Termina em" value={fmtDate(d.billing.endsOn)} />}
+        <KvRow label="Reajuste" value={deal.adjustmentNote ?? <span className="muted">não combinado</span>} />
+      </div>
+      <MoreLink onClick={onEdit}>editar contrato</MoreLink>
+    </>
+  )
+}
+
+function NextStepPanel({ deal }: { deal: Deal }) {
   const [step, setStep] = useState(deal.nextStep ?? '')
   const [on, setOn] = useState(deal.nextStepOn ?? '')
   const ids = { step: useId(), on: useId() }
@@ -226,10 +352,9 @@ function NextStepCard({ deal }: { deal: Deal }) {
   }, [deal.nextStep, deal.nextStepOn])
   const dirty = step !== (deal.nextStep ?? '') || on !== (deal.nextStepOn ?? '')
   const save = useComercialMutation(() => comercialApi.updateDeal(deal.id, { nextStep: step.trim() || null, nextStepOn: on || null }), { success: 'Próximo passo salvo' })
-  const overdue = deal.nextStepOn != null && deal.nextStepOn < todayIso() && isOpenStage(deal.stage)
   return (
-    <Card title="Próximo passo" subtitle={overdue ? 'Atrasado' : undefined}>
-      <div className="row row--wrap" style={{ gap: 'var(--sp-3)', alignItems: 'flex-end' }}>
+    <Panel label="Próximo passo" className={!deal.nextStep ? 'cx-panel--alert' : ''}>
+      <div className="cx-step-form">
         <div className="field" style={{ flex: '2 1 220px' }}>
           <label className="field__label" htmlFor={ids.step}>
             O que fazer
@@ -246,48 +371,132 @@ function NextStepCard({ deal }: { deal: Deal }) {
           Salvar
         </Button>
       </div>
-    </Card>
+    </Panel>
   )
 }
 
-function AgreementCard({ deal }: { deal: Deal }) {
-  const [agreed, setAgreed] = useState(deal.agreedNote ?? '')
+const BILLING_TAG: Record<string, { label: string; tone?: 'good' | 'warning' | 'dark' }> = {
+  paid: { label: 'Pago', tone: 'good' },
+  pending: { label: 'A receber', tone: 'dark' },
+  forecast: { label: 'Prevista' },
+  missing: { label: 'Não lançada', tone: 'warning' },
+}
+
+function BillingPanel({ detail: d }: { detail: DealDetail }) {
+  const b = d.billing
+  if (!b) {
+    return (
+      <Panel label="Cobranças previstas">
+        <p className="cx-note">Com o início do contrato e o valor por mês preenchidos, as cobranças aparecem aqui, mês a mês.</p>
+      </Panel>
+    )
+  }
+  const paid = b.months.filter((m) => m.status === 'paid').length
+  const left = b.months.filter((m) => m.status !== 'paid').length
+  return (
+    <Panel label="Cobranças previstas" action={<span className="cx-panel__count">{`${paid} de ${b.months.length} pagas`}</span>}>
+      {b.months.map((m) => (
+        <ListRow
+          key={m.period}
+          title={periodLong(m.period)}
+          sub={m.status === 'missing' ? 'nenhuma receita lançada para este mês' : undefined}
+          right={
+            <span className="row" style={{ gap: 'var(--sp-3)' }}>
+              <span className="tabular">{money(m.amountCents || d.deal.valueCents || 0)}</span>
+              <Tag tone={BILLING_TAG[m.status]!.tone}>{BILLING_TAG[m.status]!.label}</Tag>
+            </span>
+          }
+        />
+      ))}
+      <div className="cx-panel__foot">
+        <span>
+          {left === 1 ? 'Resta 1 cobrança' : `Restam ${left} cobranças`} · {money(b.toInvoiceCents)} a faturar
+        </span>
+      </div>
+    </Panel>
+  )
+}
+
+const DOC_STATUS_LABEL: Record<string, string> = {
+  draft: 'Rascunho',
+  sent: 'Enviado',
+  in_review: 'Em análise',
+  needs_changes: 'Em ajuste',
+  negotiating: 'Em negociação',
+  paused: 'Pausado',
+  approved: 'Aprovado',
+  rejected: 'Recusado',
+}
+
+function DocumentsPanel({ detail: d }: { detail: DealDetail }) {
+  const navigate = useNavigate()
+  const params = new URLSearchParams({ negocio: String(d.deal.id), ...(d.deal.clientId ? { cliente: String(d.deal.clientId) } : {}) })
+  return (
+    <Panel label="Orçamentos e cotações" action={<MoreLink onClick={() => navigate(`/comercial/orcamentos/novo?${params.toString()}`)}>+ novo orçamento</MoreLink>}>
+      {d.documents.length === 0 ? (
+        <p className="cx-note">Nenhum documento ainda. Um orçamento criado aqui já nasce ligado a este negócio.</p>
+      ) : (
+        d.documents.map((doc) => (
+          <ListRow
+            key={`${doc.kind}-${doc.id}`}
+            title={doc.label}
+            sub={`${doc.kind === 'proposal' ? 'Orçamento' : 'Cotação'} · criado em ${fmtDate(doc.createdAt.slice(0, 10))}`}
+            right={
+              <span className="row" style={{ gap: 'var(--sp-3)' }}>
+                <span className="tabular">{money(doc.valueCents)}</span>
+                <Tag tone={doc.status === 'approved' ? 'good' : undefined}>{DOC_STATUS_LABEL[doc.status] ?? doc.status}</Tag>
+              </span>
+            }
+            onClick={doc.kind === 'proposal' ? () => navigate(`/comercial/orcamentos/${doc.id}`) : undefined}
+          />
+        ))
+      )}
+    </Panel>
+  )
+}
+
+function EditDealModal({ deal, onClose }: { deal: Deal; onClose: () => void }) {
+  const [title, setTitle] = useState(deal.title)
+  const [clientId, setClientId] = useState<number | null>(deal.clientId)
   const [value, setValue] = useState(deal.valueCents != null ? centsToInput(deal.valueCents) : '')
   const [origin, setOrigin] = useState<DealOrigin | null>(deal.origin)
   const [originNote, setOriginNote] = useState(deal.originNote ?? '')
-  const [title, setTitle] = useState(deal.title)
-  const [clientId, setClientId] = useState<number | null>(deal.clientId)
-  const ids = { value: useId(), origin: useId(), note: useId(), title: useId(), client: useId() }
-  useEffect(() => {
-    setAgreed(deal.agreedNote ?? '')
-    setValue(deal.valueCents != null ? centsToInput(deal.valueCents) : '')
-    setOrigin(deal.origin)
-    setOriginNote(deal.originNote ?? '')
-    setTitle(deal.title)
-    setClientId(deal.clientId)
-  }, [deal])
+  const [agreed, setAgreed] = useState(deal.agreedNote ?? '')
+  const ids = { title: useId(), client: useId(), value: useId(), origin: useId(), note: useId() }
   const valueCents = value.trim() ? parseMoneyInput(value) : null
-  const dirty =
-    agreed !== (deal.agreedNote ?? '') ||
-    valueCents !== deal.valueCents ||
-    origin !== deal.origin ||
-    originNote !== (deal.originNote ?? '') ||
-    title !== deal.title ||
-    clientId !== deal.clientId
   const save = useComercialMutation(
     () =>
       comercialApi.updateDeal(deal.id, {
         title: title.trim(),
         clientId,
-        agreedNote: agreed.trim() || null,
         valueCents,
         origin,
         originNote: originNote.trim() || null,
+        agreedNote: agreed.trim() || null,
       }),
-    { success: 'Negócio salvo' },
+    { success: 'Negócio salvo', onSuccess: onClose },
   )
   return (
-    <Card title="O que foi combinado">
+    <Modal
+      title="O que foi combinado"
+      onClose={onClose}
+      footer={
+        <>
+          <Button variant="quiet" onClick={onClose}>
+            Cancelar
+          </Button>
+          <Button
+            variant="primary"
+            icon="check"
+            onClick={() => save.mutate(undefined)}
+            disabled={!title.trim() || (value.trim() !== '' && valueCents == null)}
+            loading={save.isPending}
+          >
+            Salvar
+          </Button>
+        </>
+      }
+    >
       <div className="stack">
         <div className="field">
           <label className="field__label" htmlFor={ids.title}>
@@ -314,26 +523,20 @@ function AgreementCard({ deal }: { deal: Deal }) {
             </label>
             <Select id={ids.origin} value={origin} placeholder="Escolha" options={DEAL_ORIGINS.map((o) => ({ value: o, label: ORIGIN_LABEL[o] }))} onChange={setOrigin} />
           </div>
-          <div className="field" style={{ flex: '1 1 160px' }}>
-            <label className="field__label" htmlFor={ids.note}>
-              Detalhe da origem
-            </label>
-            <TextInput id={ids.note} value={originNote} onChange={setOriginNote} />
-          </div>
+        </div>
+        <div className="field">
+          <label className="field__label" htmlFor={ids.note}>
+            Detalhe da origem <span className="muted">(quem indicou, qual campanha…)</span>
+          </label>
+          <TextInput id={ids.note} value={originNote} onChange={setOriginNote} />
         </div>
         <LongTextField label="Prazo, forma de pagamento, observações" value={agreed} onChange={setAgreed} placeholder="O que ficou acertado com o cliente" />
-        <div className="row" style={{ justifyContent: 'flex-end' }}>
-          <Button variant={dirty ? 'primary' : 'ghost'} icon="check" disabled={!dirty || !title.trim() || (value.trim() !== '' && valueCents == null)} onClick={() => save.mutate(undefined)} loading={save.isPending}>
-            Salvar
-          </Button>
-        </div>
       </div>
-    </Card>
+    </Modal>
   )
 }
 
-function ContractCard({ detail: d }: { detail: DealDetail }) {
-  const deal = d.deal
+function ContractModal({ deal, onClose }: { deal: Deal; onClose: () => void }) {
   const [start, setStart] = useState(deal.contractStart ?? '')
   const [months, setMonths] = useState(deal.contractMonths ? String(deal.contractMonths) : '')
   const [autoRenew, setAutoRenew] = useState(deal.autoRenew)
@@ -347,292 +550,48 @@ function ContractCard({ detail: d }: { detail: DealDetail }) {
         autoRenew,
         adjustmentNote: adjustment.trim() || null,
       }),
-    { success: 'Contrato salvo' },
+    { success: 'Contrato salvo', onSuccess: onClose },
   )
-  const b = d.billing
   return (
-    <Card title="Contrato" subtitle={b?.endsOn ? `Vai até ${fmtDate(b.endsOn)}` : deal.contractStart ? 'Sem prazo definido' : undefined}>
+    <Modal
+      title="Contrato"
+      onClose={onClose}
+      footer={
+        <>
+          <Button variant="quiet" onClick={onClose}>
+            Cancelar
+          </Button>
+          <Button variant="primary" icon="check" onClick={() => save.mutate(undefined)} loading={save.isPending}>
+            Salvar contrato
+          </Button>
+        </>
+      }
+    >
       <div className="stack">
-        <div className="row row--wrap" style={{ gap: 'var(--sp-3)', alignItems: 'flex-end' }}>
-          <div className="field" style={{ flex: '1 1 140px' }}>
+        <div className="row row--wrap" style={{ gap: 'var(--sp-3)' }}>
+          <div className="field" style={{ flex: '1 1 160px' }}>
             <label className="field__label" htmlFor={ids.start}>
               Início
             </label>
             <TextInput id={ids.start} value={start} onChange={setStart} type="date" />
           </div>
-          <div className="field" style={{ flex: '1 1 120px' }}>
+          <div className="field" style={{ flex: '1 1 140px' }}>
             <label className="field__label" htmlFor={ids.months}>
               Meses <span className="muted">(vazio = sem prazo)</span>
             </label>
             <TextInput id={ids.months} value={months} onChange={setMonths} numeral />
           </div>
-          <label className="row" style={{ gap: 'var(--sp-2)', cursor: 'pointer', flex: '1 1 160px', minHeight: 44 }}>
-            <input type="checkbox" className="checkbox" checked={autoRenew} onChange={(e) => setAutoRenew(e.target.checked)} />
-            <span style={{ fontSize: 'var(--text-sm)' }}>Renova sozinho</span>
-          </label>
         </div>
+        <label className="row" style={{ gap: 'var(--sp-2)', cursor: 'pointer', minHeight: 44 }}>
+          <input type="checkbox" className="checkbox" checked={autoRenew} onChange={(e) => setAutoRenew(e.target.checked)} />
+          <span style={{ fontSize: 'var(--text-sm)' }}>Renova sozinho no fim do prazo</span>
+        </label>
         <div className="field">
           <label className="field__label" htmlFor={ids.adj}>
             Reajuste
           </label>
-          <TextInput id={ids.adj} value={adjustment} onChange={setAdjustment} placeholder="Ex.: IPCA todo janeiro" />
+          <TextInput id={ids.adj} value={adjustment} onChange={setAdjustment} placeholder="Ex.: IPCA na renovação" />
         </div>
-        <div className="row" style={{ justifyContent: 'flex-end' }}>
-          <Button icon="check" onClick={() => save.mutate(undefined)} loading={save.isPending}>
-            Salvar contrato
-          </Button>
-        </div>
-        {b ? (
-          <>
-            <div className="kpi-row kpi-row--3">
-              <MiniStat label="Pago" value={money(b.paidCents)} />
-              <MiniStat label="A receber" value={money(b.pendingCents)} />
-              <MiniStat label="Falta faturar" value={money(b.toInvoiceCents)} />
-            </div>
-            <ol className="billing-months">
-              {b.months.map((m) => (
-                <li key={m.period} className={`billing-months__item is-${m.status}`}>
-                  <span>{fmtPeriod(m.period)}</span>
-                  <span className="badge">
-                    <Icon name={m.status === 'paid' ? 'check' : m.status === 'missing' ? 'alert' : 'clock'} size={11} strokeWidth={2.4} />
-                    {m.status === 'paid' ? 'Paga' : m.status === 'pending' ? 'A receber' : m.status === 'forecast' ? 'Prevista' : 'Não lançada'}
-                  </span>
-                  <span className="tabular">{m.amountCents ? money(m.amountCents) : ''}</span>
-                </li>
-              ))}
-            </ol>
-          </>
-        ) : (
-          <p className="chart__note" style={{ margin: 0 }}>
-            Com o início e o valor por mês preenchidos, as cobranças do contrato aparecem aqui.
-          </p>
-        )}
-      </div>
-    </Card>
-  )
-}
-
-function MiniStat({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="mini-stat">
-      <span className="muted" style={{ fontSize: 'var(--text-xs)' }}>
-        {label}
-      </span>
-      <strong className="tabular">{value}</strong>
-    </div>
-  )
-}
-
-const DOC_STATUS_LABEL: Record<string, string> = {
-  draft: 'Rascunho',
-  sent: 'Enviado',
-  in_review: 'Em análise',
-  needs_changes: 'Em ajuste',
-  negotiating: 'Em negociação',
-  paused: 'Pausado',
-  approved: 'Aprovado',
-  rejected: 'Recusado',
-}
-
-function DocumentsCard({ detail: d }: { detail: DealDetail }) {
-  const navigate = useNavigate()
-  const params = new URLSearchParams({ negocio: String(d.deal.id), ...(d.deal.clientId ? { cliente: String(d.deal.clientId) } : {}) })
-  return (
-    <Card
-      flush
-      title="Orçamentos e cotações"
-      actions={
-        <Button size="sm" icon="plus" onClick={() => navigate(`/comercial/orcamentos/novo?${params.toString()}`)}>
-          Novo orçamento
-        </Button>
-      }
-    >
-      {d.documents.length === 0 ? (
-        <div style={{ padding: 'var(--sp-4)' }}>
-          <p className="muted" style={{ margin: 0 }}>
-            Nenhum documento ainda. Um orçamento criado aqui já nasce ligado a este negócio.
-          </p>
-        </div>
-      ) : (
-        <ul className="plain-list plain-list--rows">
-          {d.documents.map((doc) => (
-            <li key={`${doc.kind}-${doc.id}`} className="row row--between" style={{ gap: 'var(--sp-2)' }}>
-              {doc.kind === 'proposal' ? (
-                <button type="button" className="link-button" onClick={() => navigate(`/comercial/orcamentos/${doc.id}`)}>
-                  {doc.label}
-                </button>
-              ) : (
-                <span>{doc.label}</span>
-              )}
-              <span className="row" style={{ gap: 'var(--sp-2)' }}>
-                <span className="badge">{DOC_STATUS_LABEL[doc.status] ?? doc.status}</span>
-                <strong className="tabular">{money(doc.valueCents)}</strong>
-              </span>
-            </li>
-          ))}
-        </ul>
-      )}
-    </Card>
-  )
-}
-
-/**
- * Ganhar: aprova um documento do negócio (o fluxo de hoje, que gera as
- * receitas) ou, sem documento, lança direto: pontual vira receitas em
- * parcelas, recorrente vira uma previsão mensal.
- */
-function WinDealModal({ detail: d, onClose }: { detail: DealDetail; onClose: () => void }) {
-  const toast = useToast()
-  const accounts = useAccounts()
-  const pending = d.documents.filter((doc) => doc.status !== 'approved' && doc.status !== 'rejected')
-  const [mode, setMode] = useState<'doc' | 'direct'>(pending.length ? 'doc' : 'direct')
-  const [approvingProposal, setApprovingProposal] = useState<ProposalDetail | null>(null)
-  const [approvingQuote, setApprovingQuote] = useState<Quote | null>(null)
-  const recurring = d.deal.kind === 'recurring'
-  const [value, setValue] = useState(d.deal.valueCents ? centsToInput(d.deal.valueCents) : '')
-  const [accountId, setAccountId] = useState<number | null>(null)
-  const [firstDueOn, setFirstDueOn] = useState(todayIso)
-  const [installments, setInstallments] = useState('1')
-  const [firstReceived, setFirstReceived] = useState(false)
-  const [dueDay, setDueDay] = useState('5')
-  const [startPeriod, setStartPeriod] = useState(todayIso().slice(0, 7))
-  const ids = { value: useId(), account: useId(), date: useId(), inst: useId(), day: useId(), start: useId() }
-  const valueCents = parseMoneyInput(value)
-  const accountOptions = (accounts.data?.accounts ?? []).filter((a) => a.kind !== 'investment').map((a) => ({ value: a.id, label: a.name }))
-
-  const win = useComercialMutation(
-    () =>
-      comercialApi.win(
-        d.deal.id,
-        recurring
-          ? { via: 'recurring', monthlyCents: valueCents, accountId, dueDay: Math.min(31, Math.max(1, Number(dueDay) || 1)), startPeriod }
-          : {
-              via: 'direct',
-              valueCents,
-              approve: { accountId, firstDueOn, installments: Math.max(1, Math.floor(Number(installments) || 1)), firstAlreadyReceived: firstReceived },
-            },
-      ),
-    { success: recurring ? 'Negócio ganho: a previsão mensal entrou no fluxo de caixa' : 'Negócio ganho: as receitas entraram no extrato', everything: true, onSuccess: onClose },
-  )
-
-  const openDoc = async (doc: DealDetail['documents'][number]) => {
-    try {
-      if (doc.kind === 'proposal') setApprovingProposal(await api.get<ProposalDetail>(`/pricing/proposals/${doc.id}`))
-      else setApprovingQuote(await api.get<Quote>(`/pricing/quotes/${doc.id}`))
-    } catch (error) {
-      toast(error instanceof Error ? error.message : 'falha ao abrir o documento', 'error')
-    }
-  }
-
-  if (approvingProposal) return <ApproveProposalModal proposal={approvingProposal} onClose={onClose} />
-  if (approvingQuote) return <ApproveQuoteModal quote={approvingQuote} onClose={onClose} />
-
-  return (
-    <Modal
-      title={`Ganhar ${d.deal.title}`}
-      onClose={onClose}
-      footer={
-        mode === 'direct' ? (
-          <>
-            <Button variant="quiet" onClick={onClose}>
-              Cancelar
-            </Button>
-            <Button variant="primary" icon="check" onClick={() => win.mutate(undefined)} disabled={!accountId || !valueCents} loading={win.isPending}>
-              {recurring ? 'Ganhar e prever as mensalidades' : 'Ganhar e gerar receitas'}
-            </Button>
-          </>
-        ) : (
-          <Button variant="quiet" onClick={onClose}>
-            Cancelar
-          </Button>
-        )
-      }
-    >
-      <div className="stack">
-        {pending.length > 0 && (
-          <Segmented
-            ariaLabel="Como ganhar"
-            value={mode}
-            onChange={setMode}
-            options={[
-              { value: 'doc', label: 'Aprovar um documento' },
-              { value: 'direct', label: 'Sem documento' },
-            ]}
-          />
-        )}
-        {mode === 'doc' ? (
-          <ul className="plain-list plain-list--rows">
-            {pending.map((doc) => (
-              <li key={`${doc.kind}-${doc.id}`} className="row row--between" style={{ gap: 'var(--sp-2)' }}>
-                <span>
-                  {doc.label} <strong className="tabular">{money(doc.valueCents)}</strong>
-                </span>
-                <Button size="sm" variant="primary" icon="check" onClick={() => void openDoc(doc)}>
-                  Aprovar
-                </Button>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <>
-            <div className="row row--wrap" style={{ gap: 'var(--sp-3)' }}>
-              <div className="field" style={{ flex: '1 1 160px' }}>
-                <label className="field__label" htmlFor={ids.value}>
-                  {recurring ? 'Valor por mês' : 'Valor fechado'}
-                </label>
-                <TextInput id={ids.value} value={value} onChange={setValue} numeral placeholder="R$ 0,00" />
-              </div>
-              <div className="field" style={{ flex: '1 1 180px' }}>
-                <label className="field__label" htmlFor={ids.account}>
-                  Conta que recebe
-                </label>
-                <Select id={ids.account} value={accountId} placeholder="Selecione" options={accountOptions} onChange={setAccountId} />
-              </div>
-            </div>
-            {recurring ? (
-              <div className="row row--wrap" style={{ gap: 'var(--sp-3)' }}>
-                <div className="field" style={{ flex: '1 1 140px' }}>
-                  <label className="field__label" htmlFor={ids.start}>
-                    Primeiro mês
-                  </label>
-                  <TextInput id={ids.start} value={startPeriod} onChange={setStartPeriod} type="month" />
-                </div>
-                <div className="field" style={{ flex: '1 1 120px' }}>
-                  <label className="field__label" htmlFor={ids.day}>
-                    Dia do pagamento
-                  </label>
-                  <TextInput id={ids.day} value={dueDay} onChange={setDueDay} numeral />
-                </div>
-              </div>
-            ) : (
-              <>
-                <div className="row row--wrap" style={{ gap: 'var(--sp-3)' }}>
-                  <div className="field" style={{ flex: '1 1 160px' }}>
-                    <label className="field__label" htmlFor={ids.date}>
-                      Primeiro vencimento
-                    </label>
-                    <TextInput id={ids.date} value={firstDueOn} onChange={setFirstDueOn} type="date" />
-                  </div>
-                  <div className="field" style={{ flex: '1 1 120px' }}>
-                    <label className="field__label" htmlFor={ids.inst}>
-                      Parcelas
-                    </label>
-                    <TextInput id={ids.inst} value={installments} onChange={setInstallments} numeral />
-                  </div>
-                </div>
-                <label className="row" style={{ gap: 'var(--sp-2)', cursor: 'pointer' }}>
-                  <input type="checkbox" className="checkbox" checked={firstReceived} onChange={(e) => setFirstReceived(e.target.checked)} />
-                  <span style={{ fontSize: 'var(--text-sm)' }}>A primeira parcela já foi recebida</span>
-                </label>
-              </>
-            )}
-            <p className="chart__note" style={{ margin: 0 }}>
-              {recurring
-                ? 'Cria uma previsão mensal ligada ao negócio: cada mês vira uma receita a receber no fluxo de caixa, e as cobranças aparecem no bloco do contrato.'
-                : 'Cria um orçamento de um item com este valor, já aprovado, e as receitas a receber em parcelas, como na aprovação de orçamento.'}
-            </p>
-          </>
-        )}
       </div>
     </Modal>
   )

@@ -8,7 +8,11 @@ import { PageHeader } from '../../components/shell/Shell'
 import { Button, Card, ConfirmDeleteModal, EmptyState, Field, Icon, KpiTile, Modal, SkeletonLines, TextInput, useToast } from '../../components/ui'
 import { EditQuoteModal, type Quote } from '../Pricing'
 import { ClientFormModal } from './ClientFormModal'
-import { CompanySection } from '../comercial/CompanySection'
+import { CompanyDealsPanel, LifecycleValue, useCompanyExtras } from '../comercial/CompanySection'
+import { NewDealModal } from '../comercial/DealControls'
+import { TrailCard } from '../comercial/Trail'
+import { KvRow, ListRow, MoreLink, Panel, Tag, initials } from '../comercial/ui'
+import { LIFECYCLE_LABEL } from '@shared/comercial'
 import { TransactionPickerModal } from './TransactionPickerModal'
 import {
   CLIENT_KIND_LABEL,
@@ -41,6 +45,7 @@ export function ClientDetailPage() {
   const toast = useToast()
   const queryClient = useQueryClient()
   const [editing, setEditing] = useState(false)
+  const [creatingDeal, setCreatingDeal] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [contact, setContact] = useState<ClientContact | 'new' | null>(null)
   const [aliasDraft, setAliasDraft] = useState('')
@@ -137,29 +142,13 @@ export function ClientDetailPage() {
   const pendingCents = m ? m.ltvForecastCents - m.ltvRealizedCents : 0
   const last12 = (c?.monthlyRevenue ?? []).slice(-12)
 
+  const extras = useCompanyExtras(id)
+  const e = extras.data
+  const lastTouch = e?.trail.find((t) => t.type === 'touch')?.date ?? null
+
   return (
     <>
-      <PageHeader
-        title={c ? c.name : 'Cliente'}
-        subtitle={c ? [CLIENT_KIND_LABEL[c.kind], c.segment].filter(Boolean).join(' · ') : undefined}
-        actions={
-          <div className="row row--wrap" style={{ gap: 'var(--sp-2)' }}>
-            <Button variant="quiet" icon="arrowLeft" onClick={() => navigate('/comercial/base')}>
-              Clientes
-            </Button>
-            {c && (
-              <>
-                <Button icon="pencil" onClick={() => setEditing(true)}>
-                  Editar
-                </Button>
-                <Button variant="primary" icon="plus" onClick={() => navigate(`/comercial/orcamentos/novo?cliente=${c.id}`)}>
-                  Novo orçamento
-                </Button>
-              </>
-            )}
-          </div>
-        }
-      />
+      <PageHeader title="Comercial" />
       <div className="page">
         {!c || !m ? (
           <Card>
@@ -167,100 +156,106 @@ export function ClientDetailPage() {
           </Card>
         ) : (
           <div className="stack stack--loose">
-            <div className="kpi-row">
-              <KpiTile
-                accent
-                label="LTV realizado"
-                value={money(m.ltvRealizedCents)}
-                foot={
-                  <span>
-                    {m.monthsWithRevenue === 0 ? 'nada entrou ainda' : m.monthsWithRevenue === 1 ? 'receita em 1 mês' : `receita em ${m.monthsWithRevenue} meses`}
-                  </span>
-                }
-                assumptions={{ formula: 'Receitas que de fato entraram: as geradas pelos orçamentos e cotações deste cliente e as entradas com um dos nomes no extrato dele.' }}
-              />
-              <KpiTile
-                label="A receber"
-                value={money(pendingCents)}
-                foot={<span>previsto total {money(m.ltvForecastCents)}</span>}
-                assumptions={{ formula: 'Receitas pendentes ligadas ao cliente (parcelas de orçamentos aprovados ainda não recebidas).' }}
-              />
-              <KpiTile
-                label="MRR"
-                value={m.isRecurring ? money(m.mrrCents) : '-'}
-                foot={
-                  <span>
-                    {m.recurringReason
-                      ? `recorrente: ${RECURRING_REASON_LABEL[m.recurringReason]}`
-                      : c.status === 'ended'
-                        ? 'contrato encerrado'
-                        : 'não é recorrente'}
-                  </span>
-                }
-                assumptions={{ formula: 'Para cliente recorrente, a média da receita dos 3 últimos meses fechados. Com o contrato encerrado, o MRR zera e o histórico continua no LTV.' }}
-              />
-              <KpiTile
-                label="Taxa de aprovação"
-                value={m.approvalRateBps == null ? '-' : bps(m.approvalRateBps, 0)}
-                foot={<span>{m.avgTicketCents != null ? `ticket médio ${money(m.avgTicketCents)}` : 'nenhum negócio aprovado ainda'}</span>}
-                assumptions={{ formula: 'Aprovados ÷ (aprovados + recusados), cotações e orçamentos juntos; o ticket médio é o valor médio dos aprovados.' }}
-              />
-            </div>
+            <nav className="cx-crumbs" aria-label="Caminho">
+              <button type="button" onClick={() => navigate('/comercial/base')}>
+                Base comercial
+              </button>
+              <span aria-hidden>/</span>
+              <button type="button" onClick={() => navigate('/comercial/base')}>
+                Empresas
+              </button>
+              <span aria-hidden>/</span>
+              <span aria-current="page">{c.name}</span>
+            </nav>
 
-            <div className="grid-2">
-              <Card title="Dados" actions={<span className={CLIENT_STATUS_BADGE[c.status]}>{CLIENT_STATUS_LABEL[c.status]}</span>}>
-                <dl className="kv-list">
-                  {[
-                    ['E-mail', c.email ? <a href={`mailto:${c.email}`}>{c.email}</a> : null],
-                    ['Telefone', c.phone ? <a href={`tel:${c.phone.replace(/[^\d+]/g, '')}`}>{c.phone}</a> : null],
-                    ['CPF ou CNPJ', c.document],
-                    ['Site', c.website ? <a href={c.website.startsWith('http') ? c.website : `https://${c.website}`} target="_blank" rel="noreferrer">{c.website}</a> : null],
-                    ['Origem', c.source],
-                    ['Desde', fmtDate(c.createdAt.slice(0, 10))],
-                  ].map(([label, value]) => (
-                    <div key={String(label)} className="kv">
-                      <span className="kv__k">{label}</span>
-                      <span className="kv__v">{value ?? <span className="muted">-</span>}</span>
+            <section className="cx-hero cx-hero--company">
+              <div className="cx-hero__top">
+                <div className="cx-hero__ident">
+                  <span className="cx-avatar" aria-hidden>
+                    {initials(c.name)}
+                  </span>
+                  <div className="cx-hero__id">
+                    <h1 className="cx-hero__title">
+                      {c.name}
+                      {e && <Tag tone={e.lifecycle === 'client' || e.lifecycle === 'recurring_client' ? 'good' : e.lifecycle === 'qualified' ? 'dark' : undefined}>{LIFECYCLE_LABEL[e.lifecycle]}</Tag>}
+                      {c.status !== 'active' && <span className={CLIENT_STATUS_BADGE[c.status]}>{CLIENT_STATUS_LABEL[c.status]}</span>}
+                    </h1>
+                    <p className="cx-hero__meta">
+                      {[c.segment ?? CLIENT_KIND_LABEL[c.kind], c.website, `na base desde ${fmtPeriod(c.createdAt.slice(0, 7))}`].filter(Boolean).join(' · ')}
+                    </p>
+                  </div>
+                </div>
+                <div className="cx-hero__buttons">
+                  <Button icon="pencil" onClick={() => setEditing(true)}>
+                    Editar
+                  </Button>
+                  <Button icon="target" onClick={() => setCreatingDeal(true)}>
+                    Novo negócio
+                  </Button>
+                  <Button variant="primary" icon="plus" onClick={() => navigate(`/comercial/orcamentos/novo?cliente=${c.id}`)}>
+                    Novo orçamento
+                  </Button>
+                </div>
+              </div>
+            </section>
+
+            <div className="cx-grid">
+              <div className="cx-grid__col">
+                <Panel label="Sobre" action={<MoreLink onClick={() => setEditing(true)}>editar</MoreLink>}>
+                  <div className="cx-kvs">
+                    <KvRow label="Setor" value={c.segment} />
+                    <KvRow label="CPF ou CNPJ" value={c.document} />
+                    <KvRow label="E-mail" value={c.email ? <a href={`mailto:${c.email}`}>{c.email}</a> : null} />
+                    <KvRow label="Telefone" value={c.phone ? <a href={`tel:${c.phone.replace(/[^\d+]/g, '')}`}>{c.phone}</a> : null} />
+                    <KvRow label="Ciclo de vida" value={e ? <LifecycleValue clientId={c.id} extras={e} /> : '…'} tag={e && !e.lifecycleEditable ? <Tag tone="dark">sistema</Tag> : undefined} />
+                    <KvRow label="Entrou na base" value={`${fmtDate(c.createdAt.slice(0, 10))}${c.source ? `, ${c.source}` : ''}`} />
+                    <KvRow label="Último toque" value={lastTouch ? fmtDate(lastTouch) : <span className="cx-warn">nunca</span>} />
+                  </div>
+                  {c.description && <p className="cx-text cx-pre">{c.description}</p>}
+                </Panel>
+                <Panel label="Números da conta">
+                  <ListRow title="LTV realizado" right={<Tag tone="good">{money(m.ltvRealizedCents)}</Tag>} />
+                  <ListRow title="A receber" right={<Tag>{money(pendingCents)}</Tag>} />
+                  <ListRow title="MRR" sub={m.recurringReason ? RECURRING_REASON_LABEL[m.recurringReason] : 'não é recorrente'} right={<Tag>{m.isRecurring ? money(m.mrrCents) : '-'}</Tag>} />
+                  <ListRow
+                    title="Taxa de aprovação"
+                    sub={m.avgTicketCents != null ? `ticket médio ${money(m.avgTicketCents)}` : 'nenhum negócio aprovado ainda'}
+                    right={<Tag>{m.approvalRateBps == null ? '-' : bps(m.approvalRateBps, 0)}</Tag>}
+                  />
+                </Panel>
+              </div>
+
+              <div className="cx-grid__col">
+                {e ? (
+                  <TrailCard items={e.trail} target={{ clientId: c.id }} people={e.people} showDeal />
+                ) : (
+                  <Card>
+                    <SkeletonLines lines={4} />
+                  </Card>
+                )}
+              </div>
+
+              <div className="cx-grid__col">
+                <Panel label="Pessoas" action={<MoreLink onClick={() => setContact('new')}>+ pessoa</MoreLink>}>
+                  {c.contacts.length === 0 && <p className="cx-note">Ninguém cadastrado. Quem decide, quem paga, quem você procura.</p>}
+                  {c.contacts.map((ct) => (
+                    <div key={ct.id} className="cx-row">
+                      <button type="button" className="cx-row__main cx-row__link" onClick={() => navigate(`/comercial/pessoas/${ct.id}`)}>
+                        <span className="cx-row__title">
+                          {ct.name} {ct.isPrimary && <Tag tone="dark">Principal</Tag>}
+                        </span>
+                        <span className="cx-row__sub">{[ct.role, ct.email, ct.phone].filter(Boolean).join(' · ') || 'sem dados de contato'}</span>
+                      </button>
+                      <span className="row" style={{ gap: 2 }}>
+                        <Button variant="quiet" size="sm" icon="pencil" title={`Editar ${ct.name}`} onClick={() => setContact(ct)} />
+                        <Button variant="quiet" size="sm" icon="trash" title={`Remover ${ct.name}`} onClick={() => removeContact.mutate(ct.id)} />
+                      </span>
                     </div>
                   ))}
-                </dl>
-                {c.description && <p style={{ fontSize: 'var(--text-sm)', whiteSpace: 'pre-wrap' }}>{c.description}</p>}
-              </Card>
-
-              <Card
-                title="Contatos"
-                subtitle={c.contacts.length === 0 ? 'Quem você procura neste cliente' : undefined}
-                actions={
-                  <Button size="sm" icon="plus" onClick={() => setContact('new')}>
-                    Contato
-                  </Button>
-                }
-              >
-                {c.contacts.length === 0 ? (
-                  <p className="muted" style={{ fontSize: 'var(--text-sm)' }}>Nenhum contato cadastrado.</p>
-                ) : (
-                  <ul className="stack stack--tight">
-                    {c.contacts.map((ct) => (
-                      <li key={ct.id} className="row row--between" style={{ gap: 'var(--sp-2)', alignItems: 'flex-start' }}>
-                        <span style={{ minWidth: 0 }}>
-                          <strong style={{ fontWeight: 600 }}>{ct.name}</strong>
-                          {ct.isPrimary && <span className="badge badge--info" style={{ marginLeft: 6 }}>Principal</span>}
-                          <span className="muted" style={{ display: 'block', fontSize: 'var(--text-xs)' }}>
-                            {[ct.role, ct.email, ct.phone].filter(Boolean).join(' · ') || 'sem dados de contato'}
-                          </span>
-                        </span>
-                        <span className="row" style={{ gap: 2 }}>
-                          <Button variant="quiet" size="sm" icon="pencil" title={`Editar ${ct.name}`} onClick={() => setContact(ct)} />
-                          <Button variant="quiet" size="sm" icon="trash" title={`Remover ${ct.name}`} onClick={() => removeContact.mutate(ct.id)} />
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </Card>
+                </Panel>
+                {e && <CompanyDealsPanel extras={e} onNew={() => setCreatingDeal(true)} />}
+              </div>
             </div>
-
-            <CompanySection clientId={c.id} />
 
             <Card
               title="Nomes no extrato"
@@ -322,7 +317,7 @@ export function ClientDetailPage() {
               )}
             </Card>
 
-            <Card flush title="Negócios" subtitle={c.deals.length === 0 ? undefined : `${c.deals.length} ${c.deals.length === 1 ? 'negócio' : 'negócios'}`}>
+            <Card flush title="Orçamentos e cotações" subtitle={c.deals.length === 0 ? undefined : `${c.deals.length} ${c.deals.length === 1 ? 'negócio' : 'negócios'}`}>
               {c.deals.length === 0 ? (
                 <EmptyState
                   icon="file"
@@ -447,6 +442,7 @@ export function ClientDetailPage() {
       </div>
 
       {editing && c && <ClientFormModal client={c} onClose={() => setEditing(false)} />}
+      {creatingDeal && c && <NewDealModal clientId={c.id} onClose={() => setCreatingDeal(false)} onCreated={(deal) => navigate(`/comercial/negocios/${deal.id}`)} />}
       {editingQuote && <EditQuoteModal quote={editingQuote} onClose={() => setEditingQuote(null)} />}
       {pickingTransactions && c && <TransactionPickerModal clientId={c.id} clientName={c.name} onClose={() => setPickingTransactions(false)} />}
       {contact && c && <ContactModal clientId={c.id} contact={contact === 'new' ? null : contact} onClose={() => setContact(null)} onSaved={refresh} />}

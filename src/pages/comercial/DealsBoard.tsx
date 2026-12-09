@@ -1,30 +1,55 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { ALERT_KEYS, ALERT_LABEL, OPEN_STAGES, STAGE_LABEL, type AlertKey, type DealKindV2, type OpenStage } from '@shared/comercial'
-import { Button, Card, EmptyState, Icon, KpiTile, Segmented, SkeletonLines, TextInput } from '../../components/ui'
+import { ALERT_KEYS, STAGE_LABEL, type AlertKey, type DealKindV2, type OpenStage } from '@shared/comercial'
+import { Button, Card, EmptyState, Icon, Segmented, SkeletonLines, TextInput } from '../../components/ui'
 import { date as fmtDate, money } from '../../lib/format'
 import { DealStageControl } from './DealControls'
 import { useDeals } from './useComercial'
+import { OriginTag, StatPill, Tag } from './ui'
 import type { DealListItem } from './types'
 
 /**
- * Funil (docs/specs/comercial, "UI"): quatro colunas abertas, alertas que
- * filtram, e os fechados numa lista à parte. No celular, as colunas viram
- * chips por estágio. Filtros no endereço, para a lista filtrada ser um link.
+ * Funil (docs/specs/comercial; desenho "29 · Negócios · funil" do BERA.OS):
+ * as quatro etapas abertas, a geladeira (pausados) e os ganhos e perdidos do
+ * ano, cada coluna com o valor somado, para ver as vendas de relance. No
+ * celular, as colunas viram chips. Filtros no endereço.
  */
 
 type KindFilter = 'all' | DealKindV2
-type View = 'funil' | 'fechados'
+type ColumnKey = OpenStage | 'fridge' | 'won' | 'lost'
 
-const yearStart = () => `${new Date().getFullYear()}-01-01`
+const COLUMNS: Array<{ key: ColumnKey; label: string; empty: string }> = [
+  { key: 'contact', label: 'Contato feito', empty: 'Nenhum contato novo.' },
+  { key: 'meeting', label: 'Reunião', empty: 'Nenhuma reunião marcada.' },
+  { key: 'proposal_sent', label: 'Proposta enviada', empty: 'Nenhuma proposta na rua.' },
+  { key: 'negotiation', label: 'Negociação', empty: 'Negócios chegam aqui quando a proposta recebe contraproposta.' },
+  { key: 'fridge', label: 'Geladeira', empty: 'Negócio pausado fica aqui até você retomar.' },
+  { key: 'won', label: 'Ganho', empty: 'Nenhum negócio ganho no ano.' },
+  { key: 'lost', label: 'Perdido', empty: 'Nenhum negócio perdido no ano.' },
+]
+
+const ALERT_PILL: Record<AlertKey, { label: (n: number) => string; tone: 'critical' | 'warning' }> = {
+  overdue_step: { label: (n) => (n === 1 ? 'passo atrasado' : 'passos atrasados'), tone: 'critical' },
+  no_next_step: { label: () => 'sem próximo passo', tone: 'critical' },
+  stale: { label: (n) => (n === 1 ? 'parado há mais de 30 dias' : 'parados há mais de 30 dias'), tone: 'warning' },
+  no_value: { label: () => 'sem valor informado', tone: 'warning' },
+  contract_ending: { label: (n) => (n === 1 ? 'contrato acaba em 30 dias' : 'contratos acabam em 30 dias'), tone: 'warning' },
+}
+
+const year = () => String(new Date().getFullYear())
+
+function columnOf(d: DealListItem): ColumnKey {
+  if (d.stage === 'won' || d.stage === 'lost') return d.stage
+  return d.paused ? 'fridge' : d.stage
+}
 
 export function DealsBoard({ onNewDeal }: { onNewDeal: () => void }) {
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
   const kind: KindFilter = params.get('tipo') === 'one_off' || params.get('tipo') === 'recurring' ? (params.get('tipo') as DealKindV2) : 'all'
   const alert = ALERT_KEYS.includes(params.get('alerta') as AlertKey) ? (params.get('alerta') as AlertKey) : null
-  const view: View = params.get('vista') === 'fechados' ? 'fechados' : 'funil'
-  const [chip, setChip] = useState<OpenStage>('contact')
+  const view = params.get('vista') === 'lista' ? 'lista' : 'funil'
+  const [chip, setChip] = useState<ColumnKey>('contact')
   const [search, setSearch] = useState('')
   const [debounced, setDebounced] = useState('')
   useEffect(() => {
@@ -43,97 +68,94 @@ export function DealsBoard({ onNewDeal }: { onNewDeal: () => void }) {
       { replace: true },
     )
 
-  const list = useDeals({
-    kind: kind === 'all' ? undefined : kind,
-    alert: alert ?? undefined,
-    view: view === 'fechados' ? 'closed' : 'open',
-    from: view === 'fechados' ? yearStart() : undefined,
-    q: debounced || undefined,
-  })
+  const list = useDeals({ kind: kind === 'all' ? undefined : kind, alert: alert ?? undefined, view: 'all', q: debounced || undefined })
   const s = list.data?.summary
-  const deals = list.data?.deals ?? []
-  const open = (d: DealListItem) => navigate(`/comercial/negocios/${d.id}`)
-  const filtered = Boolean(debounced) || kind !== 'all' || alert !== null
-  // No celular, abre no primeiro estágio que tem negócio (uma vez por carga).
+  // Ganhos e perdidos: só os fechados neste ano, para a coluna não crescer para sempre.
+  const deals = useMemo(
+    () => (list.data?.deals ?? []).filter((d) => (d.stage === 'won' || d.stage === 'lost' ? (d.closedOn ?? '').startsWith(year()) : true)),
+    [list.data],
+  )
+  const byColumn = useMemo(() => {
+    const map = new Map<ColumnKey, DealListItem[]>(COLUMNS.map((c) => [c.key, []]))
+    for (const d of deals) map.get(columnOf(d))!.push(d)
+    return map
+  }, [deals])
+  const sum = (key: ColumnKey) => (byColumn.get(key) ?? []).reduce((total, d) => total + (d.valueCents ?? 0), 0)
+  const openDeals = deals.filter((d) => d.stage !== 'won' && d.stage !== 'lost')
+  const recurringMonthly = deals.filter((d) => d.kind === 'recurring' && d.stage === 'won').reduce((total, d) => total + (d.valueCents ?? 0), 0)
+
   const [chipPicked, setChipPicked] = useState(false)
   useEffect(() => {
     if (chipPicked || !list.data) return
     setChipPicked(true)
-    const first = OPEN_STAGES.find((stage) => list.data!.deals.some((d) => d.stage === stage))
-    if (first) setChip(first)
-  }, [chipPicked, list.data])
+    const first = COLUMNS.find((c) => (byColumn.get(c.key) ?? []).length > 0)
+    if (first) setChip(first.key)
+  }, [chipPicked, list.data, byColumn])
+
+  const open = (d: DealListItem) => navigate(`/comercial/negocios/${d.id}`)
+  const filtered = Boolean(debounced) || kind !== 'all' || alert !== null
 
   return (
     <div className="stack stack--loose">
-      <div className="kpi-row kpi-row--3">
-        <KpiTile
-          accent
-          label="Em aberto"
-          value={s ? money(s.openValueCents) : '-'}
-          foot={s ? <span>{s.openCount === 1 ? '1 negócio aberto' : `${s.openCount} negócios abertos`}</span> : undefined}
-          assumptions={{ formula: 'soma do valor informado dos negócios em Contato feito, Reunião, Proposta enviada e Negociação' }}
-        />
-        <KpiTile
-          label="Sem valor"
-          value={s ? String(s.noValueCount) : '-'}
-          foot={<span>{s?.noValueCount === 1 ? 'negócio aberto sem valor' : 'negócios abertos sem valor'}</span>}
-          assumptions={{ formula: 'abertos com valor vazio ou zero; ficam fora do "Em aberto"' }}
-        />
-        <KpiTile
-          label="Precisam de atenção"
-          value={s ? String(sumAlerts(s.alerts)) : '-'}
-          foot={<span>alertas abertos no funil</span>}
-          assumptions={{ formula: 'soma dos alertas: sem próximo passo, passo atrasado, parado há mais de 30 dias, sem valor e contrato acabando em 30 dias' }}
-        />
+      <div className="cx-board-head">
+        <p className="cx-board-summary">
+          {s ? (
+            <>
+              {openDeals.length === 1 ? '1 aberto' : `${openDeals.length} abertos`} · {money(openDeals.reduce((t, d) => t + (d.valueCents ?? 0), 0))} informado
+              {s.noValueCount > 0 && <> · {s.noValueCount === 1 ? '1 negócio ainda sem valor' : `${s.noValueCount} negócios ainda sem valor`}</>}
+            </>
+          ) : (
+            ' '
+          )}
+        </p>
+        <div className="row row--wrap" style={{ gap: 'var(--sp-2)' }}>
+          <div className="search-field" style={{ minWidth: 200 }}>
+            <Icon name="search" size={15} />
+            <TextInput value={search} onChange={setSearch} placeholder="Negócio ou empresa" ariaLabel="Buscar negócios" />
+          </div>
+          <Segmented
+            ariaLabel="Tipo de negócio"
+            value={kind}
+            onChange={(next) => setParam('tipo', next === 'all' ? null : next)}
+            options={[
+              { value: 'all', label: 'Todos' },
+              { value: 'one_off', label: 'Pontuais' },
+              { value: 'recurring', label: 'Recorrentes' },
+            ]}
+          />
+          <Segmented
+            ariaLabel="Vista"
+            value={view}
+            onChange={(next) => setParam('vista', next === 'funil' ? null : next)}
+            options={[
+              { value: 'funil', label: 'Funil' },
+              { value: 'lista', label: 'Lista' },
+            ]}
+          />
+        </div>
       </div>
 
-      {s && sumAlerts(s.alerts) > 0 && (
-        <div className="alert-strip" role="group" aria-label="Alertas do funil">
+      {s && (
+        <div className="cx-pills" role="group" aria-label="Resumo e alertas do funil">
           {ALERT_KEYS.filter((a) => s.alerts[a] > 0).map((a) => (
-            <button
+            <StatPill
               key={a}
-              type="button"
-              className={`badge badge--btn ${a === 'overdue_step' ? 'badge--critical' : 'badge--warning'}${alert === a ? ' is-active' : ''}`}
-              aria-pressed={alert === a}
+              value={s.alerts[a]}
+              label={ALERT_PILL[a].label(s.alerts[a])}
+              tone={ALERT_PILL[a].tone}
+              active={alert === a}
               onClick={() => setParam('alerta', alert === a ? null : a)}
-            >
-              <Icon name={a === 'overdue_step' ? 'clock' : 'alert'} size={11} strokeWidth={2.4} />
-              {ALERT_LABEL[a]} <strong className="tabular">{s.alerts[a]}</strong>
-            </button>
+            />
           ))}
+          <StatPill value={money(sum('won'))} label={`ganho em ${year()}`} />
+          {recurringMonthly > 0 && <StatPill value={money(recurringMonthly)} label="recorrente por mês" />}
           {alert && (
             <Button variant="quiet" size="sm" icon="x" onClick={() => setParam('alerta', null)}>
-              Limpar
+              Limpar filtro
             </Button>
           )}
         </div>
       )}
-
-      <div className="row row--wrap" style={{ gap: 'var(--sp-2)' }}>
-        <div className="search-field grow" style={{ minWidth: 200 }}>
-          <Icon name="search" size={15} />
-          <TextInput value={search} onChange={setSearch} placeholder="Negócio ou empresa" ariaLabel="Buscar negócios" />
-        </div>
-        <Segmented
-          ariaLabel="Tipo de negócio"
-          value={kind}
-          onChange={(next) => setParam('tipo', next === 'all' ? null : next)}
-          options={[
-            { value: 'all', label: 'Todos' },
-            { value: 'one_off', label: 'Pontuais' },
-            { value: 'recurring', label: 'Recorrentes' },
-          ]}
-        />
-        <Segmented
-          ariaLabel="Vista"
-          value={view}
-          onChange={(next) => setParam('vista', next === 'funil' ? null : next)}
-          options={[
-            { value: 'funil', label: 'Funil' },
-            { value: 'fechados', label: 'Fechados no ano' },
-          ]}
-        />
-      </div>
 
       {list.isError ? (
         <Card>
@@ -143,11 +165,11 @@ export function DealsBoard({ onNewDeal }: { onNewDeal: () => void }) {
         <Card>
           <SkeletonLines lines={5} />
         </Card>
-      ) : deals.length === 0 && !filtered && view === 'funil' ? (
+      ) : deals.length === 0 && !filtered ? (
         <Card>
           <EmptyState
             icon="target"
-            title="Nenhum negócio aberto"
+            title="Nenhum negócio ainda"
             body="Um negócio nasce no primeiro contato, antes de qualquer orçamento. Registre quem te procurou e acompanhe até fechar."
             action={
               <Button variant="primary" icon="plus" onClick={onNewDeal}>
@@ -156,46 +178,45 @@ export function DealsBoard({ onNewDeal }: { onNewDeal: () => void }) {
             }
           />
         </Card>
-      ) : view === 'fechados' || alert ? (
-        <DealTable deals={deals} onOpen={open} closed={view === 'fechados'} />
+      ) : view === 'lista' ? (
+        <DealTable deals={deals} onOpen={open} />
       ) : (
         <>
-          <div className="deal-chips" role="tablist" aria-label="Estágios">
-            {OPEN_STAGES.map((stage) => (
+          <div className="deal-chips" role="tablist" aria-label="Etapas">
+            {COLUMNS.map((c) => (
               <button
-                key={stage}
+                key={c.key}
                 type="button"
                 role="tab"
-                aria-selected={chip === stage}
-                className={`deal-chips__chip${chip === stage ? ' is-active' : ''}`}
-                onClick={() => setChip(stage)}
+                aria-selected={chip === c.key}
+                className={`deal-chips__chip${chip === c.key ? ' is-active' : ''}`}
+                onClick={() => setChip(c.key)}
               >
-                {STAGE_LABEL[stage]} <span className="tabular">{deals.filter((d) => d.stage === stage).length}</span>
+                {c.label} <span className="tabular">{(byColumn.get(c.key) ?? []).length}</span>
               </button>
             ))}
           </div>
-          <div className="deal-board deal-board--funnel" role="list" aria-label="Negócios por estágio">
-            {OPEN_STAGES.map((stage) => {
-              const column = deals.filter((d) => d.stage === stage)
+          <div className="cx-board" role="list" aria-label="Negócios por etapa">
+            {COLUMNS.map((c) => {
+              const column = byColumn.get(c.key) ?? []
+              const total = sum(c.key)
+              const noValue = column.length > 0 && total === 0
               return (
                 <section
-                  key={stage}
-                  className={`deal-board__col${chip === stage ? ' is-chip-active' : ''}`}
+                  key={c.key}
+                  className={`cx-col cx-col--${c.key}${chip === c.key ? ' is-chip-active' : ''}`}
                   role="listitem"
-                  aria-label={`${STAGE_LABEL[stage]}: ${column.length}`}
+                  aria-label={`${c.label}: ${column.length}`}
                 >
-                  <header className="deal-board__head">
+                  <header className="cx-col__head">
                     <span>
-                      {STAGE_LABEL[stage]} <span className="muted">{column.length}</span>
+                      <span className="cx-eyebrow">{c.label}</span>
+                      <span className="cx-col__value tabular">{noValue ? 'valor não informado' : money(total)}</span>
                     </span>
-                    <span className="tabular muted" style={{ fontWeight: 500 }}>
-                      {money(s?.byStage[stage].valueCents ?? 0)}
-                    </span>
+                    <span className="cx-col__count tabular">{column.length}</span>
                   </header>
                   {column.length === 0 ? (
-                    <p className="muted" style={{ fontSize: 'var(--text-xs)', margin: 0 }}>
-                      Nada aqui.
-                    </p>
+                    <p className="cx-col__empty">{c.empty}</p>
                   ) : (
                     column.map((d) => <DealCard key={d.id} deal={d} onOpen={() => open(d)} />)
                   )}
@@ -212,73 +233,64 @@ export function DealsBoard({ onNewDeal }: { onNewDeal: () => void }) {
   )
 }
 
-function sumAlerts(alerts: Record<AlertKey, number>) {
-  return ALERT_KEYS.reduce((sum, a) => sum + alerts[a], 0)
-}
-
 function DealCard({ deal: d, onOpen }: { deal: DealListItem; onOpen: () => void }) {
+  const closed = d.stage === 'won' || d.stage === 'lost'
   const overdue = d.alerts.includes('overdue_step')
+  const missingStep = !closed && !d.nextStep
   return (
-    <article className="deal-card">
-      <button type="button" className="deal-card__open" onClick={onOpen}>
-        <span className="deal-card__meta">{d.clientName ?? 'Sem empresa'}</span>
-        <span className="deal-card__title">{d.title}</span>
+    <article className={`cx-card${closed ? ' cx-card--closed' : ''}`}>
+      <button type="button" className="cx-card__open" onClick={onOpen}>
+        <span className="cx-card__top">
+          <span className="cx-card__company">{d.clientName ?? 'Sem empresa'}</span>
+          <OriginTag origin={d.origin} />
+        </span>
+        <span className="cx-card__title">{d.title}</span>
+        <span className="cx-card__value">
+          {d.valueCents ? (
+            <strong className="tabular">
+              {money(d.valueCents)}
+              {d.kind === 'recurring' ? <span className="cx-card__per">/mês</span> : null}
+            </strong>
+          ) : (
+            <strong className="cx-card__novalue">sem valor</strong>
+          )}
+          <span className="cx-card__days tabular">
+            {closed ? fmtDate(d.closedOn) : d.daysInStage === 0 ? 'hoje' : `${d.daysInStage} ${d.daysInStage === 1 ? 'dia' : 'dias'}`}
+          </span>
+        </span>
+        {d.stage === 'lost' ? (
+          d.lostReason && <span className="cx-card__step">{d.lostReason}</span>
+        ) : !closed ? (
+          <span className={`cx-card__step${missingStep || overdue ? ' is-alert' : ''}`}>
+            {missingStep ? 'Sem próximo passo agendado' : `${d.nextStep}${d.nextStepOn ? ` até ${fmtDate(d.nextStepOn).slice(0, 5)}` : ''}`}
+          </span>
+        ) : null}
       </button>
-      <div className="row row--wrap" style={{ gap: 'var(--sp-1)' }}>
-        {d.valueCents ? (
-          <strong className="tabular" style={{ fontSize: 'var(--text-sm)' }}>
-            {money(d.valueCents)}
-            {d.kind === 'recurring' ? <span className="muted">/mês</span> : null}
-          </strong>
-        ) : (
-          <span className="badge badge--warning">
-            <Icon name="alert" size={11} strokeWidth={2.4} />
-            Sem valor
-          </span>
-        )}
-        {d.kind === 'recurring' && <span className="badge">Recorrente</span>}
-        {d.paused && (
-          <span className="badge">
-            <Icon name="clock" size={11} strokeWidth={2.4} />
-            Pausado
-          </span>
-        )}
+      <div className="cx-card__foot">
+        <Tag>{d.kind === 'recurring' ? 'Recorrente' : 'Pontual'}</Tag>
+        {!closed && !d.paused && <DealStageControl deal={d} compact />}
       </div>
-      <p className={`deal-card__step${overdue ? ' is-overdue' : ''}`}>
-        {d.nextStep ? (
-          <>
-            {overdue && <Icon name="clock" size={12} />} {d.nextStep}
-            {d.nextStepOn ? ` · ${fmtDate(d.nextStepOn)}` : ''}
-          </>
-        ) : (
-          <span className="muted">Sem próximo passo</span>
-        )}
-      </p>
-      <span className="muted tabular" style={{ fontSize: 'var(--text-2xs)' }}>
-        {d.daysInStage === 0 ? 'entrou hoje no estágio' : `${d.daysInStage} ${d.daysInStage === 1 ? 'dia' : 'dias'} no estágio`}
-      </span>
-      <DealStageControl deal={d} />
     </article>
   )
 }
 
-function DealTable({ deals, onOpen, closed }: { deals: DealListItem[]; onOpen: (d: DealListItem) => void; closed: boolean }) {
+function DealTable({ deals, onOpen }: { deals: DealListItem[]; onOpen: (d: DealListItem) => void }) {
   if (deals.length === 0) {
     return (
       <Card>
-        <EmptyState icon="search" title="Nada com esse filtro" body={closed ? 'Nenhum negócio ganho ou perdido neste ano.' : 'Nenhum negócio combina com a busca ou o filtro.'} />
+        <EmptyState icon="search" title="Nada com esse filtro" body="Nenhum negócio combina com a busca ou o filtro." />
       </Card>
     )
   }
   return (
-    <Card flush title={closed ? 'Fechados no ano' : 'Negócios'} subtitle={`${deals.length} ${deals.length === 1 ? 'negócio' : 'negócios'}`}>
+    <Card flush>
       <div className="table-wrap">
         <table className="table table--stack-mobile table--stack-compact table--clickable">
           <thead>
             <tr>
               <th scope="col">Negócio</th>
-              <th scope="col">{closed ? 'Desfecho' : 'Estágio'}</th>
-              <th scope="col">{closed ? 'Fechado em' : 'Próximo passo'}</th>
+              <th scope="col">Etapa</th>
+              <th scope="col">Próximo passo</th>
               <th scope="col" className="table__num">
                 Valor
               </th>
@@ -286,37 +298,22 @@ function DealTable({ deals, onOpen, closed }: { deals: DealListItem[]; onOpen: (
           </thead>
           <tbody>
             {deals.map((d) => (
-              <tr
-                key={d.id}
-                tabIndex={0}
-                onClick={() => onOpen(d)}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter') onOpen(d)
-                }}
-              >
+              <tr key={d.id} tabIndex={0} onClick={() => onOpen(d)} onKeyDown={(event) => event.key === 'Enter' && onOpen(d)}>
                 <td data-label="__lead">
                   <strong style={{ fontWeight: 600 }}>{d.title}</strong>
                   <span className="muted" style={{ display: 'block', fontSize: 'var(--text-xs)' }}>
                     {d.clientName ?? 'Sem empresa'}
                   </span>
                 </td>
-                <td data-label={closed ? 'Desfecho' : 'Estágio'}>
-                  {d.stage === 'won' ? (
-                    <span className="badge badge--good">
-                      <Icon name="check" size={11} strokeWidth={2.4} />
-                      Ganho
-                    </span>
-                  ) : d.stage === 'lost' ? (
-                    <span className="badge">
-                      <Icon name="x" size={11} strokeWidth={2.4} />
-                      Perdido{d.lostReason ? `: ${d.lostReason}` : ''}
-                    </span>
-                  ) : (
-                    STAGE_LABEL[d.stage]
-                  )}
+                <td data-label="Etapa">
+                  {d.stage === 'won' ? <Tag tone="good">Ganho</Tag> : d.stage === 'lost' ? <Tag>Perdido</Tag> : d.paused ? <Tag>Geladeira</Tag> : STAGE_LABEL[d.stage]}
                 </td>
-                <td data-label={closed ? 'Fechado em' : 'Próximo passo'}>
-                  {closed ? fmtDate(d.closedOn) : (d.nextStep ?? <span className="muted">sem próximo passo</span>)}
+                <td data-label="Próximo passo">
+                  {d.stage === 'won' || d.stage === 'lost' ? (
+                    <span className="muted">fechado em {fmtDate(d.closedOn)}</span>
+                  ) : (
+                    (d.nextStep ?? <span className="muted">sem próximo passo</span>)
+                  )}
                 </td>
                 <td className="table__num" data-label="Valor">
                   {d.valueCents ? <strong className="tabular">{money(d.valueCents)}</strong> : <span className="muted">sem valor</span>}
