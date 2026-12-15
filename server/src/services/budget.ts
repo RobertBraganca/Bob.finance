@@ -17,7 +17,7 @@ import {
   type BudgetPlanRow,
   type CategoryNode,
 } from '../core/budget'
-import { accountScope, idList, pjWithdrawals, type AccountScope } from './withdrawals'
+import { accountScope, cardLedgerAccounts, idList, pjWithdrawals, type AccountScope } from './withdrawals'
 
 /**
  * Orçamento por grupos de % da renda (specs/budget-groups, decisions/0042).
@@ -106,7 +106,12 @@ type TradeRow = { period: string; toGoal: boolean; cents: number; n: number }
  * contar duas vezes).
  */
 async function cardDebtRows(fromPeriod: string, toPeriod: string): Promise<ExpenseRow[]> {
-  const rows = await db.select().from(debts).where(sql`${debts.active} and ${debts.paidViaCardId} is not null and ${debts.categoryId} is not null`)
+  const all = await db.select().from(debts).where(sql`${debts.active} and ${debts.paidViaCardId} is not null and ${debts.categoryId} is not null`)
+  if (all.length === 0) return []
+  // Cartão com as compras importadas (decisions/0048): a parcela já chega como
+  // lançamento da conta do cartão; somar o cronograma também seria contar duas vezes.
+  const imported = new Set((await cardLedgerAccounts()).map((c) => c.creditCardId))
+  const rows = all.filter((d) => !imported.has(d.paidViaCardId!))
   if (rows.length === 0) return []
   const booked = await db.execute<{ debtId: number; period: string }>(sql`
     select debt_id as "debtId", coalesce(occurrence_period, substr(posted_on, 1, 7)) as period

@@ -16,7 +16,7 @@ import { accountBalances } from './analytics.ts'
 import { monthlySpending } from './budget.ts'
 import { listPending } from './cashFlow.ts'
 import { reserveStatus } from './investments.ts'
-import { accountScope, pjWithdrawals } from './withdrawals.ts'
+import { accountScope, companyAccountIds, idList, pjWithdrawals } from './withdrawals.ts'
 
 /**
  * "Minha empresa" para o MEI (specs/company-mei, decisions/0043): retirada
@@ -61,13 +61,13 @@ async function dasCategoryIds(row: SettingsRow | null): Promise<{ ids: Set<numbe
 
 type PjMonth = { revenueCents: number; dasCents: number; costsCents: number; hasMovement: boolean }
 
-/** Faturamento, DAS e custos da conta PJ por mês (confirmados, não ignorados). */
-async function pjMonths(pjAccountId: number, fromPeriod: string, toPeriod: string, das: Set<number>): Promise<Map<string, PjMonth>> {
+/** Faturamento, DAS e custos da conta PJ (e dos cartões pagos por ela) por mês (confirmados, não ignorados). */
+async function pjMonths(companyIds: number[], fromPeriod: string, toPeriod: string, das: Set<number>): Promise<Map<string, PjMonth>> {
   const rows = await db.execute<{ period: string; categoryId: number | null; kind: string | null; cents: number }>(sql`
     select substr(t.posted_on, 1, 7) as period, t.category_id as "categoryId", c.kind::text as kind, coalesce(sum(t.amount_cents), 0) as cents
     from transactions t
     left join categories c on c.id = t.category_id
-    where t.account_id = ${pjAccountId} and t.pending = false and t.ignored = false
+    where t.account_id in (${idList(companyIds)}) and t.pending = false and t.ignored = false
       and t.posted_on between ${periodBounds(fromPeriod).start} and ${periodBounds(toPeriod).end}
     group by 1, 2, 3`)
   const out = new Map<string, PjMonth>()
@@ -166,7 +166,7 @@ async function computeCompanyOverview(period: string) {
   const isCurrent = period === currentPeriod()
   // Em sequência: com o pooler de transação das Edge Functions, estas seis leituras
   // concorrentes (mais as de dentro de cada uma) deixavam a rota sem resposta.
-  const months = await pjMonths(pjAccountId, first, period, das.ids)
+  const months = await pjMonths(companyAccountIds(scope), first, period, das.ids)
   const transfers = await pjWithdrawals(first, period, scope)
   const spending = await monthlySpending(first, period)
   const balances = await accountBalances()

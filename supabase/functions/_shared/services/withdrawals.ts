@@ -15,9 +15,14 @@ import { memoPerRequest } from '../core/requestCache.ts'
  * mesmo jeito, com a entrada na PJ que não é receita.
  */
 
-export type AccountScope = { personal: number[]; pjAccountId: number | null }
+/**
+ * `pjCards`: contas de cartão (decisions/0048) cuja fatura é paga pela conta
+ * PJ. A compra nelas é gasto da empresa, então saem das pessoais e entram
+ * junto da PJ no DRE e em "Minha empresa".
+ */
+export type AccountScope = { personal: number[]; pjAccountId: number | null; pjCards: number[] }
 
-/** Contas pessoais: todas menos a conta PJ configurada no Motor financeiro. */
+/** Contas pessoais: todas menos a conta PJ configurada no Motor financeiro e os cartões pagos por ela. */
 export function accountScope(): Promise<AccountScope> {
   return memoPerRequest('accountScope', computeAccountScope)
 }
@@ -27,7 +32,40 @@ async function computeAccountScope(): Promise<AccountScope> {
   const settings = await db.select({ pj: financialEngineSettings.pjAccountId }).from(financialEngineSettings).limit(1)
   const rows = await db.select({ id: accounts.id }).from(accounts)
   const pjAccountId = settings[0]?.pj ?? null
-  return { personal: rows.map((r) => r.id).filter((id) => id !== pjAccountId), pjAccountId }
+  const pjCards =
+    pjAccountId === null
+      ? []
+      : (await cardLedgerAccounts()).filter((c) => c.payingAccountId === pjAccountId).map((c) => c.accountId)
+  const company = new Set([pjAccountId, ...pjCards])
+  return { personal: rows.map((r) => r.id).filter((id) => !company.has(id)), pjAccountId, pjCards }
+}
+
+/** Conta PJ mais os cartões pagos por ela: o recorte de gasto da empresa. */
+export const companyAccountIds = (scope: AccountScope): number[] =>
+  scope.pjAccountId === null ? [] : [scope.pjAccountId, ...scope.pjCards]
+
+export type CardLedgerAccount = { accountId: number; creditCardId: number; payingAccountId: number | null }
+
+/**
+ * Contas de cartão com as compras importadas (decisions/0048): a conta do app
+ * ligada, por uma conexão bancária, à mesma conta de cartão da Pluggy que
+ * alimenta o resumo do cartão.
+ */
+export function cardLedgerAccounts(): Promise<CardLedgerAccount[]> {
+  return memoPerRequest('cardLedgerAccounts', async () => {
+    const rows = await db.execute<{ accountId: number; creditCardId: number; payingAccountId: number | null }>(sql`
+      select a.id as "accountId", cc.id as "creditCardId", cc.account_id as "payingAccountId"
+      from accounts a
+      join bank_connections b on b.account_id = a.id
+      join card_connections k on k.provider_account_id = b.provider_account_id
+      join credit_cards cc on cc.id = k.credit_card_id
+      where a.kind = 'credit_card'`)
+    return rows.map((r) => ({
+      accountId: Number(r.accountId),
+      creditCardId: Number(r.creditCardId),
+      payingAccountId: r.payingAccountId === null ? null : Number(r.payingAccountId),
+    }))
+  })
 }
 
 export const idList = (ids: number[]) => (ids.length ? sql.join(ids.map((id) => sql`${id}`), sql`, `) : sql`null`)

@@ -163,4 +163,34 @@ Fase 1, 03/10/2026 (`decisions/0038`):
   Pluggy) chegam com a TAG de investimento já escolhida.
 - **Rotas** ficam na função `ledger` (prefixo `/bank-connections` em
   `src/lib/api.ts`).
-- **Só contas correntes**: ligar um cartão é recusado; `PENDING` não entra.
+- **Só contas correntes** (até decisions/0048): ligar um cartão a uma conta
+  corrente continua recusado; na conta corrente, `PENDING` não entra.
+
+## Compras do cartão (decisions/0048, 14/12/2026)
+- **Como liga**: em Open Finance › Cartões, "Importar compras" num cartão
+  já ligado ao resumo (`POST /card-connections/:id/purchases`). Cria a
+  conta "Cartão <nome>" (`accounts.kind = 'credit_card'`) e uma conexão
+  bancária dela com a mesma conta de cartão da Pluggy; corte de 12 meses.
+  Daí em diante a rotina diária passa por ela como por qualquer conta.
+- **Sinal**: na Pluggy o gasto do cartão é positivo; no app, negativo.
+- **Entra**: `POSTED` e `PENDING` (a compra em aberto na fatura já é gasto),
+  nunca com data futura (parcela listada para o mês que vem entra no dia).
+- **Em aberto que muda**: valor ou data de uma linha já importada é
+  atualizado se o usuário não editou a linha; a que some da Pluggy nos
+  últimos 60 dias sai do app.
+- **TAG pronta** (`shared/cardLedger.ts`): pagamento da fatura →
+  Transferências › Pagamento de cartão; saldo levado, renegociação,
+  crédito de parcelamento e a antecipação de um parcelamento de fatura →
+  Transferências › Ajuste de fatura; juros, IOF, multa e estornos deles →
+  Financeiro › Juros e multas (o "Encerramento de dívida" que anula um
+  encargo do mesmo dia vai junto e os dois se cancelam); tarifa e anuidade
+  → Financeiro › Tarifas bancárias; cashback → Outras Entradas › Cashback.
+  O resto passa pelas regras e pela memória, como na conta corrente.
+- **Fora dos saldos**: a conta de cartão não entra em `accountBalances`,
+  na projeção do fluxo de caixa nem no "dias desde o saldo negativo". A
+  dívida do cartão continua vindo do resumo (Endividamento, Patrimônio).
+- **Empresa**: o cartão cuja fatura a conta PJ paga sai das contas pessoais
+  e entra com a PJ no DRE e em "Minha empresa" (`accountScope().pjCards`).
+- **Cartão nos lançamentos**: cada linha recebe `transactions.creditCardId`.
+- **Dívida paga no cartão**: com as compras importadas, o Orçamento não
+  soma mais o cronograma dela (a parcela chega como lançamento).

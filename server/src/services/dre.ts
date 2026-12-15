@@ -1,7 +1,7 @@
 import { sql } from 'drizzle-orm'
 import { db } from '../db/client'
 import type { Range } from './analytics'
-import { accountScope, pjWithdrawals } from './withdrawals'
+import { accountScope, companyAccountIds, idList, pjWithdrawals } from './withdrawals'
 
 /* ------------------------------------------------------------------ *
  * DRE formal (PJ) — specs/dre, "DRE PJ formal"
@@ -91,7 +91,7 @@ const ZERO: Sums = {
 }
 
 /** Somas das linhas do DRE por mês (YYYY-MM). `splitPersonal` só na conta PJ. */
-async function sumsByMonth(from: string, to: string, accountId: number | null, splitPersonal: boolean): Promise<Map<string, Sums>> {
+async function sumsByMonth(from: string, to: string, accountIds: number[] | null, splitPersonal: boolean): Promise<Map<string, Sums>> {
   const rows = await db.execute<Sums & { period: string }>(sql`
     select
       period,
@@ -125,7 +125,7 @@ async function sumsByMonth(from: string, to: string, accountId: number | null, s
       left join categories p on p.id = c.parent_id
       where t.posted_on between ${from} and ${to}
         and t.pending = false and t.ignored = false
-        ${accountId ? sql`and t.account_id = ${accountId}` : sql``}
+        ${accountIds ? sql`and t.account_id in (${idList(accountIds)})` : sql``}
     ) x
     group by period
   `)
@@ -163,11 +163,13 @@ export async function formalDre(range: Range): Promise<FormalDre> {
   const scope = await accountScope()
   const accountId = range.accountId ?? scope.pjAccountId
   const isPj = accountId !== null && accountId === scope.pjAccountId
+  // Na PJ, o cartão pago por ela entra junto (decisions/0048): a compra no cartão é gasto da empresa.
+  const accountIds = accountId === null ? null : isPj ? companyAccountIds(scope) : [accountId]
   const before = monthsBefore(range.from, 6)
 
   const [current, history] = await Promise.all([
-    sumsByMonth(range.from, range.to, accountId, isPj),
-    sumsByMonth(before.from, before.to, accountId, isPj),
+    sumsByMonth(range.from, range.to, accountIds, isPj),
+    sumsByMonth(before.from, before.to, accountIds, isPj),
   ])
   const s = [...current.values()].reduce(add, ZERO)
   const w = waterfall(s)

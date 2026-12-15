@@ -289,6 +289,17 @@ app.post('/card-connections/:id/sync', async (c) => {
   }
 })
 
+// Passa a importar as compras do cartão (decisions/0048) e já traz o que a Pluggy tem.
+app.post('/card-connections/:id/purchases', async (c) => {
+  const { id } = idParam.parse(c.req.param())
+  try {
+    const conn = await bankConnections.enableCardPurchases({ cardConnectionId: id })
+    return c.json({ connection: conn, sync: await bankConnections.syncConnection(conn.id) })
+  } catch (error) {
+    return c.json(asBadRequest(error), 400)
+  }
+})
+
 app.post('/cron/bank-sync', async (c) => {
   const sync = await bankConnections.syncAll()
   // Depois da sincronização, a foto do mês (decisions/0045); falhar aqui não desfaz a sincronização.

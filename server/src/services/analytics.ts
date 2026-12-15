@@ -657,7 +657,9 @@ async function computeAccountBalances(asOfDate?: string) {
       max(case when t.pending = false and t.ignored = false then t.posted_on else null end) as "lastPostedOn"
     from accounts a
     left join transactions t on t.account_id = a.id ${cutoff}
-    where a.archived = false
+    -- Conta de cartão (decisions/0048) não tem saldo: o que se deve no
+    -- cartão vem do resumo da Pluggy (Endividamento), nunca da soma das compras.
+    where a.archived = false and a.kind <> 'credit_card'
     group by a.id
     order by a.name
   `)
@@ -792,11 +794,11 @@ export async function cashFlowProjection(opts: {
           from transactions t
           where t.pending = false and t.ignored = false
             and t.posted_on <= to_char((m.mes + interval '1 month' - interval '1 day')::date, 'YYYY-MM-DD')
-            and t.account_id in (select id from accounts where archived = false
+            and t.account_id in (select id from accounts where archived = false and kind <> 'credit_card'
               ${(accountId ? sql`and id = ${accountId}` : sql``)})
         ), 0) as balance
     from meses m
-    cross join (select opening_balance_cents from accounts where archived = false
+    cross join (select opening_balance_cents from accounts where archived = false and kind <> 'credit_card'
       ${(accountId ? sql`and id = ${accountId}` : sql``)}) a
     group by m.mes
     order by m.mes
