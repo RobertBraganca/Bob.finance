@@ -42,10 +42,11 @@ da parcela pendente), confirmada à mão.
    pendente, apaga o pagamento de dívida que a ligação gravou e reabre a
    dívida se ela tinha fechado por causa dele.
 6. **Sincronização diária.** Um `pg_cron` chama `/ledger/cron/bank-sync` às
-   22:00 de Brasília, autorizado só por `BANK_SYNC_CRON_SECRET` (o resto da
+   06:00 de Brasília, autorizado só por `BANK_SYNC_CRON_SECRET` (o resto da
    `ledger` continua exigindo o usuário admin). O botão manual continua.
-   Começou às 07:00 e passou para as 22:00 em 05/10/2026: a Pluggy atualiza
-   cada conexão entre 17h e 21h, então às 22:00 o dia já entra no mesmo dia.
+   Começou às 07:00 e passou para as 22:00 em 05/10/2026 (a Pluggy atualizava
+   entre 17h e 21h). Em 14/12/2026 o Nubank atualizou às 22:10 e às 23:28,
+   depois da rotina, que trazia sempre o dia anterior; voltou para as 06:00.
 
 ## Alternativas consideradas
 - **Tudo direto, revisão só de TAG.** Duplicados entrariam e precisariam ser

@@ -56,13 +56,24 @@ export async function createCardConnection(input: { creditCardId: number; provid
   )[0]!
 }
 
-/** Desconectar apaga o resumo guardado do cartão (faturas e meses); a conexão no Meu Pluggy não é tocada. */
+/**
+ * Desconectar apaga o resumo guardado do cartão (faturas e meses) e para a
+ * importação das compras (decisions/0048): a conexão bancária da conta do
+ * cartão sai junto, mas a conta e as compras já importadas ficam, porque
+ * são histórico de gasto. A conexão no Meu Pluggy não é tocada.
+ */
 export async function deleteCardConnection(id: number) {
-  const conn = (await db.select({ creditCardId: cardConnections.creditCardId }).from(cardConnections).where(eq(cardConnections.id, id)))[0]
+  const conn = (
+    await db
+      .select({ creditCardId: cardConnections.creditCardId, providerAccountId: cardConnections.providerAccountId })
+      .from(cardConnections)
+      .where(eq(cardConnections.id, id))
+  )[0]
   if (!conn) return { deleted: false }
   await db.transaction(async (tx) => {
     await tx.delete(cardMonths).where(eq(cardMonths.creditCardId, conn.creditCardId))
     await tx.delete(cardBills).where(eq(cardBills.creditCardId, conn.creditCardId))
+    await tx.delete(bankConnections).where(eq(bankConnections.providerAccountId, conn.providerAccountId))
     await tx.delete(cardConnections).where(eq(cardConnections.id, id))
   })
   return { deleted: true }

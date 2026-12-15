@@ -194,3 +194,5 @@ Fase 1, 03/10/2026 (`decisions/0038`):
 - **Cartão nos lançamentos**: cada linha recebe `transactions.creditCardId`.
 - **Dívida paga no cartão**: com as compras importadas, o Orçamento não
   soma mais o cronograma dela (a parcela chega como lançamento).
+- **Desconectar o cartão** (resumo) apaga também a conexão das compras; a
+  conta do cartão e o que já entrou ficam como histórico.

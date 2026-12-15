@@ -526,7 +526,9 @@ function CardConnections() {
       {removing && (
         <ConfirmDeleteModal
           title={`Desconectar ${removing.providerAccountLabel}?`}
-          body={`${removing.cardName} para de sincronizar e volta a ser medido à mão. O resumo guardado é apagado; a conexão no Meu Pluggy não.`}
+          body={`${removing.cardName} para de sincronizar e volta a ser medido à mão. O resumo guardado é apagado${
+            removing.purchasesAccountId !== null ? ' e as compras param de ser importadas (as que já entraram ficam)' : ''
+          }; a conexão no Meu Pluggy não.`}
           confirmLabel="Desconectar"
           pending={remove.isPending}
           onCancel={() => setRemoving(null)}
