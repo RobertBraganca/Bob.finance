@@ -1957,3 +1957,49 @@ receita líquida; markup = preço ÷ custo).
   Regra: lista dentro de `Card flush` leva o próprio padding lateral. Conferido
   em 375 px e no desktop. No celular os nomes ainda truncam com "…"; quebrar
   em duas linhas ficou como opção, sem decisão do usuário.
+
+## 14–15/12/2026 — Revisão do Open Finance e compras do cartão (decisions/0048)
+
+- **Revisão (14/12, comparando direto pela API da Pluggy)**: as 4 conexões
+  estavam UPDATED, consentimento até out/2027, rotina diária sem erro.
+  Faturas fechadas, saldo e limite dos cartões batiam centavo por centavo.
+  Achados:
+  - as compras do cartão nunca entravam (decisão 0044); ~690 em 12 meses;
+  - quatro receitas recorrentes da Nubank PJ (set a dez) foram importadas e
+    depois apagadas pela exclusão de Transações. O app não guarda quem
+    excluiu; as linhas originais seguem em `staged_transactions` (lotes 313,
+    326, 364, 405). **Restaurar ainda está pendente, à espera do usuário**;
+  - o DAS de 16/11 foi casado por data e valor com um Pix e não entrou
+    (lote 384, em revisão). Também pendente;
+  - 5 linhas em lotes de revisão desde out/nov (328, 339, 341, 382, 384);
+  - a rotina das 22:00 rodava antes de a Pluggy atualizar o Nubank (22:10 e
+    23:28 de Brasília) e trazia sempre o dia anterior.
+- **Compras do cartão (PR #60, merge `b3ac4f0`)**: conta "Cartão <nome>"
+  (`kind = credit_card`, ids 486–489) por cartão, ligada por uma conexão
+  bancária à mesma conta de cartão da Pluggy do resumo. Regras em
+  `shared/cardLedger.ts` (sinal invertido, `PENDING` entra, data futura não,
+  TAG pronta para pagamento, ajuste de fatura, juros, tarifa e cashback);
+  `reconcileCardRows` alinha o que está em aberto. Conta de cartão fora de
+  `accountBalances`, da projeção e de `daysSinceNegativeBalance`;
+  `accountScope().pjCards` põe o cartão da PJ com a PJ (DRE, Minha
+  empresa). Ativado em 15/12 com corte em 01/11/2025: 691 lançamentos,
+  36 sem categoria. Dados criados: TAG Transferências › Ajuste de fatura e a
+  regra "picpay robert da sil" → Entre contas próprias (recarga da carteira
+  pelo cartão, que do lado do PicPay já era essa TAG).
+- **Armadilhas**:
+  - na conta de cartão da Pluggy o gasto é positivo e `type` não ajuda (o
+    pagamento vem `CREDIT` negativo); usar `cardAmountCents`;
+  - o id da Pluggy se mantém de `PENDING` para `POSTED` (a linha é
+    atualizada no lugar), mas a compra pendente pode sumir; ao apagar a
+    linha sumida, apagar também a do lote, senão o id fica "conhecido" e
+    nunca volta;
+  - "IOF/Multa ... de renegociação" é encargo, não ajuste; "ANTECIPACAO
+    PARCELA" do Inter com a mesma data de compra de um "PARC SALDO TOT" é
+    ajuste;
+  - `npm run deploy:fn` sem nomes só imprime o uso: sempre
+    `npm.cmd run deploy:fn -- ledger insights`.
+- **Ajustes (PR seguinte)**: rotina diária às 06:00 de Brasília
+  (`20261215090000_bank_sync_at_6h.sql`, o usuário aplica); desconectar um
+  cartão também apaga a conexão das compras (a conta e o histórico ficam).
+- **Teste que já falhava no `main`**: `scripts/accountant` espera a chave
+  `invoices` no recorte do contador.
