@@ -1,6 +1,6 @@
 import { eq, inArray, sql } from 'drizzle-orm'
 import { db } from '../db/client'
-import { cardBills, cardConnections, cardMonths, creditCardSnapshots, creditCards } from '../db/schema'
+import { bankConnections, cardBills, cardConnections, cardMonths, creditCardSnapshots, creditCards } from '../db/schema'
 import { billChargesCents, chargeCreditsByPeriod, summarizeCard, type BillCycle, type CardTxn } from '../core/cardSummary'
 import * as pluggy from './pluggy'
 import { addMonths, addMonthsToDate, saoPauloDate, todayIso } from '../core/dates'
@@ -32,9 +32,12 @@ export async function listCardConnections() {
       availableCents: cardConnections.availableCents,
       lastSyncedAt: cardConnections.lastSyncedAt,
       lastError: cardConnections.lastError,
+      /** conta do app que recebe as compras (decisions/0048); nula quando só o resumo é sincronizado */
+      purchasesAccountId: bankConnections.accountId,
     })
     .from(cardConnections)
     .innerJoin(creditCards, eq(creditCards.id, cardConnections.creditCardId))
+    .leftJoin(bankConnections, eq(bankConnections.providerAccountId, cardConnections.providerAccountId))
     .orderBy(creditCards.name)
 }
 

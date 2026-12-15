@@ -410,12 +410,14 @@ type CardConnection = {
   availableCents: number | null
   lastSyncedAt: string | null
   lastError: string | null
+  /** conta do app que recebe as compras (decisions/0048); nula = só o resumo */
+  purchasesAccountId: number | null
 }
 
 /**
  * Cartões ligados ao Meu Pluggy (specs/card-summary-sync, decisions/0044):
- * só o resumo (limite, saldo, faturas e parcelas). Nenhuma compra vira
- * lançamento, então nenhum total do app muda.
+ * o resumo (limite, saldo, faturas e parcelas) e, quando ligado, as compras
+ * como lançamentos de uma conta "Cartão <nome>" (decisions/0048).
  */
 function CardConnections() {
   const toast = useToast()
@@ -430,6 +432,15 @@ function CardConnections() {
       queryClient.invalidateQueries({ queryKey: ['credit-cards'] })
     },
     onError: (error) => toast(error instanceof Error ? error.message : 'falha ao sincronizar o cartão', 'error'),
+  })
+  const importPurchases = useMutation({
+    mutationFn: (id: number) =>
+      api.post<{ sync: { autoImported: number; staged: number } }>(`/card-connections/${id}/purchases`),
+    onSuccess: (r) => {
+      toast(`Compras do cartão importadas: ${r.sync.autoImported} lançamentos${r.sync.staged ? `, ${r.sync.staged} para revisar` : ''}`)
+      queryClient.invalidateQueries()
+    },
+    onError: (error) => toast(error instanceof Error ? error.message : 'falha ao importar as compras', 'error'),
   })
   const remove = useMutation({
     mutationFn: (id: number) => api.del(`/card-connections/${id}`),
@@ -446,8 +457,12 @@ function CardConnections() {
   return (
     <div className="stack stack--tight" style={{ padding: 'var(--sp-4) 0 0' }}>
       <h3 className="h3" style={{ padding: '0 var(--sp-5)' }}>
-        Cartões (só o resumo)
+        Cartões
       </h3>
+      <p className="muted" style={{ padding: '0 var(--sp-5)', fontSize: 'var(--text-sm)' }}>
+        O resumo traz limite, faturas e parcelas. Com as compras importadas, cada compra vira um lançamento da conta do cartão
+        (fora dos saldos) e o pagamento da fatura continua como transferência, então o gasto conta uma vez só.
+      </p>
       <div className="table-wrap">
         <table className="table table--stack-mobile">
           <thead>
@@ -455,6 +470,7 @@ function CardConnections() {
               <th scope="col">Cartão no app</th>
               <th scope="col">Cartão no banco</th>
               <th scope="col" className="table__num">Saldo da fatura</th>
+              <th scope="col">Compras</th>
               <th scope="col">Última sincronização</th>
               <th scope="col" style={{ width: 150 }} />
             </tr>
@@ -470,6 +486,21 @@ function CardConnections() {
                 </td>
                 <td data-label="Saldo da fatura" className="table__num">
                   {c.balanceCents === null ? '-' : money(c.balanceCents)}
+                </td>
+                <td data-label="Compras">
+                  {c.purchasesAccountId !== null ? (
+                    <span className="pos">importadas</span>
+                  ) : (
+                    <Button
+                      size="sm"
+                      variant="quiet"
+                      icon="download"
+                      onClick={() => importPurchases.mutate(c.id)}
+                      loading={importPurchases.isPending && importPurchases.variables === c.id}
+                    >
+                      Importar compras
+                    </Button>
+                  )}
                 </td>
                 <td data-label="Última sincronização">
                   {c.lastSyncedAt ? dateTime(c.lastSyncedAt) : <span className="muted">nunca</span>}

@@ -617,7 +617,7 @@ export async function financialEngineRecords(months = 24): Promise<FinancialEngi
   }
 
   const openingTotal = (
-    await db.execute<{ total: number }>(sql`select coalesce(sum(opening_balance_cents), 0) as total from accounts where archived = false`)
+    await db.execute<{ total: number }>(sql`select coalesce(sum(opening_balance_cents), 0) as total from accounts where archived = false and kind <> 'credit_card'`)
   )[0]?.total ?? 0
 
   const rows = await db.execute<{ day: string; runningCents: number }>(sql`
@@ -628,6 +628,7 @@ export async function financialEngineRecords(months = 24): Promise<FinancialEngi
       select posted_on as day, sum(amount_cents) as daily_delta
       from transactions
       where pending = false and ignored = false
+        and account_id not in (select id from accounts where kind = 'credit_card')
       group by posted_on
     ) x
     order by day

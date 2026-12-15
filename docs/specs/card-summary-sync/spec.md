@@ -56,8 +56,10 @@ aqui antes de seguir.
   totalInstallments`, ajuste de centavos na última). Soma por mês.
 - **Encargos**: soma de `financeCharges` por fatura; é o "custo do cartão"
   em reais que o Endividamento mostra.
-- **Sem lançamentos**: compras do cartão não viram `transactions`. O
-  pagamento da fatura continua saindo da conta corrente como hoje.
+- **Sem lançamentos** (até decisions/0048): o resumo não cria
+  `transactions`. As compras viram lançamentos por outro caminho, a
+  importação de compras do cartão (`specs/open-finance-sync`, "Compras do
+  cartão"); o resumo continua igual e independente dela.
 - Erros da Pluggy ficam em `card_connections.last_error`, como nas contas
   correntes; o cartão continua com o último dado medido.
 
@@ -69,8 +71,8 @@ aqui antes de seguir.
   `futureInstallments` (próximos 12 meses).
 
 ## Fora de escopo
-- Lançar compras do cartão no extrato (etapa futura, com o tratamento do
-  pagamento da fatura como transferência).
+- Lançar compras do cartão no extrato: feito em decisions/0048, fora deste
+  resumo.
 - Cartões de outros agregadores; webhooks.
 
 ## Verificação

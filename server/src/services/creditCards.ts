@@ -7,10 +7,9 @@ import { cardSummaries } from './cardSync'
 /**
  * Cards are registered metadata (limit, cycle, linked account) plus a
  * measured available-limit history — the same "measured, not derived"
- * shape as `debts`/`debt_snapshots`. Per-purchase credit spend isn't
- * broken out from the checking ledger yet, so this is the foundation
- * the predictive-cost-reduction work will read from, not the full
- * transaction-level picture.
+ * shape as `debts`/`debt_snapshots`. Purchases themselves live in the
+ * card's own account when their import is on (decisions/0048); this is
+ * the limit and cycle side.
  */
 
 const pad2 = (n: number) => String(n).padStart(2, '0')

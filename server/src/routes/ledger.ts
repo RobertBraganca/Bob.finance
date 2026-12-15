@@ -235,6 +235,15 @@ export async function ledgerRoutes(app: FastifyInstance) {
     return withError(reply, () => cardSync.syncCard(id))
   })
 
+  // Passa a importar as compras do cartão (decisions/0048) e já traz o que a Pluggy tem.
+  app.post('/card-connections/:id/purchases', async (req, reply) => {
+    const { id } = idParam.parse(req.params)
+    return withError(reply, async () => {
+      const conn = await bankConnections.enableCardPurchases({ cardConnectionId: id })
+      return { connection: conn, sync: await bankConnections.syncConnection(conn.id) }
+    })
+  })
+
   // Rotina diária (decisions/0039). Na Edge Function ela entra sem sessão de
   // usuário, só com o segredo; aqui, no servidor local, vale o mesmo segredo.
   app.post('/cron/bank-sync', async (req, reply) => {
