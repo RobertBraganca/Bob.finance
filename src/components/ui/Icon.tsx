@@ -183,3 +183,6 @@ export function Icon({
   if (!Cmp) return null
   return <Cmp size={size} stroke={strokeWidth} className={className} aria-hidden="true" />
 }
+
+/** Nome guardado no banco (ex.: o ícone de uma TAG) que existe no conjunto do app. */
+export const isIconName = (name: string): name is IconName => Object.prototype.hasOwnProperty.call(ICONS, name)
