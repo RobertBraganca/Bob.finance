@@ -5,7 +5,7 @@ import { currentPeriod, shiftPeriod } from '../../lib/period'
 import { periodLong } from '../../lib/format'
 import { supabase } from '../../lib/supabaseClient'
 import { PageHeader } from '../../components/shell/Shell'
-import { Button, Card, ConfirmDeleteModal, Field, LoadError, PeriodNav, SkeletonLines, TextInput, useToast } from '../../components/ui'
+import { Button, Card, ConfirmDeleteModal, Field, LoadError, PeriodNav, Pill, SkeletonLines, TextInput, useToast } from '../../components/ui'
 import { AccountantMonthView, PackagesList } from './AccountantMonthView'
 import { PACKAGE_BUCKET, SHARE_DAYS, transactionsCsv, type AccessUser, type AccountantMonth, type AccountantPackage } from './types'
 
@@ -102,112 +102,129 @@ export function AccountantPage() {
   const active = (users.data?.users ?? []).filter((u) => !u.revokedAt)
   const emailValid = /^\S+@\S+\.\S+$/.test(email.trim())
 
+  const monthName = periodLong(period).split(' ')[0]?.toLowerCase() ?? ''
+
+  const aside = (
+    <>
+      <Card title="Pacotes gerados" subtitle="Os mais recentes primeiro">
+        <div className="stack">
+          {packages.isError ? (
+            <LoadError onRetry={() => packages.refetch()} retrying={packages.isFetching} />
+          ) : !packages.data ? (
+            <SkeletonLines lines={2} />
+          ) : (
+            <PackagesList
+              packages={packages.data.packages}
+              onRevoke={setRevokingPackage}
+              revoking={revokePackage.isPending}
+              emptyHint={`Gere o pacote de ${monthName} para enviar ao contador.`}
+            />
+          )}
+          <span className="field__hint">Links aqui valem 1 hora; o que você envia ao contador vale {SHARE_DAYS} dias.</span>
+        </div>
+      </Card>
+
+      <Card title="Acesso do contador" subtitle="Login próprio, só leitura e só a parte da empresa: o mês, o extrato PJ e os pacotes">
+        <div className="stack">
+          {users.isError ? (
+            <LoadError onRetry={() => users.refetch()} retrying={users.isFetching} />
+          ) : !users.data ? (
+            <SkeletonLines lines={2} />
+          ) : active.length === 0 ? (
+            <span>
+              <Pill>Ninguém além de você tem acesso</Pill>
+            </span>
+          ) : (
+            <ul className="stack stack--tight">
+              {active.map((u) => (
+                <li key={u.userId} className="row row--between" style={{ gap: 'var(--sp-2)' }}>
+                  <span style={{ minWidth: 0, fontSize: 'var(--text-sm)', overflowWrap: 'anywhere' }}>
+                    {u.email}
+                    <span className="muted" style={{ display: 'block', fontSize: 'var(--text-xs)' }}>
+                      contador · convidado em {new Date(u.invitedAt).toLocaleDateString('pt-BR')}
+                    </span>
+                  </span>
+                  <Button variant="quiet" size="sm" onClick={() => setRevokingUser(u)}>
+                    Revogar acesso
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <form
+            className="stack"
+            onSubmit={(event) => {
+              event.preventDefault()
+              if (emailValid) invite.mutate()
+            }}
+          >
+            <Field label="E-mail do contador" hint="Ele recebe um e-mail com o link para criar a senha.">
+              {(id) => <TextInput id={id} type="email" value={email} onChange={setEmail} placeholder="contador@escritorio.com.br" />}
+            </Field>
+            <span>
+              <Button type="submit" variant="primary" icon="send" loading={invite.isPending} disabled={!emailValid}>
+                Enviar convite
+              </Button>
+            </span>
+          </form>
+        </div>
+      </Card>
+    </>
+  )
+
   return (
     <>
-      <PageHeader
-        title="Contador"
-        subtitle="O que o contador vê da empresa: só a conta PJ, nada pessoal"
-        filters={<PeriodNav period={period} onChange={setPeriod} max={currentPeriod()} />}
-        actions={
-          <Button variant="primary" icon="send" onClick={() => generate.mutate()} loading={generate.isPending} disabled={!month.data?.pjAccount}>
-            Gerar pacote do mês
-          </Button>
-        }
-      />
-      <div className="page">
-        <div className="stack stack--loose">
-          {generated && (
-            <Card title={`Pacote de ${periodLong(period)}`} subtitle={`Links válidos até ${generated.expiresOn}. Revogar apaga os arquivos e os links param de funcionar.`}>
-              <div className="stack">
-                <div className="row row--wrap" style={{ gap: 'var(--sp-2)' }}>
-                  <a className="badge badge--info" href={generated.pdfUrl} target="_blank" rel="noreferrer">Abrir PDF</a>
-                  <a className="badge badge--info" href={generated.csvUrl} target="_blank" rel="noreferrer">Abrir CSV</a>
-                </div>
-                <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', fontSize: 'var(--text-xs)', margin: 0, padding: 'var(--sp-3)', background: 'var(--surface-muted)', borderRadius: 'var(--r-md)' }}>{generated.message}</pre>
-                <div>
-                  <Button
-                    icon="copy"
-                    onClick={() =>
-                      navigator.clipboard
-                        .writeText(generated.message)
-                        .then(() => toast('Mensagem copiada'))
-                        .catch(() => toast('não deu para copiar; selecione o texto acima', 'error'))
-                    }
-                  >
-                    Copiar mensagem para o contador
-                  </Button>
-                </div>
-              </div>
-            </Card>
-          )}
+      <PageHeader title="Contador" />
+      <div className="page ac iv cf">
+        <div className="ac-context-row">
+          <PeriodNav period={period} onChange={setPeriod} max={currentPeriod()} />
+          <p className="ac-context">O que o contador vê: só a conta PJ, nada pessoal</p>
+          <div className="pl-context-actions">
+            <Button variant="primary" icon="send" onClick={() => generate.mutate()} loading={generate.isPending} disabled={!month.data?.pjAccount}>
+              Gerar pacote do mês
+            </Button>
+          </div>
+        </div>
 
-          {month.isError ? (
+        {generated && (
+          <Card title={`Pacote de ${periodLong(period)}`} subtitle={`Links válidos até ${generated.expiresOn}. Revogar apaga os arquivos e os links param de funcionar.`}>
+            <div className="stack">
+              <div className="row row--wrap" style={{ gap: 'var(--sp-2)' }}>
+                <a className="badge badge--info" href={generated.pdfUrl} target="_blank" rel="noreferrer">Abrir PDF</a>
+                <a className="badge badge--info" href={generated.csvUrl} target="_blank" rel="noreferrer">Abrir CSV</a>
+              </div>
+              <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', fontSize: 'var(--text-xs)', margin: 0, padding: 'var(--sp-3)', background: 'var(--surface-muted)', borderRadius: 'var(--r-md)' }}>{generated.message}</pre>
+              <div>
+                <Button
+                  icon="copy"
+                  onClick={() =>
+                    navigator.clipboard
+                      .writeText(generated.message)
+                      .then(() => toast('Mensagem copiada'))
+                      .catch(() => toast('não deu para copiar; selecione o texto acima', 'error'))
+                  }
+                >
+                  Copiar mensagem para o contador
+                </Button>
+              </div>
+            </div>
+          </Card>
+        )}
+
+        {month.isError ? (
+          <>
             <Card>
               <LoadError onRetry={() => month.refetch()} retrying={month.isFetching} />
             </Card>
-          ) : !month.data ? (
-            <Card>
-              <SkeletonLines lines={6} />
-            </Card>
-          ) : (
-            <AccountantMonthView month={month.data} />
-          )}
-
-          <Card title="Pacotes gerados" subtitle="Os mais recentes primeiro. Os links aqui valem 1 hora; o que você enviou ao contador vale 7 dias">
-            {packages.isError ? (
-              <LoadError onRetry={() => packages.refetch()} retrying={packages.isFetching} />
-            ) : !packages.data ? (
-              <SkeletonLines lines={2} />
-            ) : (
-              <PackagesList packages={packages.data.packages} onRevoke={setRevokingPackage} revoking={revokePackage.isPending} />
-            )}
+            {aside}
+          </>
+        ) : !month.data ? (
+          <Card>
+            <SkeletonLines lines={6} />
           </Card>
-
-          <Card title="Acesso do contador" subtitle="Login próprio, só leitura e só a parte da empresa: o mês, o extrato PJ e os pacotes">
-            <div className="stack">
-              {users.isError ? (
-                <LoadError onRetry={() => users.refetch()} retrying={users.isFetching} />
-              ) : !users.data ? (
-                <SkeletonLines lines={2} />
-              ) : active.length === 0 ? (
-                <p className="muted" style={{ margin: 0, fontSize: 'var(--text-sm)' }}>Ninguém além de você tem acesso.</p>
-              ) : (
-                <ul className="stack stack--tight">
-                  {active.map((u) => (
-                    <li key={u.userId} className="row row--between" style={{ gap: 'var(--sp-2)' }}>
-                      <span style={{ minWidth: 0, fontSize: 'var(--text-sm)' }}>
-                        {u.email}
-                        <span className="muted" style={{ display: 'block', fontSize: 'var(--text-xs)' }}>
-                          contador · convidado em {new Date(u.invitedAt).toLocaleDateString('pt-BR')}
-                        </span>
-                      </span>
-                      <Button variant="quiet" size="sm" onClick={() => setRevokingUser(u)}>
-                        Revogar acesso
-                      </Button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-              <form
-                className="row row--wrap"
-                style={{ gap: 'var(--sp-2)', alignItems: 'flex-end' }}
-                onSubmit={(event) => {
-                  event.preventDefault()
-                  if (emailValid) invite.mutate()
-                }}
-              >
-                <div className="grow" style={{ minWidth: 220 }}>
-                  <Field label="Convidar contador" hint="O Supabase envia um e-mail com o link para ele criar a senha.">
-                    {(id) => <TextInput id={id} type="email" value={email} onChange={setEmail} placeholder="contador@escritorio.com.br" />}
-                  </Field>
-                </div>
-                <Button type="submit" icon="send" loading={invite.isPending} disabled={!emailValid}>
-                  Enviar convite
-                </Button>
-              </form>
-            </div>
-          </Card>
-        </div>
+        ) : (
+          <AccountantMonthView month={month.data} aside={aside} />
+        )}
       </div>
 
       {revokingUser && (
