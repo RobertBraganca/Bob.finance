@@ -622,3 +622,384 @@
     gap: var(--sp-3);
   }
 }
+
+/* ==================================================================
+   Compras: abas no contexto, Painel, Lista e No mercado.
+   ================================================================== */
+
+.gr-context .lc-tabs {
+  padding: 3px;
+  border-radius: var(--r-pill);
+}
+
+.gr-section {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: var(--text-lg);
+}
+.gr-section-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--sp-3);
+}
+.gr-more {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: 500;
+  color: var(--ink-1);
+  cursor: pointer;
+}
+.gr-more:hover {
+  text-decoration: underline;
+}
+.gr-more:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+.gr-note {
+  margin: 0;
+  font-size: var(--text-xs);
+  line-height: 1.5;
+  color: var(--ink-3);
+}
+.gr-panel > .gr-wish {
+  display: flex;
+  flex-direction: column;
+}
+.gr-panel .card__title,
+.gr-main .card__title,
+.gr-aside .card__title {
+  font-size: var(--text-lg);
+}
+.gr-index {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--sp-2);
+}
+
+/* Compras no mercado. */
+.gr-trips {
+  padding: var(--sp-6);
+  border-radius: 20px;
+}
+.gr-trips__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.gr-trip {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--sp-4);
+  padding: var(--sp-3) 0;
+  border-top: 1px solid var(--hairline);
+}
+.gr-trip__icon {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--r-lg);
+  background: var(--surface-muted);
+}
+.gr-trip__text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.gr-trip__text strong {
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+.gr-trip__text small {
+  font-size: var(--text-2xs);
+  color: var(--ink-3);
+}
+
+/* Desejos no Painel: barra por destinatário e próximas compras. */
+.gr-scope-bar {
+  display: flex;
+  gap: 3px;
+  height: 8px;
+}
+.gr-scope-bar > span {
+  flex-basis: 0;
+  min-width: 4px;
+  border-radius: var(--r-pill);
+  background: var(--wish-hue);
+}
+.gr-scope-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1) var(--sp-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--text-2xs);
+  color: var(--ink-2);
+}
+.gr-scope-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.gr-scope-legend i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--wish-hue);
+}
+.gr-next {
+  margin: 0;
+  padding: var(--sp-2) var(--sp-3) var(--sp-4);
+  list-style: none;
+}
+.gr-next .list-row__meta .pill {
+  margin-right: 4px;
+}
+
+/* Preço por produto: duas colunas. */
+.gr-prices {
+  padding: var(--sp-6);
+  border-radius: 20px;
+}
+.gr-prices__cols {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-8, 40px);
+}
+.gr-prices__cols h3 {
+  margin: 0 0 var(--sp-2);
+}
+.gr-prices__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.gr-price {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  padding: var(--sp-3) 0;
+  border-top: 1px solid var(--hairline);
+}
+.gr-price__text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.gr-price__text strong {
+  font-size: var(--text-sm);
+  font-weight: 500;
+}
+.gr-price__text small {
+  font-size: var(--text-2xs);
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+.gr-prices__empty {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--ink-3);
+}
+
+/* ---- Lista e No mercado: 4 + 8 colunas ---------------------------- */
+.gr-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--sp-6);
+  align-items: start;
+}
+@media (min-width: 1024px) {
+  .gr-split {
+    grid-template-columns: minmax(0, 4fr) minmax(0, 8fr);
+  }
+  .gr-aside,
+  .gr-cart {
+    position: sticky;
+    top: var(--sp-4);
+  }
+}
+.gr-main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  min-width: 0;
+}
+.gr-split > .card,
+.gr-main > .card:not(.card--muted) {
+  padding: var(--sp-6);
+  border-radius: 20px;
+}
+.gr-starts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+.gr-start {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: var(--sp-4);
+  border: 1px solid var(--line);
+  border-radius: var(--r-xl);
+  background: var(--paper);
+  font: inherit;
+  color: var(--ink-1);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color var(--dur-fast) var(--ease-out);
+}
+.gr-start:hover:not(:disabled) {
+  border-color: var(--ink-1);
+}
+.gr-start:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+.gr-start strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+.gr-start small {
+  font-size: var(--text-2xs);
+  color: var(--ink-3);
+}
+.gr-start:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* No card da esquerda o rodapé da lista vira bloco "Previsto da lista". */
+.gr-aside .grocery-footer {
+  position: static;
+  padding: var(--sp-4);
+  border: 0;
+  border-radius: var(--r-xl);
+  background: var(--surface-muted);
+}
+.gr-aside .grocery-footer__actions {
+  padding-right: 0 !important;
+}
+
+/* Quantidade em pílula: − 2 + */
+.gr .grocery-stepper {
+  gap: 0;
+  padding: 2px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-pill);
+}
+.gr .grocery-stepper__value {
+  min-width: 44px;
+}
+.gr-subtotal {
+  min-width: 84px;
+  text-align: right;
+  font-size: var(--text-sm);
+}
+
+/* Card escuro do carrinho. */
+.gr-cart .slab__title {
+  font-size: var(--text-lg);
+}
+.gr-cart__total .money--hero .money__major {
+  font-size: 2.5rem;
+}
+.gr-cart__bar {
+  display: block;
+  height: 6px;
+  border-radius: var(--r-pill);
+  background: rgba(255, 255, 255, 0.16);
+  overflow: hidden;
+}
+.gr-cart__bar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--status-good);
+  transition: width var(--dur-base) var(--ease-out);
+}
+.gr-cart__line {
+  font-size: var(--text-xs);
+  color: var(--on-slab-2);
+}
+.gr-cart__line a {
+  color: var(--on-slab-1);
+}
+.gr-cart__note {
+  margin: 0;
+  padding: var(--sp-3);
+  border-radius: var(--r-xl);
+  background: rgba(255, 255, 255, 0.08);
+  font-size: var(--text-sm);
+  color: var(--on-slab-1);
+}
+.gr-cart__actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+.gr-cart__actions .btn {
+  justify-content: center;
+  width: 100%;
+}
+
+@media (max-width: 767px) {
+  .gr-context .lc-tabs {
+    width: 100%;
+    overflow-x: auto;
+  }
+  .gr-context .lc-tabs__btn {
+    white-space: nowrap;
+  }
+  .gr-context .pl-context-actions > * {
+    flex: none;
+    width: auto;
+  }
+  .gr-trips,
+  .gr-prices,
+  .gr-split > .card,
+  .gr-main > .card:not(.card--muted) {
+    padding: var(--sp-5);
+  }
+  .gr-trip {
+    grid-template-columns: 32px minmax(0, 1fr) auto;
+    row-gap: var(--sp-2);
+  }
+  .gr-trip__value {
+    grid-column: 2;
+  }
+  .gr-trip__action {
+    grid-column: 3;
+    grid-row: 1 / span 2;
+  }
+  .gr-prices__cols {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--sp-4);
+  }
+  .gr-price {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--sp-1);
+  }
+  .gr-subtotal {
+    min-width: 64px;
+  }
+  .gr-main > .card > .card__head {
+    flex-wrap: wrap;
+  }
+}
