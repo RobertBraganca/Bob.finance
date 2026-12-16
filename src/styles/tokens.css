@@ -75,6 +75,11 @@
   --ink-2: #52525b;
   --ink-3: #71717a;
   --ink-4: #a1a1aa;
+  /* Placeholder de campo (redesign, 15/12/2026): o padrão do navegador
+     variava e o --ink-4 dava 2,56:1. O tom do --ink-3 dá 4,83:1 sobre
+     branco e 4,63:1 sobre #fafafa (scripts/check-contrast.mjs). Literal,
+     e não var(--ink-3), para o card escuro e o tema escuro trocarem. */
+  --placeholder: #71717a;
 
   /* ---- Ink data cards ---------------------------------------------
      As of 2026-08-25, superseded in LIGHT mode: the hybrid "near-black
@@ -214,6 +219,8 @@
      grupo e outros blocos internos): a revisão de design de 01/09/2026
      pede 16-24px no card, sem mexer nos raios menores de dentro dele. */
   --r-card: 16px;
+  /* Modal do redesign (Figma etapa 11): 20px, um passo acima do card. */
+  --r-modal: 20px;
   --r-pill: 9999px;
 
   --sp-1: 4px;
@@ -230,6 +237,8 @@
   --shadow-slab: var(--shadow-card);
   /* Duas camadas (revisão de 07/10/2026): a curta assenta a borda, a longa dá a altura. */
   --shadow-pop: 0 2px 6px rgba(17, 18, 20, 0.06), 0 12px 32px -8px rgba(17, 18, 20, 0.22);
+  /* Sombra do modal (Figma: 0 24 64 a 18%), mais alta que a do popover. */
+  --shadow-modal: 0 2px 8px rgba(17, 18, 20, 0.06), 0 24px 64px rgba(0, 0, 0, 0.18);
   /* Movimento: entrada desacelera (ease-out); saída ~30% mais curta. */
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --dur-fast: 120ms;
@@ -283,6 +292,8 @@
      #080808 is 2.6:1) — intentionally low-contrast, same role as the
      original ink-4 (icons, disabled hints, never load-bearing text). */
   --ink-4: #52525b;
+  /* #71717a dava 4,1:1 sobre #101010: o placeholder sobe um passo. */
+  --placeholder: #a1a1aa;
   --grid: var(--grid-slab);
   --axis: var(--axis-slab);
   --axis-text: var(--axis-text-slab);
@@ -301,6 +312,7 @@
    default, no attribute) is completely unchanged. */
 :root[data-theme='dark'] {
   color-scheme: dark;
+  --shadow-modal: 0 2px 8px rgba(0, 0, 0, 0.4), 0 24px 64px rgba(0, 0, 0, 0.55);
   /* `--slab`/`--on-slab-*` are var()-derived from the light tokens now
      (see "Ink data cards" above, 2026-08-25) — explicit literals here
      restore the ORIGINAL near-black ink card, unchanged from before
@@ -340,6 +352,8 @@
   --ink-2: var(--on-slab-2);
   --ink-3: var(--on-slab-3);
   --ink-4: #52525b;
+  /* #71717a dava 4,1:1 sobre #101010: o placeholder sobe um passo. */
+  --placeholder: #a1a1aa;
   --grid: var(--grid-slab);
   --axis: var(--axis-slab);
   --axis-text: var(--axis-text-slab);

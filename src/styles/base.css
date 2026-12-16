@@ -836,6 +836,12 @@ svg {
   border: 0;
 }
 
+/* Placeholder com contraste de texto (4,5:1), não o cinza do navegador. */
+::placeholder {
+  color: var(--placeholder);
+  opacity: 1;
+}
+
 .pos {
   color: var(--delta-up);
 }

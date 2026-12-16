@@ -468,24 +468,24 @@
   white-space: nowrap;
 }
 
-.segmented__btn[aria-pressed='true'] {
+.segmented__btn:is([aria-pressed='true'], [aria-checked='true']) {
   background: var(--surface);
   color: var(--ink-1);
   box-shadow: 0 1px 2px rgba(17, 18, 20, 0.08);
 }
 
-.on-slab .segmented__btn[aria-pressed='true'] {
+.on-slab .segmented__btn:is([aria-pressed='true'], [aria-checked='true']) {
   background: var(--slab-raised);
   color: #fff;
 }
 
 /* Compra/Venda kind of movement is legible before reading a field. */
-.segmented__btn--pos[aria-pressed='true'] {
+.segmented__btn--pos:is([aria-pressed='true'], [aria-checked='true']) {
   background: var(--delta-up);
   color: #fff;
   box-shadow: none;
 }
-.segmented__btn--neg[aria-pressed='true'] {
+.segmented__btn--neg:is([aria-pressed='true'], [aria-checked='true']) {
   background: var(--delta-down);
   color: #fff;
   box-shadow: none;
@@ -1674,9 +1674,9 @@
 
 .modal {
   background: var(--surface);
-  border-radius: var(--r-xl);
+  border-radius: var(--r-modal);
   border: 1px solid var(--line);
-  box-shadow: var(--shadow-pop);
+  box-shadow: var(--shadow-modal);
   width: min(560px, 100%);
   max-height: 88vh;
   overflow: auto;
@@ -2517,7 +2517,7 @@ button {
 }
 /* O controle de seção mais usado era o único sem retorno de hover. */
 @media (hover: hover) {
-  .segmented__btn:hover:not([aria-pressed='true']) {
+  .segmented__btn:hover:not([aria-pressed='true'], [aria-checked='true']) {
     background: var(--surface-hover);
     color: var(--ink-1);
   }
@@ -2530,10 +2530,11 @@ button {
     opacity: 0;
   }
 }
+/* Redesign (handoff §6): fade + subida de 8 px. */
 @keyframes modal-in {
   from {
     opacity: 0;
-    transform: translateY(12px) scale(0.98);
+    transform: translateY(8px);
   }
 }
 @keyframes pop-in {
@@ -4466,4 +4467,346 @@ button {
   .grocery-footer {
     bottom: var(--bottom-nav-h);
   }
+}
+
+/* ==================================================================
+   Redesign, bloco 1 (15/12/2026): componentes base do handoff do Figma
+   (docs/handoff-redesign-figma.md §2, §4, §6 e §7). As telas migram
+   para eles nos blocos seguintes.
+   ================================================================== */
+
+/* ---- Modal: título + subtítulo, rodapé padrão --------------------- */
+.modal__head {
+  align-items: flex-start;
+}
+.modal__titles {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.modal__subtitle {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--ink-3);
+}
+.modal__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--sp-3);
+}
+.modal__foot-end {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  margin-left: auto;
+}
+/* Reduzir movimento: o modal só aparece em fade, sem subir. A regra global
+   de base.css zera toda animação; esta, mais específica, devolve o fade. */
+@media (prefers-reduced-motion: reduce) {
+  .overlay,
+  .modal {
+    animation: overlay-in var(--dur-base) var(--ease-out) !important;
+  }
+}
+
+/* ---- Segmentado em largura total (campo de modal) ------------------ */
+.segmented--block {
+  display: flex;
+  width: 100%;
+}
+.segmented--block .segmented__btn {
+  flex: 1 1 0;
+}
+
+/* ---- Money: R$ e centavos menores que a parte inteira -------------- */
+.money {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+  line-height: 1.05;
+  white-space: nowrap;
+}
+.money--kpi .money__major {
+  font-size: 1.375rem; /* 22px */
+}
+.money--kpi .money__minor {
+  font-size: 1.125rem; /* 18px */
+}
+.money--hero .money__major {
+  font-size: 2.5rem; /* 40px */
+}
+.money--hero .money__minor {
+  font-size: var(--text-xl); /* 28px */
+}
+.money--up {
+  color: var(--delta-up);
+}
+.money--down {
+  color: var(--delta-down);
+}
+
+/* ---- Pill: fundo = tom a 14%, texto no passo de texto do tom ------- */
+.pill {
+  --pill-hue: var(--ink-3);
+  --pill-text: var(--ink-2);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: var(--r-pill);
+  font-size: var(--text-2xs);
+  font-weight: 600;
+  line-height: 1.45;
+  white-space: nowrap;
+  background: color-mix(in srgb, var(--pill-hue) 14%, var(--paper));
+  color: var(--pill-text);
+}
+.pill--good {
+  --pill-hue: var(--status-good);
+  --pill-text: var(--delta-up);
+}
+.pill--critical {
+  --pill-hue: var(--status-critical);
+  --pill-text: var(--delta-down);
+}
+.pill--warning {
+  --pill-hue: var(--status-warning);
+  --pill-text: #7a5b00;
+}
+.pill--info {
+  --pill-hue: #007bff;
+  --pill-text: #0056b3;
+}
+/* Escuro e card escuro: mesmo cálculo do `.badge` escuro. --delta-up e
+   --delta-down já trocam sozinhos; âmbar e azul precisam clarear. */
+:root[data-theme='dark'] .pill--warning,
+.on-slab .pill--warning {
+  --pill-text: color-mix(in srgb, var(--status-warning) 55%, var(--ink-1));
+}
+:root[data-theme='dark'] .pill--info,
+.on-slab .pill--info {
+  --pill-hue: #3b8bff;
+  --pill-text: color-mix(in srgb, #3b8bff 55%, var(--ink-1));
+}
+
+/* ---- ListRow: a linha inteira abre o item -------------------------- */
+.list-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  min-height: 56px;
+  padding: var(--sp-2) var(--sp-3);
+  border-radius: var(--r-xl);
+  transition: background var(--dur-fast) var(--ease-out);
+}
+.list-row:hover {
+  background: var(--surface-hover);
+  cursor: pointer;
+}
+.list-row__thumb {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+}
+.list-row__text {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+/* O botão da linha: texto puro, e o `::after` cobre a linha inteira. */
+.list-row__hit {
+  display: block;
+  max-width: 100%;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.list-row__hit::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: var(--r-xl);
+}
+.list-row__hit:focus-visible {
+  outline: none;
+}
+.list-row__hit:focus-visible::after {
+  box-shadow: 0 0 0 2px var(--focus);
+}
+.list-row__title {
+  display: block;
+  font-size: var(--text-sm);
+  font-weight: 500;
+  color: var(--ink-1);
+}
+.list-row__meta {
+  font-size: var(--text-2xs);
+  color: var(--ink-3);
+}
+.list-row__value-block {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  text-align: right;
+}
+.list-row__value {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-1);
+}
+.list-row__edit {
+  font-size: var(--text-2xs);
+  font-weight: 500;
+  color: var(--ink-2);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+/* Ação principal e "⋯" ficam acima do `::after` da linha. */
+.list-row__end {
+  position: relative;
+  z-index: 1;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+.list-row__chevron {
+  flex: none;
+  font-size: 1.125rem;
+  line-height: 1;
+  color: var(--ink-4);
+}
+
+/* ---- ActionMenu: o "⋯" e o menu ----------------------------------- */
+.action-menu__btn {
+  position: relative;
+  z-index: 1;
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--r-pill);
+  background: var(--surface);
+  color: var(--ink-2);
+  cursor: pointer;
+  transition:
+    background var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
+}
+.action-menu__btn:hover,
+.action-menu__btn[aria-expanded='true'] {
+  background: var(--surface-hover);
+  color: var(--ink-1);
+}
+/* Toque: 44 px de área sem mudar o desenho de 32 px. */
+@media (pointer: coarse) {
+  .action-menu__btn::before {
+    content: '';
+    position: absolute;
+    inset: -6px;
+  }
+}
+.action-menu {
+  z-index: var(--z-floating);
+  min-width: 180px;
+  max-width: min(280px, 90vw);
+  padding: 6px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-xl);
+  box-shadow: var(--shadow-pop);
+  animation: pop-in 140ms var(--ease-out);
+  transform-origin: top right;
+}
+.action-menu[data-open-up] {
+  transform-origin: bottom right;
+}
+.action-menu__item {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  width: 100%;
+  min-height: 36px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: var(--r-md);
+  background: none;
+  font: inherit;
+  font-size: var(--text-sm);
+  text-align: left;
+  color: var(--ink-1);
+  cursor: pointer;
+}
+.action-menu__item:hover:not(:disabled),
+.action-menu__item:focus-visible {
+  background: var(--surface-hover);
+  outline: none;
+}
+.action-menu__item--danger {
+  color: var(--delta-down);
+}
+.action-menu__item:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.action-menu__sep {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--hairline);
+}
+@media (pointer: coarse) {
+  .action-menu__item {
+    min-height: 44px;
+  }
+}
+
+/* ---- OfflineBar: barra fina no topo ------------------------------- */
+.offline-bar-region {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: var(--z-floating);
+  pointer-events: none;
+}
+@keyframes offline-bar-in {
+  from {
+    transform: translateY(-100%);
+  }
+}
+/* Literal, como o toast: é chrome, fica escura nos dois temas. */
+.offline-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 28px;
+  padding: calc(4px + env(safe-area-inset-top, 0px)) var(--sp-4) 4px;
+  background: #080808;
+  color: #fff;
+  font-size: var(--text-2xs);
+  font-weight: 600;
+  animation: offline-bar-in var(--dur-base) var(--ease-out);
+}
+/* "Conectado": verde de texto (#14682a), branco por cima dá 6,9:1. */
+.offline-bar--back {
+  background: #14682a;
 }

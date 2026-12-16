@@ -7,8 +7,10 @@ import {
   useMemo,
   useRef,
   useState,
+  type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
 } from 'react'
+import { createPortal } from 'react-dom'
 import { Icon, type IconName } from './Icon'
 import { bps, money, signedBps, signedPoints } from '../../lib/format'
 import { CategorySelect } from './CategorySelect'
@@ -22,6 +24,12 @@ export { Icon, CategorySelect, FilterSelect, Assumptions }
 export { PeriodNav } from './PeriodNav'
 export { MonthGrid } from './MonthGrid'
 export { Bento } from './Bento'
+// Componentes do redesign (bloco 1, 15/12/2026; docs/handoff-redesign-figma.md §4).
+export { Money } from './Money'
+export { Pill, type PillTone } from './Pill'
+export { ActionMenu, type ActionMenuItem } from './ActionMenu'
+export { ListRow } from './ListRow'
+export { OfflineBar } from './OfflineBar'
 export type { IconName }
 export type { AssumptionBag } from './Assumptions'
 
@@ -524,12 +532,19 @@ export function Button({
   )
 }
 
+/**
+ * Escolha única entre poucas opções (redesign, 15/12/2026): substitui os
+ * selects de 2 a 3 opções (Entrada/Saída, Baixa/Média/Alta). É um
+ * `radiogroup` com foco itinerante: Tab entra só na opção marcada e as
+ * setas trocam a escolha, como num grupo de rádios nativo.
+ */
 export function Segmented<T extends string>({
   value,
   options,
   onChange,
   ariaLabel,
   className,
+  block,
 }: {
   value: T
   options: Array<{ value: T; label: string }>
@@ -537,20 +552,50 @@ export function Segmented<T extends string>({
   ariaLabel: string
   /** Ex.: `segmented--nav`, a navegação de seções que quebra linha no telefone. */
   className?: string
+  /** Ocupa a largura toda, opções com a mesma largura (campo de modal). */
+  block?: boolean
 }) {
+  const refs = useRef<Array<HTMLButtonElement | null>>([])
+  const current = options.findIndex((o) => o.value === value)
+  const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    const last = options.length - 1
+    const from = current < 0 ? 0 : current
+    let next: number | null = null
+    if (event.key === 'ArrowRight' || event.key === 'ArrowDown') next = from === last ? 0 : from + 1
+    else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') next = from === 0 ? last : from - 1
+    else if (event.key === 'Home') next = 0
+    else if (event.key === 'End') next = last
+    if (next === null) return
+    event.preventDefault()
+    onChange(options[next]!.value)
+    refs.current[next]?.focus()
+  }
   return (
-    <div className={cx('segmented', className)} role="group" aria-label={ariaLabel}>
-      {options.map((option) => (
-        <button
-          key={option.value}
-          type="button"
-          className="segmented__btn"
-          aria-pressed={option.value === value}
-          onClick={() => onChange(option.value)}
-        >
-          {option.label}
-        </button>
-      ))}
+    <div
+      className={cx('segmented', block && 'segmented--block', className)}
+      role="radiogroup"
+      aria-label={ariaLabel}
+      onKeyDown={onKeyDown}
+    >
+      {options.map((option, i) => {
+        const checked = option.value === value
+        return (
+          <button
+            key={option.value}
+            ref={(el) => {
+              refs.current[i] = el
+            }}
+            type="button"
+            role="radio"
+            className="segmented__btn"
+            aria-checked={checked}
+            tabIndex={checked || (current < 0 && i === 0) ? 0 : -1}
+            onClick={() => onChange(option.value)}
+          >
+            {option.label}
+          </button>
+        )
+      })}
     </div>
   )
 }
@@ -765,20 +810,78 @@ export function EmptyState({
 const FOCUSABLE_SELECTOR =
   'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])'
 
+/**
+ * Modais abertos, do mais antigo ao mais novo. Só o do topo responde a Esc
+ * e prende o Tab: com o "Excluir" do rodapé abrindo um `ConfirmDeleteModal`
+ * por cima, um Esc fechava os dois de uma vez.
+ */
+const modalStack: number[] = []
+let modalSeq = 0
+
+/** Ação primária do rodapé padrão do `Modal`. */
+export type ModalPrimaryAction = {
+  label: string
+  onClick?: () => void
+  /** `submit` para o botão enviar o `<form>` do corpo (passe `form`). */
+  type?: 'button' | 'submit'
+  /** id do `<form>` do corpo, quando o primário é `submit`. */
+  form?: string
+  loading?: boolean
+  disabled?: boolean
+}
+
+/** "Excluir" do rodapé: sempre passa por `ConfirmDeleteModal`, nunca exclui direto. */
+export type ModalDeleteAction = {
+  /** Rótulo do botão no rodapé. Padrão: "Excluir". */
+  label?: string
+  /** Título da confirmação: "Excluir {nome}?". */
+  confirmTitle: string
+  /** A consequência real, ver `ConfirmDeleteModal`. */
+  confirmBody: string
+  /** Rótulo do botão de confirmação (ex.: "Excluir desejo"). */
+  confirmLabel: string
+  onConfirm: () => void
+  pending?: boolean
+}
+
 export function Modal({
   title,
+  subtitle,
   onClose,
   children,
   footer,
+  primary,
+  cancelLabel = 'Cancelar',
+  deleteAction,
   wide,
 }: {
   title: string
+  /** Nome do item e contexto curto, sob o título (redesign, §5.2). */
+  subtitle?: ReactNode
   onClose: () => void
   children: ReactNode
+  /** Rodapé livre (legado). Quando há `primary` ou `deleteAction`, o rodapé padrão vem depois dele. */
   footer?: ReactNode
+  /** Rodapé padrão: Cancelar (quiet) + esta ação à direita. */
+  primary?: ModalPrimaryAction
+  cancelLabel?: string
+  /** Rodapé padrão: "Excluir" à esquerda, com confirmação. */
+  deleteAction?: ModalDeleteAction
   wide?: boolean
 }) {
   const dialogRef = useRef<HTMLDivElement>(null)
+  const titleId = useId()
+  const subtitleId = useId()
+  const [confirmingDelete, setConfirmingDelete] = useState(false)
+  const [stackId] = useState(() => ++modalSeq)
+
+  useEffect(() => {
+    modalStack.push(stackId)
+    return () => {
+      const at = modalStack.lastIndexOf(stackId)
+      if (at >= 0) modalStack.splice(at, 1)
+    }
+  }, [stackId])
 
   // Foco entra no diálogo ao abrir (primeiro controle focável, ou o
   // próprio diálogo se não houver nenhum) e volta pra quem o abriu ao
@@ -799,6 +902,7 @@ export function Modal({
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
+      if (modalStack[modalStack.length - 1] !== stackId) return
       if (event.key === 'Escape') {
         onClose()
         return
@@ -821,11 +925,16 @@ export function Modal({
       } else if (!event.shiftKey && document.activeElement === last) {
         event.preventDefault()
         first.focus()
+      } else if (!dialogRef.current?.contains(document.activeElement)) {
+        event.preventDefault()
+        first.focus()
       }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [onClose])
+  }, [onClose, stackId])
+
+  const standardFooter = Boolean(primary || deleteAction)
 
   return (
     <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
@@ -835,16 +944,75 @@ export function Modal({
         className={cx('modal', wide && 'modal--wide')}
         role="dialog"
         aria-modal="true"
-        aria-label={title}
+        aria-labelledby={titleId}
+        aria-describedby={subtitle ? subtitleId : undefined}
       >
         <header className="row row--between modal__head">
-          <h2 className="h2">{title}</h2>
+          <div className="modal__titles">
+            <h2 className="h2 modal__title" id={titleId}>
+              {title}
+            </h2>
+            {subtitle && (
+              <p className="modal__subtitle" id={subtitleId}>
+                {subtitle}
+              </p>
+            )}
+          </div>
           <Button variant="quiet" icon="x" onClick={onClose} title="Fechar" />
         </header>
         {children}
         {footer && <footer className="row row--between">{footer}</footer>}
+        {standardFooter && (
+          <footer className="modal__foot">
+            {deleteAction && (
+              <Button variant="danger" onClick={() => setConfirmingDelete(true)} disabled={deleteAction.pending}>
+                {deleteAction.label ?? 'Excluir'}
+              </Button>
+            )}
+            <div className="modal__foot-end">
+              <Button variant="quiet" onClick={onClose}>
+                {cancelLabel}
+              </Button>
+              {primary && (
+                <PrimaryButton {...primary} />
+              )}
+            </div>
+          </footer>
+        )}
       </div>
+      {/* Em portal: o `.modal` anima com `transform`, e um `position: fixed`
+          dentro dele ficaria preso à caixa do modal em vez da tela. */}
+      {confirmingDelete &&
+        deleteAction &&
+        createPortal(
+          <ConfirmDeleteModal
+            title={deleteAction.confirmTitle}
+            body={deleteAction.confirmBody}
+            confirmLabel={deleteAction.confirmLabel}
+            pending={deleteAction.pending}
+            onCancel={() => setConfirmingDelete(false)}
+            onConfirm={deleteAction.onConfirm}
+          />,
+          document.body,
+        )}
     </div>
+  )
+}
+
+/** O `Button` não repassa `form`; o primário do modal precisa dele para enviar um `<form>` do corpo. */
+function PrimaryButton({ label, onClick, type = 'button', form, loading, disabled }: ModalPrimaryAction) {
+  return (
+    <button
+      type={type}
+      form={form}
+      className="btn btn--primary"
+      onClick={onClick}
+      disabled={disabled || loading}
+      aria-busy={loading || undefined}
+    >
+      {loading && <Icon name="loader" size={15} className="spin" />}
+      {label}
+    </button>
   )
 }
 
