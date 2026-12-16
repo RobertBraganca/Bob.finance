@@ -2,7 +2,8 @@ import { useEffect, useId, useState, type ReactNode } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { ALERT_LABEL, DEAL_ORIGINS, OPEN_STAGES, ORIGIN_LABEL, STAGE_LABEL, isOpenStage, type DealOrigin, type DealStageV2 } from '@shared/comercial'
 import { PageHeader } from '../../components/shell/Shell'
-import { Button, Card, ConfirmDeleteModal, EmptyState, Modal, Select, SkeletonLines, TextInput } from '../../components/ui'
+import { Button, Card, ConfirmDeleteModal, EmptyState, ListRow as UiListRow, Modal, Select, SkeletonLines, TextInput } from '../../components/ui'
+import { useProposalRowActions } from '../proposals/EditProposalModal'
 import { centsToInput, date as fmtDate, money, parseMoneyInput, periodLong } from '../../lib/format'
 import { ClientPicker } from '../clients/ClientPicker'
 import { LongTextField, LoseDealModal } from './DealControls'
@@ -61,7 +62,7 @@ export function DealDetailPage() {
       <div className="page stack stack--loose">
         <nav className="cx-crumbs" aria-label="Caminho">
           <button type="button" onClick={() => navigate('/comercial/base')}>
-            Base comercial
+            Clientes
           </button>
           <span aria-hidden>/</span>
           <button type="button" onClick={() => navigate('/comercial/negocios')}>
@@ -429,6 +430,7 @@ const DOC_STATUS_LABEL: Record<string, string> = {
 }
 
 function DocumentsPanel({ detail: d }: { detail: DealDetail }) {
+  const proposalActions = useProposalRowActions()
   const navigate = useNavigate()
   const params = new URLSearchParams({ negocio: String(d.deal.id), ...(d.deal.clientId ? { cliente: String(d.deal.clientId) } : {}) })
   return (
@@ -436,21 +438,31 @@ function DocumentsPanel({ detail: d }: { detail: DealDetail }) {
       {d.documents.length === 0 ? (
         <p className="cx-note">Nenhum documento ainda. Um orçamento criado aqui já nasce ligado a este negócio.</p>
       ) : (
-        d.documents.map((doc) => (
-          <ListRow
-            key={`${doc.kind}-${doc.id}`}
-            title={doc.label}
-            sub={`${doc.kind === 'proposal' ? 'Orçamento' : 'Cotação'} · criado em ${fmtDate(doc.createdAt.slice(0, 10))}`}
-            right={
-              <span className="row" style={{ gap: 'var(--sp-3)' }}>
-                <span className="tabular">{money(doc.valueCents)}</span>
-                <Tag tone={doc.status === 'approved' ? 'good' : undefined}>{DOC_STATUS_LABEL[doc.status] ?? doc.status}</Tag>
-              </span>
-            }
-            onClick={doc.kind === 'proposal' ? () => navigate(`/comercial/orcamentos/${doc.id}`) : undefined}
-          />
-        ))
+        d.documents.map((doc) => {
+          const right = (
+            <span className="row" style={{ gap: 'var(--sp-3)' }}>
+              <span className="tabular">{money(doc.valueCents)}</span>
+              <Tag tone={doc.status === 'approved' ? 'good' : undefined}>{DOC_STATUS_LABEL[doc.status] ?? doc.status}</Tag>
+            </span>
+          )
+          const sub = `${doc.kind === 'proposal' ? 'Orçamento' : 'Cotação'} · criado em ${fmtDate(doc.createdAt.slice(0, 10))}`
+          // Orçamento: a linha abre o detalhe e o "⋯" edita no modal (handoff §5.1).
+          return doc.kind === 'proposal' ? (
+            <UiListRow
+              key={`${doc.kind}-${doc.id}`}
+              title={doc.label}
+              meta={sub}
+              value={<span className="tabular">{money(doc.valueCents)}</span>}
+              valueMeta={<Tag tone={doc.status === 'approved' ? 'good' : undefined}>{DOC_STATUS_LABEL[doc.status] ?? doc.status}</Tag>}
+              actions={proposalActions.itemsFor(doc.id, doc.label)}
+              onOpen={() => navigate(`/comercial/orcamentos/${doc.id}`)}
+            />
+          ) : (
+            <ListRow key={`${doc.kind}-${doc.id}`} title={doc.label} sub={sub} right={right} />
+          )
+        })
       )}
+      {proposalActions.modals}
     </Panel>
   )
 }

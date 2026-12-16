@@ -2261,6 +2261,22 @@
   }
 }
 
+/* Editar orçamento em modal (redesign, bloco 4): 720 px; o corpo rola por
+   dentro e o cabeçalho e o rodapé (Excluir · Cancelar · Salvar) ficam fixos.
+   As margens negativas dão folga ao anel de foco e à barra de rolagem. */
+.modal:has(> .proposal-edit) {
+  width: min(720px, 100%);
+  overflow: hidden;
+}
+.proposal-edit {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  margin: -4px calc(-1 * var(--sp-3)) -4px -4px;
+  padding: 4px var(--sp-3) 4px 4px;
+}
+
 /* ---- Calculadoras de Investimentos -------------------------------- */
 /* Entrada à esquerda, resultado à direita no computador; empilha no celular. */
 .calc-layout {

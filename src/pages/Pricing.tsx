@@ -154,7 +154,7 @@ export function PricingPage() {
           options: [
             { value: 'painel', label: 'Painel' },
             { value: 'negocios', label: 'Negócios' },
-            { value: 'base', label: 'Base' },
+            { value: 'base', label: 'Clientes' },
             { value: 'servicos', label: 'Serviços' },
             { value: 'parceiros', label: 'Parceiros' },
             { value: 'parametros', label: 'Parâmetros' },

@@ -5,7 +5,7 @@ import { api } from '../../lib/api'
 import { bps, date as fmtDate, money, period as fmtPeriod } from '../../lib/format'
 import { DEAL_STAGE_LABEL, DEAL_STAGE_TONE } from '@shared/deals'
 import { PageHeader } from '../../components/shell/Shell'
-import { Button, Card, ConfirmDeleteModal, EmptyState, Field, Icon, KpiTile, Modal, SkeletonLines, TextInput, useToast } from '../../components/ui'
+import { ActionMenu, Button, Card, ConfirmDeleteModal, EmptyState, Field, Icon, KpiTile, Modal, SkeletonLines, TextInput, useToast } from '../../components/ui'
 import { EditQuoteModal, type Quote } from '../Pricing'
 import { ClientFormModal } from './ClientFormModal'
 import { CompanyDealsPanel, LifecycleValue, useCompanyExtras } from '../comercial/CompanySection'
@@ -14,6 +14,7 @@ import { TrailCard } from '../comercial/Trail'
 import { KvRow, ListRow, MoreLink, Panel, Tag, initials } from '../comercial/ui'
 import { LIFECYCLE_LABEL } from '@shared/comercial'
 import { TransactionPickerModal } from './TransactionPickerModal'
+import { useProposalRowActions } from '../proposals/EditProposalModal'
 import {
   CLIENT_KIND_LABEL,
   CLIENT_STATUS_BADGE,
@@ -50,6 +51,7 @@ export function ClientDetailPage() {
   const [contact, setContact] = useState<ClientContact | 'new' | null>(null)
   const [aliasDraft, setAliasDraft] = useState('')
   const [editingQuote, setEditingQuote] = useState<Quote | null>(null)
+  const proposalActions = useProposalRowActions()
   const openQuote = async (quoteId: number) => {
     try {
       const { quotes } = await queryClient.fetchQuery({
@@ -158,7 +160,7 @@ export function ClientDetailPage() {
           <div className="stack stack--loose">
             <nav className="cx-crumbs" aria-label="Caminho">
               <button type="button" onClick={() => navigate('/comercial/base')}>
-                Base comercial
+                Clientes
               </button>
               <span aria-hidden>/</span>
               <button type="button" onClick={() => navigate('/comercial/base')}>
@@ -333,6 +335,9 @@ export function ClientDetailPage() {
                         <th scope="col">Estágio</th>
                         <th scope="col" className="table__num">Valor</th>
                         <th scope="col">Atualizado</th>
+                        <th scope="col">
+                          <span className="sr-only">Ações</span>
+                        </th>
                       </tr>
                     </thead>
                     <tbody>
@@ -355,6 +360,14 @@ export function ClientDetailPage() {
                               <strong className="tabular">{money(d.valueCents)}</strong>
                             </td>
                             <td data-label="Atualizado">{fmtDate(d.updatedAt.slice(0, 10))}</td>
+                            {/* Orçamento: a linha abre o detalhe; o "⋯" edita no modal, duplica e exclui (handoff §5.1). */}
+                            {d.kind === 'proposal' ? (
+                              <td data-label="__trail" style={{ width: 48 }}>
+                                <ActionMenu itemName={d.title} items={proposalActions.itemsFor(d.id, d.title)} />
+                              </td>
+                            ) : (
+                              <td data-label="__trail" data-empty />
+                            )}
                           </tr>
                         )
                       })}
@@ -362,6 +375,7 @@ export function ClientDetailPage() {
                   </table>
                 </div>
               )}
+              {proposalActions.modals}
             </Card>
 
             <div className="grid-2">

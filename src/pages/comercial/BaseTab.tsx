@@ -105,7 +105,7 @@ export function BaseTab() {
         </button>
         <div className="search-field cx-tabs__search">
           <Icon name="search" size={15} />
-          <TextInput value={search} onChange={setSearch} placeholder={view === 'empresas' ? 'Nome ou setor' : 'Nome, e-mail ou cargo'} ariaLabel="Buscar na base" />
+          <TextInput value={search} onChange={setSearch} placeholder={view === 'empresas' ? 'Nome ou setor' : 'Nome, e-mail ou cargo'} ariaLabel="Buscar nos clientes" />
         </div>
       </div>
 
@@ -151,7 +151,7 @@ export function BaseTab() {
               <div className="cx-base__table">
                 {companies.isError ? (
                   <Card>
-                    <EmptyState icon="alert" title="Falha ao carregar" body="Não foi possível carregar a base agora." />
+                    <EmptyState icon="alert" title="Falha ao carregar" body="Não foi possível carregar os clientes agora." />
                   </Card>
                 ) : !companies.data ? (
                   <Card>

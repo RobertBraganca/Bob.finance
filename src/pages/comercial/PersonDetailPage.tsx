@@ -40,7 +40,7 @@ export function PersonDetailPage() {
         subtitle={d ? [d.person.role, d.client?.name ?? 'sem empresa'].filter(Boolean).join(' · ') : undefined}
         actions={
           <Button variant="quiet" icon="arrowLeft" onClick={() => navigate(d?.client ? `/comercial/empresas/${d.client.id}` : '/comercial/base?ver=pessoas')}>
-            {d?.client ? d.client.name : 'Base'}
+            {d?.client ? d.client.name : 'Clientes'}
           </Button>
         }
       />
