@@ -1,19 +1,34 @@
 import { useMemo, useState } from 'react'
-import { monthlyReserveCents, WISHLIST_PRIORITIES, WISHLIST_SCOPES, type WishlistScope } from '@shared/wishlist'
+import { monthlyReserveCents, WISHLIST_SCOPES, type WishlistScope } from '@shared/wishlist'
 import { api } from '../../../lib/api'
-import { date, money, period as fmtPeriod } from '../../../lib/format'
+import { date, money } from '../../../lib/format'
 import { todayIso } from '../../../lib/period'
 import { useIsMobile } from '../../../hooks/use-mobile'
-import { Button, Card, ConfirmDeleteModal, EmptyState, Icon, ListRow, LoadError, Pill, SkeletonLines, type ActionMenuItem } from '../../../components/ui'
+import { Button, Card, ConfirmDeleteModal, EmptyState, ListRow, LoadError, Pill, Segmented, SkeletonLines, type ActionMenuItem } from '../../../components/ui'
 import { WishBuyModal } from './WishBuyModal'
 import { WishLinkModal } from './WishLinkModal'
 import { WishModal, wishDeleteCopy } from './WishModal'
+import { WishlistByMonth } from './WishlistByMonth'
+import { SCOPE_LABEL, WishRow, WishThumb } from './WishRow'
 import { useWishlist, useWishMutation, type WishItem } from './useWishlist'
 
 type ScopeFilter = 'todos' | WishlistScope
-const SCOPE_LABEL = Object.fromEntries(WISHLIST_SCOPES.map((s) => [s.key, s.label])) as Record<WishlistScope, string>
-const PRIORITY_LABEL = Object.fromEntries(WISHLIST_PRIORITIES.map((p) => [p.key, p.label.toLowerCase()])) as Record<WishItem['priority'], string>
 const BOUGHT_PREVIEW = 8
+
+type WishView = 'mes' | 'lista'
+const VIEW_KEY = 'wishlist.view'
+const VIEW_OPTIONS: Array<{ value: WishView; label: string }> = [
+  { value: 'mes', label: 'Por mês' },
+  { value: 'lista', label: 'Lista' },
+]
+/** A última visão escolhida; "Por mês" é o padrão (bloco 3 do redesign). */
+function readView(): WishView {
+  try {
+    return localStorage.getItem(VIEW_KEY) === 'lista' ? 'lista' : 'mes'
+  } catch {
+    return 'mes'
+  }
+}
 
 type Dialog =
   | { kind: 'edit'; wish: WishItem | null; focus?: 'month' }
@@ -32,6 +47,15 @@ export function WishlistTab() {
   const [filter, setFilter] = useState<ScopeFilter>('todos')
   const [dialog, setDialog] = useState<Dialog | null>(null)
   const [showAllBought, setShowAllBought] = useState(false)
+  const [view, setViewState] = useState<WishView>(readView)
+  const setView = (v: WishView) => {
+    setViewState(v)
+    try {
+      localStorage.setItem(VIEW_KEY, v)
+    } catch {
+      // Sem armazenamento (aba privada): a escolha vale só nesta visita.
+    }
+  }
   const current = todayIso().slice(0, 7)
   const mobile = useIsMobile()
   // Entradas do "⋯" (handoff §5.1): Editar primeiro, ações do item, Excluir por último.
@@ -53,15 +77,17 @@ export function WishlistTab() {
 
   return (
     <div className="stack stack--loose">
-      <div className="row row--between row--wrap">
+      <div className="wish-bar">
+        <Segmented value={view} options={VIEW_OPTIONS} onChange={setView} ariaLabel="Ver os desejos" />
         {/* Chips com rolagem, não Segmented: cinco destinatários não cabem lado a lado no celular. */}
         <div className="grocery-chips wish-filter" role="group" aria-label="Filtrar desejos por destinatário">
           {[{ key: 'todos' as const, label: 'Todos' }, ...WISHLIST_SCOPES].map((s) => {
             const count = (wishes.data ?? []).filter((w) => w.status === 'wanted' && (s.key === 'todos' || w.scope === s.key)).length
             return (
               <button key={s.key} type="button" className="grocery-chip" aria-pressed={filter === s.key} onClick={() => setFilter(s.key)}>
+                {s.key !== 'todos' && <span className={`wish-dot wish-scope--${s.key}`} aria-hidden="true" />}
                 {s.label}
-                {count > 0 && <span className="grocery-chip__count">{count}</span>}
+                {count > 0 && <span className="grocery-chip__count">· {count}</span>}
               </button>
             )
           })}
@@ -88,6 +114,15 @@ export function WishlistTab() {
             }
           />
         </Card>
+      ) : view === 'mes' ? (
+        <WishlistByMonth
+          wishes={open}
+          current={current}
+          mobile={mobile}
+          menu={menu}
+          onEdit={(w, focus) => setDialog({ kind: 'edit', wish: w, focus })}
+          onBuy={(w) => setDialog({ kind: 'buy', wish: w })}
+        />
       ) : (
         <>
           <Card
@@ -173,15 +208,6 @@ export function WishlistTab() {
   )
 }
 
-/** Miniatura provisória do desejo: o carrinho na cor do destinatário (a foto lida do link vem depois, handoff §5.3). */
-function WishThumb({ scope }: { scope: WishlistScope }) {
-  return (
-    <span className={`wish-thumb wish-thumb--${scope}`} aria-hidden="true">
-      <Icon name="cart" size={18} />
-    </span>
-  )
-}
-
 /** "Excluir" do "⋯": a mesma confirmação do rodapé do WishModal, sem abrir a edição. */
 function WishDeleteConfirm({ wish, onClose }: { wish: WishItem; onClose: () => void }) {
   const remove = useWishMutation(() => api.del(`/wishlist/${wish.id}`), {
@@ -198,65 +224,6 @@ function WishDeleteConfirm({ wish, onClose }: { wish: WishItem; onClose: () => v
       pending={remove.isPending}
       onCancel={onClose}
       onConfirm={() => remove.mutate(undefined)}
-    />
-  )
-}
-
-function WishRow({
-  wish,
-  current,
-  mobile,
-  actions,
-  onOpen,
-  onBuy,
-}: {
-  wish: WishItem
-  current: string
-  mobile: boolean
-  actions: ActionMenuItem[]
-  onOpen: () => void
-  onBuy: () => void
-}) {
-  const overdue = wish.targetMonth !== null && wish.targetMonth < current
-  const reserve = monthlyReserveCents(wish, current)
-  const parts = [
-    SCOPE_LABEL[wish.scope],
-    wish.targetMonth ? fmtPeriod(wish.targetMonth) : 'sem data',
-    wish.priority !== 'media' ? `prioridade ${PRIORITY_LABEL[wish.priority]}` : null,
-    reserve !== null && !overdue && wish.targetMonth !== current ? `${money(reserve)}/mês` : null,
-  ].filter(Boolean)
-  return (
-    <ListRow
-      as="li"
-      // No celular a linha mostra "›" e a edição abre em tela cheia; o "⋯" sai para caber o "Comprei".
-      variant={mobile ? 'mobile' : 'web'}
-      thumb={<WishThumb scope={wish.scope} />}
-      title={
-        <>
-          {wish.name}
-          {overdue && (
-            <Pill tone="warning" className="list-row__badge">
-              atrasado
-            </Pill>
-          )}
-        </>
-      }
-      itemName={wish.name}
-      openLabel={`Editar desejo: ${wish.name}${overdue ? ', atrasado' : ''}`}
-      meta={parts.join(' · ')}
-      value={wish.estimatedCents === null ? <span className="muted">sem preço</span> : money(wish.estimatedCents)}
-      onOpen={onOpen}
-      primaryAction={
-        // No celular só o ícone: com o rótulo, o nome do desejo ficava com duas palavras por linha.
-        mobile ? (
-          <Button size="sm" icon="check" onClick={onBuy} title={`Comprei ${wish.name}`} />
-        ) : (
-          <Button size="sm" icon="check" onClick={onBuy}>
-            Comprei
-          </Button>
-        )
-      }
-      actions={mobile ? undefined : actions}
     />
   )
 }

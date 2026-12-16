@@ -379,3 +379,443 @@ body:has(.assistant-fab) .grocery-footer__actions {
     overflow-wrap: anywhere;
   }
 }
+
+/* ---- Desejos "Por mês" (redesign, bloco 3) -------------------------------
+   Barra (Por mês | Lista, destinatários, Novo desejo), o card escuro do mês,
+   Sugestões, o plano em barras de CSS e as seções. As cores dos destinatários
+   são as mesmas da miniatura do bloco 2 (.wish-thumb--*). */
+.wish-scope--pessoal {
+  --wish-hue: var(--series-1);
+}
+.wish-scope--casa {
+  --wish-hue: var(--series-3);
+}
+.wish-scope--pets {
+  --wish-hue: var(--series-4);
+}
+.wish-scope--bebe {
+  --wish-hue: var(--series-2);
+}
+.wish-scope--rafa {
+  --wish-hue: var(--status-warning);
+}
+.on-slab .wish-scope--casa {
+  --wish-hue: var(--series-3-slab);
+}
+.wish-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--wish-hue, var(--ink-3));
+}
+
+.wish-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+}
+.wish-bar > .segmented {
+  flex: none;
+}
+
+/* Card escuro + Sugestões lado a lado; no celular, empilhados. */
+.wish-top {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 360px;
+  gap: var(--sp-4);
+  align-items: stretch;
+}
+.wish-hero {
+  gap: var(--sp-3);
+}
+/* O Pill neutro é desenhado para fundo claro; no card escuro ele some. */
+.wish-hero .pill--neutral {
+  background: var(--slab-overlay-strong);
+  color: var(--on-slab-1);
+}
+.wish-hero__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  flex-wrap: wrap;
+}
+.wish-hero__eyebrow {
+  margin: 0;
+  font-size: var(--text-xs);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--on-slab-2);
+}
+.wish-hero__meta {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--on-slab-2);
+}
+.wish-hero__scopes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+.wish-stack {
+  display: flex;
+  gap: 2px;
+  height: 10px;
+  border-radius: var(--r-pill);
+  overflow: hidden;
+}
+.wish-stack__seg {
+  flex-basis: 0;
+  min-width: 3px;
+  background: var(--wish-hue);
+}
+.wish-legend {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1) var(--sp-4);
+  font-size: var(--text-xs);
+  color: var(--on-slab-2);
+}
+.wish-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.wish-legend strong {
+  color: var(--on-slab-1);
+  font-weight: 600;
+}
+.wish-legend--paper {
+  color: var(--ink-2);
+}
+.wish-stores {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  padding-top: var(--sp-3);
+  border-top: 1px solid var(--line);
+}
+.wish-stores__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--sp-3);
+}
+.wish-stores__list li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.wish-stores__name {
+  font-size: var(--text-sm);
+  color: var(--on-slab-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wish-stores__list strong {
+  font-size: var(--text-md);
+  color: var(--on-slab-1);
+}
+.wish-stores__count,
+.wish-stores__others {
+  margin: 0;
+  font-size: var(--text-xs);
+  color: var(--on-slab-3);
+}
+.wish-stores__others strong {
+  color: var(--on-slab-1);
+}
+.wish-hero__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  margin-top: auto;
+}
+
+/* Sugestões */
+.wish-suggest__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+.wish-suggest__item {
+  display: flex;
+  gap: var(--sp-3);
+  padding-bottom: var(--sp-3);
+  border-bottom: 1px solid var(--line);
+}
+.wish-suggest__item:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+.wish-suggest__icon {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--r-lg);
+  background: var(--surface-muted);
+  color: var(--ink-2);
+}
+.wish-suggest__item--late .wish-suggest__icon {
+  color: var(--delta-down);
+}
+.wish-suggest__body {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 0;
+}
+.wish-suggest__body strong {
+  font-size: var(--text-sm);
+  color: var(--ink-1);
+}
+.wish-suggest__body p {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--ink-2);
+}
+.wish-suggest__body .btn {
+  margin-left: -10px;
+}
+
+/* Plano por mês: barras em CSS, empilhadas por destinatário. */
+.wish-plan {
+  display: flex;
+  align-items: stretch;
+  gap: var(--sp-1);
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.wish-plan__col {
+  flex: 1 0 56px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sp-1);
+  padding: var(--sp-2) var(--sp-1);
+  border: 0;
+  border-radius: var(--r-lg);
+  background: transparent;
+  font: inherit;
+  color: var(--ink-2);
+}
+button.wish-plan__col {
+  cursor: pointer;
+}
+button.wish-plan__col:hover {
+  background: var(--surface-hover);
+}
+.wish-plan__col--target {
+  background: var(--surface-muted);
+}
+.wish-plan__col--target .wish-plan__label {
+  color: var(--ink-1);
+  font-weight: 700;
+}
+.wish-plan__value {
+  min-height: 1.2em;
+  font-variant-numeric: tabular-nums;
+  font-size: var(--text-2xs);
+  white-space: nowrap;
+}
+.wish-plan__plot {
+  position: relative;
+  width: 100%;
+  height: 140px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+.wish-plan__bar {
+  width: min(100%, 32px);
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 1px;
+  border-radius: 4px 4px 0 0;
+  overflow: hidden;
+}
+.wish-plan__seg {
+  flex-basis: 0;
+  min-height: 2px;
+  background: var(--wish-hue);
+}
+.wish-plan__col--late .wish-plan__label {
+  color: var(--delta-down);
+}
+.wish-plan__dash {
+  width: 16px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--line-strong);
+}
+.wish-plan__label {
+  font-size: var(--text-xs);
+  white-space: nowrap;
+}
+.wish-plan__note {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--ink-2);
+}
+.wish-plan-card .wish-legend {
+  margin-top: calc(-1 * var(--sp-1));
+}
+
+.wish-store-filter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  padding: var(--sp-2) var(--sp-3);
+  border-radius: var(--r-lg);
+  background: var(--surface-muted);
+  font-size: var(--text-sm);
+  color: var(--ink-1);
+}
+
+/* Seções por mês */
+.wish-sec {
+  /* Abaixo do cabeçalho fixo da página ao rolar até a seção. */
+  scroll-margin-top: 112px;
+}
+.wish-sec--late {
+  border-color: color-mix(in srgb, var(--status-critical) 35%, var(--line));
+}
+.wish-sec__head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-3);
+}
+.wish-sec__toggle {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: 0 var(--sp-2);
+  border: 0;
+  border-radius: var(--r-lg);
+  background: transparent;
+  font: inherit;
+  color: var(--ink-1);
+  text-align: left;
+  cursor: pointer;
+}
+.wish-sec__toggle:hover {
+  background: var(--surface-hover);
+}
+.wish-sec__chev {
+  flex: none;
+  transition: transform 0.15s ease;
+}
+.wish-sec__chev--closed {
+  transform: rotate(-90deg);
+}
+.wish-sec__title {
+  font-weight: 700;
+  font-size: var(--text-md);
+}
+.wish-sec--late .wish-sec__title {
+  color: var(--delta-down);
+}
+.wish-sec__sum {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+  font-size: var(--text-sm);
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+.wish-sec__more {
+  padding: 0 var(--sp-5) var(--sp-4);
+}
+
+@media (max-width: 767.98px) {
+  .wish-bar {
+    flex-wrap: wrap;
+  }
+  .wish-bar > .wish-filter {
+    order: 3;
+    flex-basis: 100%;
+  }
+  .wish-bar > .btn {
+    margin-left: auto;
+  }
+  .wish-top {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .wish-stores__list {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--sp-2);
+  }
+  .wish-stores__list li {
+    flex-direction: row;
+    align-items: baseline;
+    gap: var(--sp-2);
+  }
+  .wish-stores__name {
+    flex: 1;
+  }
+  .wish-stores__list strong {
+    order: 3;
+  }
+  /* Sugestões em carrossel: um cartão por vez, com o próximo aparecendo. */
+  .wish-suggest__list {
+    flex-direction: row;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+    gap: var(--sp-3);
+    margin: 0 calc(-1 * var(--sp-5));
+    padding: 0 var(--sp-5);
+    scroll-padding: 0 var(--sp-5);
+  }
+  .wish-suggest__list::-webkit-scrollbar {
+    display: none;
+  }
+  .wish-suggest__item,
+  .wish-suggest__item:last-child {
+    flex: 0 0 85%;
+    scroll-snap-align: start;
+    padding: var(--sp-3);
+    border: 1px solid var(--line);
+    border-radius: var(--r-lg);
+  }
+  .wish-suggest__list > .wish-suggest__item:only-child {
+    flex-basis: 100%;
+  }
+  .wish-plan__col {
+    flex: 1 0 36px;
+    padding: var(--sp-1) 2px;
+  }
+  .wish-plan__plot {
+    height: 96px;
+  }
+  .wish-plan__value {
+    display: none;
+  }
+  .wish-sec__more {
+    padding: 0 var(--sp-3) var(--sp-3);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wish-sec__chev {
+    transition: none;
+  }
+}
