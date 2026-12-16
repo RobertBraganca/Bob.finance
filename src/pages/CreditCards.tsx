@@ -5,16 +5,16 @@ import { telemetry } from '../lib/telemetry'
 import { useAccounts } from '../lib/store'
 import { bps, centsToInput, money, date as fmtDate, parseMoneyInput } from '../lib/format'
 import {
-  Bento,
   Button,
   Card,
   capUsageState,
   ConfirmDeleteModal,
   EmptyState,
-  HeroFigure,
   ListRow,
+  LoadError,
   Meter,
   Modal,
+  Money,
   Select,
   SkeletonLines,
   Slab,
@@ -27,6 +27,8 @@ import { useIsMobile } from '../hooks/use-mobile'
 import { InvoiceHistoryChart, type InvoiceHistoryPoint } from '../components/charts/InvoiceHistoryChart'
 import { todayIso } from '../lib/period'
 import { CardStack } from './cards/CardStack'
+import { CardCalendar, CardKpis, NextBill } from './cards/CardsOverview'
+import { Link } from 'react-router-dom'
 
 export type CardRow = {
   id: number
@@ -95,24 +97,24 @@ export function CreditCardsPage() {
   })
 
   const data = cards.data?.cards ?? []
-  const totalLimitCents = data.reduce((s, c) => s + c.creditLimitCents, 0)
-  const totalAvailableCents = data.reduce((s, c) => s + c.availableLimitCents, 0)
-  const totalUsedCents = data.reduce((s, c) => s + c.usedCents, 0)
   const frontId = data.some((c) => c.id === selectedId) ? selectedId! : (data[0]?.id ?? null)
+
+  const front = data.find((c) => c.id === frontId) ?? null
 
   return (
     <>
-      <PageHeader
-        title="Cartões"
-        subtitle="Limite, ciclo de fatura e disponibilidade: a base para cruzar com o que é gasto no crédito"
-        actions={
-          <Button variant="primary" icon="plus" onClick={() => setEditing('new')}>
-            Cadastrar cartão
-          </Button>
-        }
-      />
+      <PageHeader title="Cartões" />
 
-      <div className="page">
+      <div className="page ac iv cf">
+        <div className="ac-context-row">
+          <p className="ac-context">Limite, ciclo de fatura e disponível: a base para cruzar com o que é gasto no crédito</p>
+          <div className="pl-context-actions">
+            <Button variant="primary" icon="plus" onClick={() => setEditing('new')}>
+              Cadastrar cartão
+            </Button>
+          </div>
+        </div>
+
         {cards.isError ? (
           <Card>
             <EmptyState
@@ -126,45 +128,38 @@ export function CreditCardsPage() {
             <SkeletonLines lines={3} />
           </Card>
         ) : data.length === 0 ? (
-          <Bento>
-            <Slab span={12} accent>
-              <div className="stack" style={{ maxWidth: '62ch' }}>
-                <span className="stat__label">Nenhum cartão cadastrado</span>
-                <h2 className="display" style={{ fontSize: 'var(--text-xl)' }}>
-                  Cadastre limite, fechamento e vencimento
-                </h2>
-                <p style={{ color: 'var(--on-slab-2)', fontSize: 'var(--text-base)' }}>
-                  Com o ciclo de cada cartão registrado, o app te avisa quando a fatura fecha e vence,
-                  e vira a base para cruzar gasto no crédito com o limite disponível.
-                </p>
-                <div className="row" style={{ marginTop: 'var(--sp-2)' }}>
-                  <Button variant="primary" icon="plus" onClick={() => setEditing('new')}>
-                    Cadastrar primeiro cartão
-                  </Button>
-                </div>
+          <Slab accent className="iv-hero">
+            <div className="stack" style={{ maxWidth: '62ch' }}>
+              <span className="stat__label">Nenhum cartão cadastrado</span>
+              <h2 className="display" style={{ fontSize: 'var(--text-xl)' }}>
+                Cadastre limite, fechamento e vencimento
+              </h2>
+              <p style={{ color: 'var(--on-slab-2)', fontSize: 'var(--text-base)' }}>
+                Com o ciclo de cada cartão registrado, o app te avisa quando a fatura fecha e vence,
+                e vira a base para cruzar gasto no crédito com o limite disponível.
+              </p>
+              <div className="row" style={{ marginTop: 'var(--sp-2)' }}>
+                <Button variant="primary" icon="plus" onClick={() => setEditing('new')}>
+                  Cadastrar primeiro cartão
+                </Button>
               </div>
-            </Slab>
-          </Bento>
+            </div>
+          </Slab>
         ) : (
-          <Bento>
-            <Slab span={12}>
-              <div className="cards-hero">
-                <HeroFigure
-                  label={data.length === 1 ? 'Limite disponível' : `Disponível nos ${data.length} cartões`}
-                  value={money(totalAvailableCents)}
-                >
-                  <div className="kv" style={{ marginTop: 'var(--sp-3)' }}>
-                    <span className="kv__k">Limite total</span>
-                    <span className="kv__v">{money(totalLimitCents)}</span>
-                    <span className="kv__k">Usado</span>
-                    <span className="kv__v neg">{money(totalUsedCents)}</span>
-                  </div>
-                </HeroFigure>
-                {frontId !== null && <CardStack cards={data} selectedId={frontId} onSelect={setSelectedId} />}
-              </div>
-            </Slab>
+          <>
+            <CardKpis cards={data} mobile={mobile} />
 
-            <Card span={12} flush title="Cartões cadastrados">
+            <div className="ac-row ac-row--two">
+              <Card title="Carteira" subtitle="Toque num cartão para trazê-lo para a frente">
+                {frontId !== null && <CardStack cards={data} selectedId={frontId} onSelect={setSelectedId} />}
+                {front && <NextBill card={front} />}
+              </Card>
+              <CardCalendar cards={data} mobile={mobile} />
+            </div>
+
+            {frontId !== null && <CardInvoiceCard cards={data} selectedId={frontId} onSelect={setSelectedId} />}
+
+            <Card flush title="Cartões cadastrados" subtitle="Toque num cartão para editar limite, fechamento e vencimento">
               {/* Padrão de edição (handoff §5.1): a linha inteira abre "Editar cartão";
                   o "⋯" tem Editar, Registrar o limite de hoje e Excluir. No celular, "›". */}
               <ul className="list-rows" aria-label="Cartões cadastrados">
@@ -204,9 +199,7 @@ export function CreditCardsPage() {
                 ))}
               </ul>
             </Card>
-
-            {frontId !== null && <CardInvoiceCard cards={data} selectedId={frontId} onSelect={setSelectedId} />}
-          </Bento>
+          </>
         )}
       </div>
 
@@ -282,36 +275,64 @@ function CardInvoiceCard({
     transactionCount: cycle.transactionCount,
   }))
 
+  const current = invoices.data?.current
+
   return (
-    <Card
-      span={12}
-      title="Fatura por cartão"
-      subtitle="Soma do que foi ligado a este cartão em Lançamentos, por ciclo de fatura"
-      actions={
-        <div style={{ minWidth: 200 }}>
-          <Select
-            value={selected?.id ?? null}
-            options={cards.map((c) => ({ value: c.id, label: c.name }))}
-            onChange={(id) => id !== null && onSelect(id)}
-          />
+    <Card title="Fatura por cartão" subtitle="Soma do que foi ligado a este cartão em Lançamentos, por ciclo de fatura">
+      <div className="stack">
+        <div className="lc-tabs cf-tabs" role="tablist" aria-label="Cartão da fatura">
+          {cards.map((c) => (
+            <button
+              key={c.id}
+              type="button"
+              role="tab"
+              aria-selected={c.id === selected?.id}
+              className="lc-tabs__btn"
+              onClick={() => onSelect(c.id)}
+            >
+              {c.name}
+            </button>
+          ))}
         </div>
-      }
-    >
-      {selected && invoices.data && (
-        <div className="stack" style={{ padding: 'var(--sp-4) var(--sp-5)' }}>
-          <HeroFigure label="Fatura atual" value={money(invoices.data.current.amountCents)}>
-            <div className="kv" style={{ marginTop: 'var(--sp-3)' }}>
-              <span className="kv__k">Fecha em</span>
-              <span className="kv__v">{fmtDate(invoices.data.current.closingOn)}</span>
-              <span className="kv__k">Vence em</span>
-              <span className="kv__v">{fmtDate(invoices.data.current.dueOn)}</span>
-              <span className="kv__k">Lançamentos</span>
-              <span className="kv__v">{invoices.data.current.transactionCount}</span>
+        {invoices.isError ? (
+          <LoadError onRetry={() => invoices.refetch()} retrying={invoices.isFetching} />
+        ) : !current ? (
+          <SkeletonLines lines={2} />
+        ) : (
+          <>
+            <div className="cf-facts">
+              <div>
+                <span>Fatura atual</span>
+                <Money cents={current.amountCents} />
+              </div>
+              <div>
+                <span>Fecha em</span>
+                <strong>{fmtDate(current.closingOn)}</strong>
+              </div>
+              <div>
+                <span>Vence em</span>
+                <strong>{fmtDate(current.dueOn)}</strong>
+              </div>
+              <div>
+                <span>Lançamentos</span>
+                <strong>{current.transactionCount}</strong>
+              </div>
             </div>
-          </HeroFigure>
-          <InvoiceHistoryChart points={historyPoints} surface="paper" />
-        </div>
-      )}
+            {current.transactionCount === 0 && (
+              <div className="cf-empty">
+                <strong>Nenhum lançamento ligado a este cartão no ciclo atual</strong>
+                <span>
+                  O ciclo fecha em {fmtDate(current.closingOn)}. Ligue compras no crédito a este cartão em Lançamentos.
+                </span>
+                <Link to="/lancamentos" className="btn btn--ghost btn--sm">
+                  Abrir Lançamentos
+                </Link>
+              </div>
+            )}
+            {historyPoints.length > 0 && <InvoiceHistoryChart points={historyPoints} surface="paper" />}
+          </>
+        )}
+      </div>
     </Card>
   )
 }
