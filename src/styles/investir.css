@@ -1,0 +1,583 @@
+/* ==================================================================
+   Etapa 5 (Investir e dívidas): Investimentos, Endividamento e Saúde.
+   Figma: "Redesign · Etapa 5 (Investir e dívidas)" em 1440 e "Etapa 9"
+   em 390. Usa as peças da Etapa 2 (`.ac`, `.ac-row`, `.ac-kv`,
+   `.ac-eyebrow`, `.ac-block`), da Etapa 3 (`.lc-tabs`) e da Etapa 4
+   (`.pl-kpi`, `.pl-radar`, `.pl-edit-link`).
+   ================================================================== */
+
+.iv .card__title {
+  font-size: var(--text-lg);
+}
+.iv-card,
+.iv > .card:not(.card--flush) {
+  padding: var(--sp-6);
+  border-radius: 20px;
+}
+.iv-card.card--flush {
+  border-radius: 20px;
+}
+
+/* Abas em pílula: com oito abas (Investimentos) a linha rola no telefone. */
+.iv .lc-tabs {
+  flex-wrap: wrap;
+}
+
+.iv-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  min-width: 0;
+}
+.iv-stack--tight {
+  gap: 2px;
+}
+.iv-meta {
+  font-size: var(--text-2xs);
+  color: var(--ink-3);
+}
+.iv-note {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--ink-2);
+}
+.iv-neg {
+  color: var(--delta-down);
+}
+.iv-pos {
+  color: var(--delta-up);
+}
+.iv-num {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.iv-display {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 1.75rem;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+.iv-money-hero .money--hero .money__major {
+  font-size: 2.25rem;
+}
+.iv-money-hero .money--hero .money__minor {
+  font-size: 1.375rem;
+}
+.iv-kv-line {
+  padding: var(--sp-2) 0;
+  border-top: 1px solid var(--hairline);
+}
+.iv-kv-line strong {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.iv-arrow-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--text-sm);
+  font-weight: 500;
+  color: var(--ink-1);
+  text-decoration: none;
+  white-space: nowrap;
+}
+.iv-arrow-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.iv-arrow-link--strong {
+  font-weight: 600;
+}
+.iv-arrow-link:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+/* ---- Barras --------------------------------------------------------- */
+.iv-bar {
+  display: block;
+  width: 100%;
+  height: 6px;
+  border-radius: var(--r-pill);
+  background: var(--surface-muted);
+  overflow: hidden;
+}
+.iv-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+}
+.on-slab .iv-bar {
+  background: rgba(255, 255, 255, 0.18);
+}
+.iv-split {
+  display: flex;
+  gap: 4px;
+  height: 8px;
+}
+.iv-split > span {
+  flex-basis: 0;
+  min-width: 4px;
+  border-radius: var(--r-pill);
+}
+.iv-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1) var(--sp-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--text-2xs);
+  color: var(--ink-2);
+}
+.iv-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.iv-legend i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+/* ---- Card escuro (um por tela) -------------------------------------- */
+.iv-hero {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  padding: var(--sp-6);
+  border-radius: 20px;
+}
+.iv-hero__label {
+  font-size: var(--text-sm);
+  color: var(--on-slab-2);
+}
+.iv-hero__big {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 3.5rem;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  color: var(--on-slab-1);
+}
+.iv-hero__big small {
+  font-size: 1.375rem;
+  font-weight: 500;
+  color: var(--on-slab-2);
+}
+.iv-hero__big--none {
+  font-size: var(--text-xl);
+}
+.iv-hero__meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--sp-2);
+}
+.iv-hero__foot {
+  font-size: var(--text-xs);
+  color: var(--on-slab-2);
+}
+
+/* ---- Saúde: Composição do score ------------------------------------- */
+.iv-indicators {
+  margin: var(--sp-2) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.iv-indicator {
+  display: grid;
+  grid-template-columns: minmax(180px, 2.2fr) minmax(0, 5fr) 44px 92px auto;
+  gap: var(--sp-4);
+  align-items: center;
+  padding: var(--sp-3) 0;
+  border-bottom: 1px solid var(--hairline);
+}
+.iv-indicator:last-child {
+  border-bottom: 0;
+}
+.iv-indicator__name {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.iv-indicator__title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+.iv-indicator__score {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: var(--text-lg);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.iv-indicator__pill {
+  display: flex;
+  justify-content: flex-start;
+}
+
+/* ---- Saúde: Fechamento do mês --------------------------------------- */
+.iv-checklist {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.iv-checklist > li {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-3);
+  padding: var(--sp-3) 0;
+  border-bottom: 1px solid var(--hairline);
+  font-size: var(--text-sm);
+}
+.iv-checklist > li:last-child {
+  border-bottom: 0;
+}
+.iv-checklist__mark {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
+  border: 1.5px solid var(--ink-4);
+  border-radius: 50%;
+  color: #fff;
+}
+.is-done > .iv-checklist__mark {
+  border-color: var(--status-good);
+  background: var(--status-good);
+}
+.iv-checklist__text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+.iv-checklist__text a {
+  color: var(--ink-1);
+}
+.is-done .iv-checklist__text a,
+.is-done .iv-checklist__text > span:first-child {
+  color: var(--ink-2);
+}
+
+/* ---- Linha de números ------------------------------------------------ */
+.iv-kpi .card__title-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.iv-kpi .pl-kpi__index {
+  font-size: 2.25rem;
+}
+.iv-foot-note {
+  margin: var(--sp-3) 0 0;
+}
+.iv-dot {
+  flex: none;
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+/* ---- Endividamento: limite usado nos cartões ----------------------- */
+.iv-limits {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.iv-limits > li {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: var(--sp-3) 0;
+  border-bottom: 1px solid var(--hairline);
+}
+.iv-limits > li:last-child {
+  border-bottom: 0;
+}
+.iv-limits__head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  font-size: var(--text-sm);
+}
+.iv-limits__head strong {
+  font-weight: 600;
+  min-width: 0;
+}
+.iv-limits__value {
+  margin-left: auto;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* ---- Endividamento: quanto o crédito custa -------------------------- */
+.iv-cost {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-6);
+}
+.iv-cost__col {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+.iv-lines {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.iv-lines > li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  padding: var(--sp-2) 0;
+  border-top: 1px solid var(--hairline);
+  font-size: var(--text-sm);
+}
+.iv-lines > li > strong {
+  flex: none;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- Parcelas em bolinhas ------------------------------------------ */
+.iv-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.iv-dots > span:first-child {
+  display: inline-flex;
+  gap: 3px;
+}
+.iv-dots i {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--surface-muted);
+}
+.iv-dots i.is-on {
+  background: var(--ink-1);
+}
+
+/* ---- Lista de itens editáveis (ListRow) ------------------------------ */
+.iv-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.iv-rows > li + li {
+  border-top: 1px solid var(--hairline);
+}
+
+/* ---- Tabela que vira lista no celular ------------------------------- */
+.iv-table__head,
+.iv-trow {
+  display: grid;
+  gap: var(--sp-4);
+  align-items: center;
+}
+.iv-table--closed .iv-table__head,
+.iv-table--closed .iv-trow {
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr) minmax(0, 1.6fr) minmax(0, 1.2fr) minmax(0, 1.2fr) 40px;
+}
+.iv-table__head {
+  padding: 0 var(--sp-3) var(--sp-2);
+  border-bottom: 1px solid var(--hairline);
+  font-size: var(--text-2xs);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+.iv-table__rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.iv-trow {
+  position: relative;
+  min-height: 52px;
+  padding: var(--sp-2) var(--sp-3);
+  border-bottom: 1px solid var(--hairline);
+  border-radius: var(--r-xl);
+  font-size: var(--text-sm);
+  transition: background var(--dur-fast) var(--ease-out);
+}
+.iv-trow:last-child {
+  border-bottom: 0;
+}
+.iv-trow:hover {
+  background: var(--surface-hover);
+}
+.iv-trow__name {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+.iv-trow__hit {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-weight: 600;
+  color: var(--ink-1);
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* A linha inteira abre a edição (§5.1): o botão do nome cobre a linha. */
+.iv-trow__hit::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: var(--r-xl);
+}
+.iv-trow__hit:focus-visible {
+  outline: none;
+}
+.iv-trow__hit:focus-visible::after {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+.iv-trow__end {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  justify-content: flex-end;
+}
+.iv-trow__muted {
+  color: var(--ink-3);
+}
+.iv-trow__strong {
+  font-weight: 600;
+}
+
+/* ---- Fila de conciliação --------------------------------------------- */
+.iv-recon {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.iv-recon__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 110px 110px 110px auto;
+  gap: var(--sp-4);
+  align-items: center;
+  padding: var(--sp-3) 0;
+  border-bottom: 1px solid var(--hairline);
+}
+.iv-recon__row:last-child {
+  border-bottom: 0;
+}
+.iv-recon__name {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.iv-recon__title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+  font-size: var(--text-sm);
+}
+.iv-recon__fig {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+.iv-recon__actions {
+  display: flex;
+  gap: var(--sp-1);
+  justify-content: flex-end;
+}
+
+@media (max-width: 767px) {
+  .iv-card,
+  .iv > .card:not(.card--flush),
+  .iv-hero {
+    padding: var(--sp-5);
+  }
+  .iv-hero__big {
+    font-size: 3rem;
+  }
+  .iv .lc-tabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .iv .lc-tabs__btn {
+    flex: 1 0 auto;
+  }
+  .iv .pl-context-actions {
+    margin-left: 0;
+  }
+  /* Composição: nome em cima, barra + nota + selo + "Ver" embaixo. */
+  .iv-indicator {
+    grid-template-columns: minmax(0, 1fr) 32px auto auto;
+    gap: var(--sp-2) var(--sp-3);
+  }
+  .iv-indicator__name {
+    grid-column: 1 / -1;
+  }
+  .iv-cost {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--sp-5);
+  }
+  .iv-table__head {
+    display: none;
+  }
+  /* Encerradas: nome à esquerda, data à direita, "⋯" no fim. */
+  .iv-table--closed .iv-trow {
+    grid-template-columns: minmax(0, 1fr) auto 40px;
+    gap: var(--sp-2);
+    padding: var(--sp-2) 0;
+  }
+  .iv-trow__kind,
+  .iv-trow__dots,
+  .iv-trow__paid {
+    display: none;
+  }
+  .iv-recon__row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--sp-2) var(--sp-3);
+  }
+  .iv-recon__name {
+    grid-column: 1 / -1;
+  }
+  .iv-recon__fig:not(:nth-last-child(2)) {
+    display: none;
+  }
+  .iv-recon__fig {
+    align-items: flex-start;
+  }
+}

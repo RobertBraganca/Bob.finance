@@ -53,7 +53,7 @@ export function RiskRadarCard({ period }: { period: string }) {
  * faixa (vermelho) e dentro da faixa (neutro). Observação, nunca
  * comemoração (ADR 0010).
  */
-function RiskTile({ rule }: { rule: RiskRule }) {
+export function RiskTile({ rule }: { rule: RiskRule }) {
   const format = rule.unit === 'points' ? points : bps
   const comparison = rule.direction === 'above' ? 'acima de' : 'abaixo de'
   const limit = `${comparison} ${format(rule.thresholdBps)}`
