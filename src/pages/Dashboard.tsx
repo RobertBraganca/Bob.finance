@@ -1,5 +1,4 @@
 import { useEffect, useId, useState } from 'react'
-import type { ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../lib/api'
@@ -237,6 +236,22 @@ export function Dashboard() {
   const profile = useUserProfile()
   const accountsQuery = useAccounts()
   const [editingAccount, setEditingAccount] = useState<Account | null>(null)
+  const [showMore, setShowMore] = useState(() => {
+    try {
+      return localStorage.getItem('ov.more') === 'open'
+    } catch {
+      return false
+    }
+  })
+  const toggleMore = () => {
+    const next = !showMore
+    setShowMore(next)
+    try {
+      localStorage.setItem('ov.more', next ? 'open' : 'closed')
+    } catch {
+      /* sem localStorage: só não lembra a escolha */
+    }
+  }
   const [balanceCheckAccount, setBalanceCheckAccount] = useState<Account | null>(null)
   // Layout fixo (revisão de UX de 26/09/2026). O acordeão "Mostrar mais" saiu
   // em 11/11/2026 com o que restava nele (resultado acumulado, maiores saídas).
@@ -424,155 +439,155 @@ export function Dashboard() {
               onSliceClick={(categoryId) => navigate(`/lancamentos?parentCategoryId=${categoryId}`)}
             />
           </div>
-          <div className="ov-cell ov-cell--top">
-            <CollapsibleCard
-              storageKey="ov.saved"
-              title="Sobrou do que entrou"
-              summary={
-                totals.incomeCents > 0
-                  ? `${money(totals.netCents)} de ${money(totals.incomeCents)} recebidos ${monthWord ? `em ${monthWord}` : 'no período'}`
-                  : `Receitas menos gastos ${monthWord ? `de ${monthWord}` : 'do período'}`
-              }
-              actions={<OvArrow to="/metas" label="Abrir Orçamento" />}
-            >
-              <SavedRing
-                incomeCents={totals.incomeCents}
-                netCents={totals.netCents}
-                periodWord={monthWord ?? 'o período'}
-                targetBps={goals.data?.goal.savingsRateTargetBps ?? null}
-              />
-            </CollapsibleCard>
-          </div>
-          <div className="ov-cell ov-cell--top">
-            <CollapsibleCard
-              storageKey="ov.cards"
-              title="Cartões de crédito"
-              summary={
-                cardRows.length > 0
-                  ? `${money(cardRows.reduce((s, c) => s + c.availableLimitCents, 0))} disponíveis de ${money(cardRows.reduce((s, c) => s + c.creditLimitCents, 0))}`
-                  : 'Limite e fatura de cada cartão'
-              }
-              actions={<OvArrow to="/cartoes" label="Abrir Cartões" />}
-            >
-              {cards.isError ? (
-                <LoadError onRetry={() => cards.refetch()} retrying={cards.isFetching} />
-              ) : !cards.data ? (
-                <SkeletonBlock height={260} />
-              ) : cardRows.length === 0 ? (
-                <EmptyState icon="wallet" title="Nenhum cartão cadastrado" body="Cadastre os cartões para ver limite, fatura e o melhor dia de compra aqui." />
-              ) : (
-                <CardsSummary cards={cardRows} />
-              )}
-            </CollapsibleCard>
-          </div>
-
-          <div className="ov-cell ov-hide-mobile ov-span-2">
-            <HistoryCard range={range} />
-          </div>
-          <div className="ov-cell">
-            <Card
-              title="Contas"
-              subtitle="Saldo de hoje em cada conta"
-              actions={
-                <Link to="/ajustes" className="btn btn--ghost btn--sm">
-                  Gerenciar
-                </Link>
-              }
-            >
-              <AccountsList
-                accounts={allAccounts}
-                pjAccountId={pjAccountId}
-                totalCents={scopedBalance}
-                note={
-                  negativeAccount
-                    ? `Cubra os ${money(-negativeAccount.balanceCents)} da ${negativeAccount.name}${nextDue ? ` antes da fatura de ${fmtDate(nextDue).slice(0, 5)}` : ''}.`
-                    : null
-                }
-                onEdit={(id) => {
-                  const full = accountsQuery.data?.accounts.find((a) => a.id === id)
-                  if (full) setEditingAccount(full)
-                }}
-                onCheck={(id) => {
-                  const full = accountsQuery.data?.accounts.find((a) => a.id === id)
-                  if (full) setBalanceCheckAccount(full)
-                }}
-              />
-            </Card>
-          </div>
-
-          {showCompany && (
+          {/* Visão enxuta (16/12/2026): só os três primeiros gráficos; o resto aparece com "Exibir mais". */}
+          {showMore && (
+            <>
+            <div className="ov-cell">
+              <Card title="Sobrou do que entrou" subtitle={`Receitas menos gastos ${monthWord ? `de ${monthWord}` : 'do período'}`} actions={<OvArrow to="/metas" label="Abrir Orçamento" />}>
+                <SavedRing
+                  incomeCents={totals.incomeCents}
+                  netCents={totals.netCents}
+                  periodWord={monthWord ?? 'o período'}
+                  targetBps={goals.data?.goal.savingsRateTargetBps ?? null}
+                />
+              </Card>
+            </div>
             <div className="ov-cell">
               <Card
-                title="Minha empresa"
-                subtitle={`${companyData?.pjAccount?.name ?? 'Conta PJ'} · ${monthWord}`}
-                actions={<OvArrow to="/dre" label="Abrir Minha empresa" />}
+                title="Cartões de crédito"
+                subtitle={
+                  cardRows.length > 0
+                    ? `${money(cardRows.reduce((s, c) => s + c.availableLimitCents, 0))} disponíveis de ${money(cardRows.reduce((s, c) => s + c.creditLimitCents, 0))}`
+                    : 'Limite e fatura de cada cartão'
+                }
+                actions={<OvArrow to="/cartoes" label="Abrir Cartões" />}
               >
-                {company.isError ? (
-                  <LoadError onRetry={() => company.refetch()} retrying={company.isFetching} />
-                ) : !companyData ? (
-                  <SkeletonLines lines={3} />
+                {cards.isError ? (
+                  <LoadError onRetry={() => cards.refetch()} retrying={cards.isFetching} />
+                ) : !cards.data ? (
+                  <SkeletonBlock height={260} />
+                ) : cardRows.length === 0 ? (
+                  <EmptyState icon="wallet" title="Nenhum cartão cadastrado" body="Cadastre os cartões para ver limite, fatura e o melhor dia de compra aqui." />
                 ) : (
-                  <CompanySummary
-                    withdrawableCents={companyData.withdrawable?.withdrawableCents ?? null}
-                    revenueCents={companyData.cascade.revenueCents}
-                    withdrawalsCents={companyData.cascade.withdrawalsCents}
+                  <CardsSummary cards={cardRows} />
+                )}
+              </Card>
+            </div>
+
+            <div className="ov-cell ov-hide-mobile ov-span-2">
+              <HistoryCard range={range} />
+            </div>
+            <div className="ov-cell">
+              <Card
+                title="Contas"
+                subtitle="Saldo de hoje em cada conta"
+                actions={
+                  <Link to="/ajustes" className="btn btn--ghost btn--sm">
+                    Gerenciar
+                  </Link>
+                }
+              >
+                <AccountsList
+                  accounts={allAccounts}
+                  pjAccountId={pjAccountId}
+                  totalCents={scopedBalance}
+                  note={
+                    negativeAccount
+                      ? `Cubra os ${money(-negativeAccount.balanceCents)} da ${negativeAccount.name}${nextDue ? ` antes da fatura de ${fmtDate(nextDue).slice(0, 5)}` : ''}.`
+                      : null
+                  }
+                  onEdit={(id) => {
+                    const full = accountsQuery.data?.accounts.find((a) => a.id === id)
+                    if (full) setEditingAccount(full)
+                  }}
+                  onCheck={(id) => {
+                    const full = accountsQuery.data?.accounts.find((a) => a.id === id)
+                    if (full) setBalanceCheckAccount(full)
+                  }}
+                />
+              </Card>
+            </div>
+
+            {showCompany && (
+              <div className="ov-cell">
+                <Card
+                  title="Minha empresa"
+                  subtitle={`${companyData?.pjAccount?.name ?? 'Conta PJ'} · ${monthWord}`}
+                  actions={<OvArrow to="/dre" label="Abrir Minha empresa" />}
+                >
+                  {company.isError ? (
+                    <LoadError onRetry={() => company.refetch()} retrying={company.isFetching} />
+                  ) : !companyData ? (
+                    <SkeletonLines lines={3} />
+                  ) : (
+                    <CompanySummary
+                      withdrawableCents={companyData.withdrawable?.withdrawableCents ?? null}
+                      revenueCents={companyData.cascade.revenueCents}
+                      withdrawalsCents={companyData.cascade.withdrawalsCents}
+                    />
+                  )}
+                </Card>
+              </div>
+            )}
+            <div className="ov-cell ov-span-2">
+              <Card
+                title={isCurrentMonth && range.preset === 'mtd' ? 'Fluxo até o fim do mês' : 'O que ainda vai entrar e sair'}
+                subtitle={
+                  isCurrentMonth && range.preset === 'mtd'
+                    ? `O que já aconteceu e o que ainda está previsto para ${monthWord}`
+                    : `Pendências de ${fmtDate(forward.from)} a ${fmtDate(forward.to)}`
+                }
+                actions={<OvArrow to="/lancamentos" label="Abrir Lançamentos" />}
+              >
+                {pendingIncome.isError || pendingExpense.isError ? (
+                  <LoadError
+                    onRetry={() => {
+                      void pendingIncome.refetch()
+                      void pendingExpense.refetch()
+                    }}
+                    retrying={pendingIncome.isFetching || pendingExpense.isFetching}
+                  />
+                ) : !pendingReady ? (
+                  <SkeletonBlock height={320} />
+                ) : (
+                  <FlowSummary
+                    totals={isCurrentMonth && range.preset === 'mtd' ? { incomeCents: totals.incomeCents, expenseCents: totals.expenseCents } : null}
+                    items={personalPending}
+                    companyCents={companyPending.reduce((s, r) => s + r.amountCents, 0)}
+                    companyCount={companyPending.length}
+                    today={today}
+                    endDate={forward.to}
                   />
                 )}
               </Card>
             </div>
-          )}
-          <div className="ov-cell ov-span-2">
-            <Card
-              title={isCurrentMonth && range.preset === 'mtd' ? 'Fluxo até o fim do mês' : 'O que ainda vai entrar e sair'}
-              subtitle={
-                isCurrentMonth && range.preset === 'mtd'
-                  ? `O que já aconteceu e o que ainda está previsto para ${monthWord}`
-                  : `Pendências de ${fmtDate(forward.from)} a ${fmtDate(forward.to)}`
-              }
-              actions={<OvArrow to="/lancamentos" label="Abrir Lançamentos" />}
-            >
-              {pendingIncome.isError || pendingExpense.isError ? (
-                <LoadError
-                  onRetry={() => {
-                    void pendingIncome.refetch()
-                    void pendingExpense.refetch()
-                  }}
-                  retrying={pendingIncome.isFetching || pendingExpense.isFetching}
-                />
-              ) : !pendingReady ? (
-                <SkeletonBlock height={320} />
-              ) : (
-                <FlowSummary
-                  totals={isCurrentMonth && range.preset === 'mtd' ? { incomeCents: totals.incomeCents, expenseCents: totals.expenseCents } : null}
-                  items={personalPending}
-                  companyCents={companyPending.reduce((s, r) => s + r.amountCents, 0)}
-                  companyCount={companyPending.length}
-                  today={today}
-                  endDate={forward.to}
-                />
-              )}
-            </Card>
-          </div>
 
-          {/* Fora do Figma, mas é onde se confere o que entrou sozinho e se lança o pendente: fica no fim. */}
-          <div className="ov-cell ov-span-3">
-            <Card title="Pendências e sugestões">
-              <Bento>
-                <AutoEntriesSection />
-                <div className="col-6">
-                  <ReconciliationSection />
-                </div>
-                <div className="col-6">
-                  <SubscriptionsSection />
-                </div>
-                <div className="col-6">
-                  <PendingSection flow="income" title="Receitas pendentes" />
-                </div>
-                <div className="col-6">
-                  <PendingSection flow="expense" title="Despesas pendentes" />
-                </div>
-              </Bento>
-            </Card>
+            {/* Fora do Figma, mas é onde se confere o que entrou sozinho e se lança o pendente: fica no fim. */}
+            <div className="ov-cell ov-span-3">
+              <Card title="Pendências e sugestões">
+                <Bento>
+                  <AutoEntriesSection />
+                  <div className="col-6">
+                    <ReconciliationSection />
+                  </div>
+                  <div className="col-6">
+                    <SubscriptionsSection />
+                  </div>
+                  <div className="col-6">
+                    <PendingSection flow="income" title="Receitas pendentes" />
+                  </div>
+                  <div className="col-6">
+                    <PendingSection flow="expense" title="Despesas pendentes" />
+                  </div>
+                </Bento>
+              </Card>
+            </div>
+            </>
+          )}
+          <div className="ov-cell ov-span-3 ov-more-toggle">
+            <button type="button" className="btn btn--ghost" aria-expanded={showMore} onClick={toggleMore}>
+              {showMore ? 'Exibir menos' : 'Exibir mais'}
+            </button>
           </div>
         </div>
       </div>
@@ -982,58 +997,6 @@ function AnnualPaceCard({
  * Mesma generalização de `SpendingPaceCard` (07/09/2026): sem um único mês
  * em foco, vira um mapa de calor por mês do ano em vez de por dia do mês.
  */
-/** Card que começa recolhido: só título, resumo e o botão de abrir. Guarda a escolha no navegador. */
-function CollapsibleCard({
-  storageKey,
-  title,
-  summary,
-  actions,
-  children,
-}: {
-  storageKey: string
-  title: string
-  summary: ReactNode
-  actions?: ReactNode
-  children: ReactNode
-}) {
-  const bodyId = useId()
-  const [open, setOpen] = useState(() => {
-    try {
-      return localStorage.getItem(storageKey) === 'open'
-    } catch {
-      return false
-    }
-  })
-  const toggle = () => {
-    const next = !open
-    setOpen(next)
-    try {
-      localStorage.setItem(storageKey, next ? 'open' : 'closed')
-    } catch {
-      /* sem localStorage: só não lembra a escolha */
-    }
-  }
-  return (
-    <Card
-      className={open ? 'ov-collapsible is-open' : 'ov-collapsible'}
-      title={title}
-      subtitle={summary}
-      actions={
-        <span className="row" style={{ gap: 'var(--sp-2)' }}>
-          {actions}
-          <button type="button" className="btn btn--ghost btn--sm" aria-expanded={open} aria-controls={bodyId} onClick={toggle}>
-            {open ? 'Recolher' : 'Mostrar'}
-          </button>
-        </span>
-      }
-    >
-      <div id={bodyId} hidden={!open}>
-        {open && children}
-      </div>
-    </Card>
-  )
-}
-
 function SpendingHeatmapCard({ span, range }: { span?: 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 12; range: RangeSubset }) {
   const singleMonth = singleMonthOf(range)
   return singleMonth ? (

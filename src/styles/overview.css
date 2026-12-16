@@ -280,14 +280,12 @@
   }
 }
 
-/* ---- Cards recolhidos (Sobrou, Cartões, 16/12/2026) ----------------
-   Recolhidos, ficam no alto da linha em vez de esticar até a altura do
-   vizinho; abertos, crescem normalmente. */
-.ov-cell--top {
-  align-self: start;
+/* ---- "Exibir mais" (16/12/2026) ------------------------------------ */
+.ov-more-toggle {
+  align-items: center;
 }
-.ov-collapsible:not(.is-open) .card__head {
-  margin-bottom: 0;
+.ov-more-toggle .btn {
+  min-width: 200px;
 }
 
 /* ---- Sobrou do que entrou ------------------------------------------ */
