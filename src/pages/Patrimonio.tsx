@@ -19,6 +19,7 @@ import {
   Icon,
   ListRow,
   Modal,
+  Money,
   TextInput,
   Slab,
   SkeletonLines,
@@ -117,13 +118,13 @@ export function PatrimonioPage() {
         )}
         <Bento>
           <Slab span={6} accent assumptions={nw?.assumptions}>
-            <HeroFigure label="Patrimônio pessoal hoje" value={nw ? money(netWorthCents) : '-'}>
+            <HeroFigure label="Patrimônio pessoal hoje" value={nw ? <Money cents={netWorthCents} size="hero" /> : '-'}>
               <div className="stack stack--tight" style={{ marginTop: 'var(--sp-4)' }}>
-                <HeroLine label="Financeiro" value={nw ? money(nw.financialCents) : '-'} />
-                <HeroLine label="Imobilizado" value={nw ? money(nw.illiquidCents) : '-'} />
-                <HeroLine label="Dívida" value={nw ? `- ${money(nw.debtCents)}` : '-'} />
+                <HeroLine label="Financeiro" cents={nw ? nw.financialCents : null} />
+                <HeroLine label="Imobilizado" cents={nw ? nw.illiquidCents : null} />
+                <HeroLine label="Dívida" cents={nw ? (nw.debtCents ? -nw.debtCents : 0) : null} />
               </div>
-              <p style={{ color: 'var(--on-slab-2)', fontSize: 'var(--text-xs)', marginTop: 'var(--sp-3)' }}>
+              <p className="hero-note" style={{ marginTop: 'var(--sp-3)' }}>
                 A dívida é a mesma do Endividamento, sem os cartões da empresa; a conta PJ fica à parte.
               </p>
             </HeroFigure>
@@ -358,13 +359,11 @@ function CompositionRow({
   )
 }
 
-function HeroLine({ label, value }: { label: string; value: string }) {
+function HeroLine({ label, cents }: { label: string; cents: number | null }) {
   return (
-    <div className="row row--between" style={{ gap: 'var(--sp-3)' }}>
-      <span style={{ fontSize: 'var(--text-xs)', color: 'var(--on-slab-2)' }}>{label}</span>
-      <span className="tabular" style={{ fontSize: 'var(--text-sm)', color: 'var(--on-slab-1)' }}>
-        {value}
-      </span>
+    <div className="row row--between" style={{ gap: 'var(--sp-3)', alignItems: 'baseline' }}>
+      <span className="hero-note">{label}</span>
+      {cents === null ? <span className="hero-note">-</span> : <Money cents={cents} />}
     </div>
   )
 }

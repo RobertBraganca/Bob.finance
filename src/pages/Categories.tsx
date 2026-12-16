@@ -766,7 +766,7 @@ function MemoryTable({ memory, isError }: { memory: Memory[]; isError?: boolean 
                           className="progress-dots__dot"
                           style={{
                             background: entry.hits >= step ? 'var(--status-good)' : 'var(--paper-sunken)',
-                            color: entry.hits >= step ? '#fff' : 'var(--ink-4)',
+                            color: entry.hits >= step ? '#fff' : 'var(--ink-3)',
                           }}
                         >
                           {entry.hits >= step ? '✓' : step}

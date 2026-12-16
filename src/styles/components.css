@@ -63,6 +63,27 @@
   --line-strong: rgba(255, 255, 255, 0.24);
   color: var(--on-accent-1);
 }
+/* Bloco 5: o `.on-slab` do mesmo elemento põe `--ink-4` num cinza escuro
+   (#52525b) que some sobre o preto do destaque; aqui ele sobe para o passo
+   3 do accent. Rótulo e rodapé do herói vão no passo 2 (≥ 4,5:1), e o
+   número fica no branco cheio: a hierarquia é branco > 72% > 50%. */
+.slab.slab--accent {
+  --ink-4: var(--on-accent-3);
+}
+.slab--accent .stat__label,
+.slab--accent .stat__foot,
+.slab--accent .hero-note {
+  color: var(--on-slab-2);
+}
+.slab--accent .hero-figure__block > .stat__label {
+  font-weight: 600;
+}
+.slab--accent .hero-figure {
+  color: var(--on-slab-1);
+}
+.hero-note {
+  font-size: var(--text-xs);
+}
 
 /* ---- O que estica dentro do card ------------------------------------
    Metade do layout "linha alinhada + conteúdo elástico" (ver Bento.tsx).
@@ -4933,4 +4954,37 @@ button {
 /* "Conectado": verde de texto (#14682a), branco por cima dá 6,9:1. */
 .offline-bar--back {
   background: #14682a;
+}
+
+/* ---- Bloco 5: Open Finance no celular ------------------------------
+   Fila de revisão: fundo no âmbar a 18% (handoff §2.1), contagem num selo
+   amarelo cheio com texto escuro (o pill de 14% sobre o fundo tingido dava
+   4,3:1). O metadado sobe para --ink-2: o --ink-3 ficava em 3,8:1 no tingido. */
+.of-review {
+  margin: 0 var(--sp-3) var(--sp-2);
+  padding: 2px;
+  border-radius: var(--r-xl);
+  background: color-mix(in srgb, var(--status-warning) 18%, transparent);
+  gap: 0;
+}
+.of-review .list-row {
+  border-radius: 0;
+}
+.of-review .list-row__meta {
+  color: var(--ink-2);
+}
+.of-review .list-row + .list-row {
+  border-top: 1px solid color-mix(in srgb, var(--status-warning) 30%, transparent);
+}
+.of-review__count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 24px;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: var(--r-pill);
+  background: var(--brand-yellow);
+  color: #09090b;
+  font-size: var(--text-2xs);
+  font-weight: 700;
 }

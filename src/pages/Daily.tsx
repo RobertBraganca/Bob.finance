@@ -20,6 +20,7 @@ import {
   Icon,
   LoadError,
   Meter,
+  Money,
   Select,
   SkeletonLines,
   Slab,
@@ -130,11 +131,11 @@ export function DailyPage() {
           >
             <HeroFigure
               label={`Gasto pessoal em ${periodLong(period)}`}
-              value={pace ? money(pace.spentCents) : '-'}
+              value={pace ? <Money cents={pace.spentCents} size="hero" /> : '-'}
             >
               <div className="stack stack--tight" style={{ marginTop: 'var(--sp-3)' }}>
                 <div className="row row--between">
-                  <span style={{ fontSize: 'var(--text-xs)', color: 'var(--on-slab-2)' }}>
+                  <span className="hero-note tabular">
                     {pace ? `dia ${pace.daysElapsed} de ${pace.daysTotal}` : ''}
                   </span>
                   <StatusBadge state={paceState} />
@@ -152,11 +153,12 @@ export function DailyPage() {
                   state={paceState}
                 />
                 {pace?.capCents ? (
-                  <span style={{ fontSize: 'var(--text-xs)', color: 'var(--on-slab-2)' }}>
-                    Teto do Orçamento {money(pace.capCents)} · marca branca = ritmo esperado hoje
+                  <span className="hero-note">
+                    Teto do Orçamento <strong className="tabular" style={{ color: 'var(--on-slab-1)' }}>{money(pace.capCents)}</strong> · marca
+                    branca = ritmo esperado hoje
                   </span>
                 ) : (
-                  <span style={{ fontSize: 'var(--text-xs)', color: 'var(--on-slab-3)' }}>
+                  <span className="hero-note">
                     Sem plano no Orçamento para este mês. <Link to="/metas/ajustar">Definir o plano</Link>
                   </span>
                 )}

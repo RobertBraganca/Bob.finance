@@ -315,7 +315,8 @@ export function HeroFigure({
   children,
 }: {
   label: string
-  value: string
+  /** Texto pronto ou `<Money size="hero">` (redesign, bloco 5). */
+  value: ReactNode
   delta?: number | null
   deltaLabel?: string
   children?: ReactNode

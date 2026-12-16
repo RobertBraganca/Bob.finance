@@ -49,6 +49,9 @@ const pairs = [
   // KPI, não decoração, então valem como texto (4.5).
   ['on-accent-3 (destaque, escuro)', '#8e8e97', '#262626', 4.5],
   ['on-accent-2 (destaque, escuro)', '#a1a1aa', '#262626', 4.5],
+  // Tema claro: branco a 72% e a 50% sobre #080808, já compostos.
+  ['on-accent-2 (destaque, claro)', '#bababa', '#080808', 4.5],
+  ['on-accent-3 (destaque, claro)', '#848484', '#080808', 4.5],
   // 4.00:1, not 4.5 — this is BOB.OS's own real button (white on solid
   // brand red, bold/uppercase weight); inherited as-is, not invented here.
   ['white on brand (button)', '#ffffff', '#ff0000', 3.0],
