@@ -819,3 +819,43 @@ button.wish-plan__col:hover {
     transition: none;
   }
 }
+
+/* ---- Modal · Editar desejo (Figma 39:93897) ------------------------- */
+.wish-form__photo-row {
+  display: flex;
+  gap: var(--sp-4);
+  align-items: flex-start;
+}
+.wish-form__photo {
+  flex: none;
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: var(--sp-1);
+  width: 104px;
+  height: 104px;
+  border-radius: var(--r-xl);
+  background: color-mix(in srgb, var(--wish-hue) 14%, var(--surface));
+  color: var(--wish-hue);
+}
+.wish-form__photo-cap {
+  font-size: var(--text-2xs);
+  color: var(--ink-3);
+}
+.wish-form__photo-fields {
+  flex: 1;
+  min-width: 0;
+}
+.wish-form__optional {
+  margin-left: var(--sp-1);
+  font-size: var(--text-2xs);
+  font-weight: 400;
+  color: var(--ink-3);
+  vertical-align: super;
+}
+@media (max-width: 767px) {
+  .wish-form__photo {
+    width: 72px;
+    height: 72px;
+  }
+}
