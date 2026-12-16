@@ -574,6 +574,252 @@
   color: var(--delta-up);
 }
 
+/* ==================================================================
+   Importar extratos
+   ================================================================== */
+.im-send {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--sp-6);
+  align-items: start;
+}
+@media (min-width: 1024px) {
+  .im-send {
+    grid-template-columns: minmax(0, 8fr) minmax(0, 4fr);
+  }
+}
+.im-send > .card {
+  padding: var(--sp-6);
+  border-radius: 20px;
+}
+.im-drop {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-8) var(--sp-5);
+  border: 1.5px dashed var(--line-strong);
+  border-radius: var(--r-xl);
+  text-align: center;
+  transition:
+    border-color var(--dur-fast) var(--ease-out),
+    background var(--dur-fast) var(--ease-out);
+}
+.im-drop[data-over='true'] {
+  border-color: var(--brand);
+  background: var(--brand-wash);
+}
+.im-drop__icon {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  margin-bottom: var(--sp-2);
+  border-radius: 50%;
+  background: var(--surface-muted);
+  color: var(--ink-1);
+}
+.im-drop strong {
+  font-size: var(--text-sm);
+}
+.im-drop p {
+  margin: 0 0 var(--sp-2);
+  font-size: var(--text-sm);
+  color: var(--ink-3);
+}
+
+.im-steps {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.im-steps li {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-3);
+}
+.im-steps__n {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--surface-muted);
+  font-size: var(--text-2xs);
+  font-weight: 600;
+  color: var(--ink-2);
+}
+.im-steps strong {
+  display: block;
+  font-size: var(--text-sm);
+}
+.im-steps span {
+  font-size: var(--text-sm);
+  line-height: 1.5;
+  color: var(--ink-3);
+}
+
+/* Fila de arquivos lidos, antes de virar lote. */
+.im-queue {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  margin-top: var(--sp-4);
+}
+.im-queue__item {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  padding: var(--sp-4);
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-xl);
+  background: var(--surface);
+}
+.im-queue__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  font-size: var(--text-sm);
+}
+
+/* Importações anteriores: tabela em grade, vira lista no celular. */
+.im-history {
+  border-radius: 20px;
+}
+.im-tr {
+  --im-cols: minmax(0, 1fr) 130px 72px 88px 64px 84px 116px;
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--im-cols);
+  align-items: center;
+  gap: var(--sp-3);
+  min-height: 62px;
+  padding: var(--sp-2) var(--sp-5);
+  border-bottom: 1px solid var(--hairline);
+  font-size: var(--text-sm);
+}
+.im-tr:last-child {
+  border-bottom: 0;
+}
+.im-tr--head {
+  min-height: 36px;
+  background: var(--surface-muted);
+  font-size: var(--text-2xs);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+.im-tr[data-staged] {
+  background: color-mix(in srgb, var(--status-warning) 10%, transparent);
+}
+.im-tr[data-staged]:hover {
+  background: color-mix(in srgb, var(--status-warning) 18%, transparent);
+  cursor: pointer;
+}
+.im-tr .list-row__hit::after {
+  border-radius: 0;
+}
+.im-tr > * {
+  min-width: 0;
+}
+.im-num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-3);
+}
+.im-num--strong {
+  font-weight: 600;
+  color: var(--ink-1);
+}
+.im-origin {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+}
+.im-origin__icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--r-lg);
+  background: var(--surface-muted);
+  color: var(--ink-2);
+}
+.im-origin__text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.im-origin__title {
+  font-weight: 500;
+  color: var(--ink-1);
+}
+.im-origin__meta {
+  font-size: var(--text-2xs);
+  color: var(--ink-3);
+}
+.im-action {
+  display: flex;
+  justify-content: flex-end;
+}
+.im-mobile-meta {
+  display: none;
+}
+
+/* Revisão do lote. */
+.im-review-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--sp-3);
+  margin-bottom: var(--sp-4);
+}
+.im-review-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--sp-3) var(--sp-4);
+  border-radius: var(--r-xl);
+  background: var(--surface-muted);
+}
+.im-review-stat span {
+  font-size: var(--text-2xs);
+  color: var(--ink-3);
+}
+.im-review-stat strong {
+  font-family: var(--font-display);
+  font-size: var(--text-lg);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.im-review-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  margin-bottom: var(--sp-3);
+}
+.im-review-table {
+  max-height: 420px;
+  overflow-y: auto;
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-xl);
+}
+.im-review-note {
+  margin: var(--sp-3) 0 0;
+  font-size: var(--text-2xs);
+  color: var(--ink-3);
+}
+
 /* ---- Celular (Etapa 9, 390) ------------------------------------------ */
 @media (max-width: 767px) {
   .lc-hide-mobile {
@@ -692,5 +938,40 @@
   .lc-inst > .lc-above {
     grid-column: 3;
     grid-row: 1;
+  }
+
+  .im-send > .card {
+    padding: var(--sp-5);
+    border-radius: var(--r-card);
+  }
+  .im-drop {
+    padding: var(--sp-6) var(--sp-4);
+  }
+  .im-tr--head {
+    display: none;
+  }
+  .im-tr {
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding: var(--sp-3) var(--sp-4);
+  }
+  .im-tr > .im-num,
+  .im-tr > .im-status {
+    display: none;
+  }
+  .im-mobile-meta {
+    display: inline;
+  }
+  /* Conta e período inteiros, em até duas linhas, em vez de cortar o final. */
+  .im-origin__title,
+  .im-origin__title .truncate,
+  .im-origin__meta {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .im-origin {
+    align-items: flex-start;
+  }
+  .im-review-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
