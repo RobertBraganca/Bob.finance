@@ -4705,6 +4705,12 @@ button {
   display: inline-grid;
   place-items: center;
 }
+/* Em painel estreito (ex.: lateral do negócio a ~865 px) o título nunca fica
+   abaixo de 9rem: valor e "⋯" descem para uma segunda linha, à direita. */
+.list-row--web {
+  flex-wrap: wrap;
+  row-gap: var(--sp-1);
+}
 .list-row__text {
   flex: 1 1 auto;
   min-width: 0;
@@ -4776,6 +4782,12 @@ button {
   display: flex;
   align-items: center;
   gap: var(--sp-2);
+}
+.list-row--web .list-row__text {
+  flex-basis: 9rem;
+}
+.list-row--web .list-row__value-block {
+  margin-left: auto;
 }
 .list-row__chevron {
   flex: none;
