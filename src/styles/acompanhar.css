@@ -67,6 +67,9 @@
   .ac-row--wide {
     grid-template-columns: minmax(0, 8fr) minmax(0, 4fr);
   }
+  .ac-row--four {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 @media (min-width: 1280px) {
@@ -76,9 +79,14 @@
   .ac-row--three > :nth-child(3):last-child {
     grid-column: auto;
   }
-  .ac-span-2 {
-    grid-column: span 2;
+  .ac-row--four {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
+}
+
+/* Linha de números: os cards da linha ficam com a altura do maior (§3, exceção dos KPIs). */
+.ac-row--stats {
+  align-items: stretch;
 }
 
 .ac-eyebrow {
@@ -304,5 +312,22 @@
   }
   .ac-hide-mobile {
     display: none;
+  }
+  /* Etapa 9: os números do Diário em duas colunas. */
+  .ac-row--stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .ac-row--stats > .card:not(.card--flush) {
+    padding: var(--sp-4);
+  }
+  /* Lançamento rápido: um campo por linha e o botão na largura toda. */
+  .ac-quick > .field {
+    width: 100% !important;
+    min-width: 0 !important;
+    flex: 1 1 100% !important;
+  }
+  .ac-quick > .btn {
+    width: 100%;
+    justify-content: center;
   }
 }
