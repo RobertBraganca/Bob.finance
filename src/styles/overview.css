@@ -1,0 +1,806 @@
+/* ==================================================================
+   Visão geral (redesign v5.1, etapa 1). Figma: "Redesign · Visão
+   geral (v5.1)" em 1440 e "Etapa 9 · Visão geral — Mobile 390".
+   Grade própria de 3 colunas (>= 1280), 2 (1024–1279) e 1 abaixo,
+   como manda o §3 do handoff.
+   ================================================================== */
+
+.ov {
+  gap: var(--sp-6);
+}
+
+.ov-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--text-2xs);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+
+.ov-meta {
+  font-size: var(--text-2xs);
+  color: var(--ink-3);
+}
+
+.ov-row-title {
+  font-size: var(--text-sm);
+  font-weight: 500;
+  color: var(--ink-1);
+}
+
+.ov-row-value {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.ov-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ink-4);
+  flex: none;
+}
+.ov-dot--in {
+  background: var(--series-3);
+}
+.ov-dot--out {
+  background: var(--delta-down);
+}
+.ov-dot--muted {
+  background: var(--line);
+}
+
+/* "↗" no canto do card */
+.ov-arrow {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  color: var(--ink-1);
+  transition: background var(--dur-fast) var(--ease-out);
+}
+.ov-arrow:hover {
+  background: var(--surface-hover);
+}
+.ov-arrow:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* O "↗" fica sempre na linha do título, também no celular. */
+.ov-cell .card__head {
+  flex-wrap: nowrap;
+}
+.ov-cell .card__head > :first-child {
+  flex: 1;
+}
+
+/* Linha de controle logo abaixo do título (subtítulo + segmentado) */
+.ov-card-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--sp-2) var(--sp-3);
+  margin-top: calc(-1 * var(--sp-3));
+}
+
+.ov-pace-delta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0;
+  margin-top: calc(-1 * var(--sp-3));
+}
+
+/* ---- Herói ------------------------------------------------------- */
+.ov-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 440px);
+  gap: var(--sp-6) 48px;
+  align-items: start;
+  padding-top: var(--sp-3);
+}
+
+.ov-hero__result {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  min-width: 0;
+}
+
+.ov-hero__label {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.ov-hero__figure {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--sp-3) var(--sp-5);
+}
+
+.ov-hero__money.money {
+  line-height: 0.85;
+  letter-spacing: -0.02em;
+}
+.ov-hero__money .money__major {
+  font-size: 8rem; /* 128px */
+}
+.ov-hero__money .money__minor {
+  font-size: 3.25rem; /* 52px */
+  color: var(--ink-3);
+}
+.ov-hero__money .money__minor:first-child {
+  font-size: 2.25rem; /* "R$ " 36px */
+}
+.ov-hero__money.money--down .money__major {
+  color: var(--delta-down);
+}
+
+.ov-hero__chips {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.ov-hero__kpis {
+  display: grid;
+  grid-template-columns: repeat(4, max-content);
+  gap: var(--sp-2) 40px;
+  margin: 0;
+}
+.ov-hero__kpis dd {
+  margin: 4px 0 0;
+  font-size: var(--text-base);
+  font-weight: 500;
+}
+
+.ov-hero__assistant {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  min-width: 0;
+}
+
+.ov-assistant {
+  border-radius: 20px;
+  padding: var(--sp-5);
+  gap: var(--sp-4);
+}
+.ov-assistant__head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+}
+.ov-assistant__badge {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--brand);
+  color: #fff;
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: var(--text-lg);
+}
+.ov-assistant__title {
+  font-size: var(--text-base);
+  font-weight: 500;
+}
+.ov-assistant__sub {
+  font-size: var(--text-2xs);
+  color: var(--on-slab-2);
+}
+.ov-assistant__text {
+  margin: 0;
+  font-size: var(--text-base);
+  line-height: 1.55;
+  color: var(--on-slab-1);
+}
+.ov-assistant__chip {
+  display: inline-flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: rgba(255, 255, 255, 0.14);
+  color: var(--on-slab-1);
+  font: inherit;
+  font-size: var(--text-2xs);
+  font-weight: 500;
+  cursor: pointer;
+  text-decoration: none;
+}
+.ov-assistant__chip:hover {
+  background: rgba(255, 255, 255, 0.22);
+}
+.ov-ask {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: var(--ink-1);
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* ---- Grade de cards ------------------------------------------------ */
+.ov-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--sp-6);
+  align-items: stretch;
+}
+.ov-cell {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.ov-cell > .card {
+  flex: 1;
+  padding: var(--sp-6);
+  border-radius: 20px;
+}
+
+@media (min-width: 1024px) {
+  .ov-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-flow: row dense;
+  }
+  .ov-span-2,
+  .ov-span-3 {
+    grid-column: span 2;
+  }
+}
+
+@media (min-width: 1280px) {
+  .ov-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .ov-span-3 {
+    grid-column: span 3;
+  }
+}
+
+/* ---- Sobrou do que entrou ------------------------------------------ */
+.ov-saved {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sp-4);
+  flex: 1;
+}
+.ov-saved__ring {
+  position: relative;
+  width: min(200px, 100%);
+  aspect-ratio: 1;
+}
+.ov-saved__pct {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 4rem;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.ov-saved__pct small {
+  font-size: 1.75rem;
+}
+.ov-saved__value {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+.ov-note {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  align-self: stretch;
+  margin: auto 0 0;
+  padding: var(--sp-3) var(--sp-4);
+  border-radius: var(--r-xl);
+  background: var(--surface-muted);
+  font-size: var(--text-2xs);
+  color: var(--ink-2);
+  line-height: 1.5;
+}
+.ov-note strong {
+  font-size: var(--text-sm);
+  color: var(--ink-1);
+}
+.ov-note--plain {
+  background: none;
+  border: 1px solid var(--line);
+}
+
+/* ---- Cartões -------------------------------------------------------- */
+.ov-kv-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+}
+.ov-best-day {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  padding: 10px var(--sp-3);
+  border-radius: var(--r-xl);
+  background: color-mix(in srgb, var(--status-good) 14%, transparent);
+  font-size: var(--text-2xs);
+  color: var(--ink-2);
+}
+.ov-best-day strong {
+  font-size: var(--text-sm);
+  color: var(--delta-up);
+}
+
+/* ---- Fluxo ---------------------------------------------------------- */
+.ov-flow__totals {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--sp-6);
+}
+.ov-flow__total {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.ov-flow__label {
+  font-size: var(--text-sm);
+  color: var(--ink-2);
+}
+.ov-bar {
+  display: block;
+  height: 6px;
+  border-radius: var(--r-pill);
+  overflow: hidden;
+}
+.ov-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+}
+.ov-bar--in {
+  background: color-mix(in srgb, var(--series-3) 22%, transparent);
+}
+.ov-bar--in > span {
+  background: var(--series-3);
+}
+.ov-bar--out {
+  background: color-mix(in srgb, var(--delta-down) 22%, transparent);
+}
+.ov-bar--out > span {
+  background: var(--delta-down);
+}
+.ov-bar--net > span {
+  background: var(--ink-1);
+}
+.ov-bar--net.ov-bar--neg > span {
+  background: var(--delta-down);
+}
+.ov-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-4);
+  margin-top: calc(-1 * var(--sp-2));
+  font-size: var(--text-2xs);
+  color: var(--ink-3);
+}
+.ov-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ov-timeline {
+  position: relative;
+  height: 34px;
+  margin: var(--sp-2) 6px 0;
+}
+.ov-timeline__line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 6px;
+  height: 2px;
+  background: var(--surface-muted);
+}
+.ov-timeline__dot {
+  position: absolute;
+  top: 3px;
+  width: 8px;
+  height: 8px;
+  margin-left: -4px;
+  border-radius: 50%;
+  background: var(--ink-4);
+}
+.ov-timeline__dot--today {
+  background: var(--ink-1);
+}
+.ov-timeline__dot--in {
+  background: var(--series-3);
+}
+.ov-timeline__dot--out {
+  background: var(--delta-down);
+}
+.ov-timeline__tick {
+  position: absolute;
+  top: 18px;
+  font-size: var(--text-2xs);
+  color: var(--ink-2);
+}
+.ov-timeline__tick--end {
+  transform: translateX(-100%);
+}
+
+.ov-flow__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.ov-flow__row {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-4);
+  min-height: 56px;
+  padding: var(--sp-2) 0;
+  border-top: 1px solid var(--hairline);
+}
+.ov-flow__date {
+  flex: none;
+  width: 48px;
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+/* ---- Contas --------------------------------------------------------- */
+.ov-accounts__total .money__major {
+  font-size: 2.5rem;
+}
+.ov-accounts {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+.ov-account {
+  position: relative;
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) auto auto;
+  grid-template-areas:
+    'avatar name value menu'
+    'avatar meta value menu';
+  align-items: center;
+  column-gap: var(--sp-3);
+  padding: 10px var(--sp-3);
+  border-radius: var(--r-xl);
+  background: var(--surface-muted);
+  transition: background var(--dur-fast) var(--ease-out);
+}
+.ov-account:hover {
+  background: var(--surface-hover);
+}
+.ov-account--neg,
+.ov-account--neg:hover {
+  background: color-mix(in srgb, var(--status-critical) 10%, transparent);
+}
+.ov-account__avatar {
+  grid-area: avatar;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  font-size: var(--text-2xs);
+  font-weight: 700;
+}
+.ov-account__hit {
+  grid-area: name;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+/* A linha inteira abre a edição (§5.1): o botão do nome cobre a linha. */
+.ov-account__hit::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+.ov-account__hit:focus-visible {
+  outline: none;
+}
+.ov-account__hit:focus-visible::after {
+  outline: 2px solid var(--focus);
+}
+.ov-account__meta {
+  grid-area: meta;
+}
+.ov-account__value {
+  grid-area: value;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+.ov-account__menu {
+  grid-area: menu;
+  position: relative;
+  z-index: 1;
+}
+
+/* ---- Minha empresa -------------------------------------------------- */
+.ov-kv {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+}
+.ov-kv > div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  padding: var(--sp-3) 0;
+  border-top: 1px solid var(--hairline);
+  font-size: var(--text-sm);
+}
+.ov-kv dt {
+  color: var(--ink-2);
+}
+.ov-kv dd {
+  margin: 0;
+  font-weight: 600;
+}
+
+/* ---- Gasto por dia (calendário) ------------------------------------- */
+.heat {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+}
+.heat__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}
+.heat__grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+}
+.heat__wd {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  height: 44px;
+  font-size: var(--text-2xs);
+  font-weight: 600;
+  color: var(--ink-3);
+}
+.heat__wd-bar {
+  width: 8px;
+  border-radius: 3px;
+  background: var(--line);
+}
+.heat__wd--strong {
+  color: var(--ink-1);
+}
+.heat__wd--strong .heat__wd-bar {
+  background: var(--delta-down);
+}
+.heat__cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  height: 40px;
+  border-radius: 8px;
+  border: 2px solid transparent;
+  font-size: var(--text-2xs);
+  line-height: 1.1;
+  color: var(--ink-3);
+}
+.heat__cell[role='button'] {
+  cursor: pointer;
+}
+.heat__cell[role='button']:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+.heat__amount {
+  font-weight: 700;
+  color: var(--ink-1);
+}
+.heat__cell--0 {
+  background: var(--surface-muted);
+}
+.heat__cell--1 {
+  background: color-mix(in srgb, var(--delta-down) 12%, var(--paper));
+}
+.heat__cell--2 {
+  background: color-mix(in srgb, var(--delta-down) 24%, var(--paper));
+}
+.heat__cell--3 {
+  background: color-mix(in srgb, var(--delta-down) 42%, var(--paper));
+}
+.heat__cell--4 {
+  background: color-mix(in srgb, var(--delta-down) 66%, var(--paper));
+}
+.heat__cell--5 {
+  background: var(--delta-down);
+}
+.heat__cell--4,
+.heat__cell--5,
+.heat__cell--4 .heat__amount,
+.heat__cell--5 .heat__amount {
+  color: #fff;
+}
+.heat__cell--on {
+  border-color: var(--ink-1);
+}
+.heat__focus {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-height: 96px;
+  padding: var(--sp-4);
+  border-radius: var(--r-xl);
+  background: var(--slab-accent-bg);
+  color: var(--on-accent-1);
+}
+.heat__focus-day {
+  font-size: var(--text-sm);
+  color: var(--on-accent-2);
+}
+.heat__focus-meta {
+  font-size: var(--text-2xs);
+  color: var(--on-accent-2);
+}
+.heat__stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--sp-3);
+  margin: 0;
+}
+.heat__stats dt {
+  font-size: var(--text-2xs);
+  color: var(--ink-3);
+}
+.heat__stats dd {
+  margin: 2px 0 0;
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+.heat__legend {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--text-2xs);
+  color: var(--ink-3);
+}
+.heat__swatch {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  border: 0;
+}
+
+/* ---- Até 1279: herói empilha o assistente embaixo ------------------- */
+@media (max-width: 1279px) {
+  .ov-hero {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ov-hero__assistant {
+    max-width: 640px;
+  }
+}
+
+/* ---- Celular (Etapa 9, 390) ----------------------------------------- */
+@media (max-width: 767px) {
+  .ov {
+    gap: var(--sp-4);
+  }
+  .ov-grid {
+    gap: var(--sp-4);
+  }
+  .ov-hide-mobile {
+    display: none;
+  }
+  .ov-cell > .card {
+    padding: var(--sp-5);
+    border-radius: var(--r-card);
+  }
+  .ov-hero {
+    gap: var(--sp-4);
+    padding-top: 0;
+  }
+  .ov-hero__figure {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--sp-3);
+  }
+  .ov-hero__chips {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+  .ov-hero__money .money__major {
+    font-size: 5.5rem; /* 88px */
+  }
+  .ov-hero__money .money__minor {
+    font-size: 2.375rem; /* 38px */
+  }
+  .ov-hero__money .money__minor:first-child {
+    font-size: 1.625rem; /* 26px */
+  }
+  .ov-hero__kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--sp-3) var(--sp-4);
+  }
+  .ov-ask {
+    display: none;
+  }
+  .ov-flow__totals {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--sp-4);
+  }
+  .ov-flow__row {
+    gap: var(--sp-3);
+  }
+  .ov-flow__date {
+    width: 40px;
+    font-size: var(--text-2xs);
+    font-weight: 500;
+    color: var(--ink-3);
+  }
+  .heat__grid {
+    gap: 4px;
+  }
+  .heat__cell {
+    height: 44px;
+  }
+  .heat__amount {
+    font-size: 10px;
+    white-space: nowrap;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ov-arrow,
+  .ov-account {
+    transition: none;
+  }
+}
