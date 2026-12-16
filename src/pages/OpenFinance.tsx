@@ -167,19 +167,27 @@ export function OpenFinanceCard() {
     >
       {pending.length > 0 && mobile && (
         <ul className="list-rows of-review" aria-label="Fila de revisão">
-          {pending.map((batch) => (
+          {pending.map((batch) => {
+            // "Open Finance · {conta} · {dd/mm} a {dd/mm}": a conta é o título e o
+            // período vai para a meta, para o corte da linha nunca comer as datas.
+            const name = batch.filename.replace(/^Open Finance · /, '')
+            const cut = name.lastIndexOf(' · ')
+            const account = cut > 0 ? name.slice(0, cut) : name
+            const period = cut > 0 ? name.slice(cut + 3) : null
+            return (
             <ListRow
               key={batch.id}
               as="li"
               variant="mobile"
               thumb={<Icon name="clock" size={16} />}
-              title={batch.filename.replace(/^Open Finance · /, '')}
-              meta="esperando revisão"
+              title={account}
+              meta={period ? `${period} · esperando revisão` : 'esperando revisão'}
               value={<span className="of-review__count">{batch.rowCount}</span>}
               openLabel={`Revisar ${batch.rowCount} ${batch.rowCount === 1 ? 'lançamento' : 'lançamentos'} de ${batch.filename}`}
               onOpen={() => navigate(`/importar?lote=${batch.id}`)}
             />
-          ))}
+            )
+          })}
         </ul>
       )}
       {pending.length > 0 && !mobile && (

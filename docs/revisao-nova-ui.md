@@ -32,7 +32,7 @@ Como revisar: `git log --oneline main..feat/nova-ui-redesign` e `npm.cmd run dev
 - Cards escuros do Diário e Patrimônio com `Money` e rótulos legíveis.
 - Open Finance no celular: fila de revisão, contas e cartões em lista, pill "hoje, HH:MM", modal de detalhes com Sincronizar e Desconectar.
 - Cinza claro em dados: só 1 caso real (Categorias), corrigido.
-- Pendentes: nome do lote corta as datas na fila do celular; card Composição do Patrimônio encavala em desktop estreito (já existia).
+- Nome do lote na fila do celular: corrigido (conta no título, período na meta). Pendente: card Composição do Patrimônio encavala em desktop estreito (já existia).
 
 ## Fica para depois
 - Foto do produto nos desejos (precisa de Edge Function nova e deploy seu).

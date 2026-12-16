@@ -4985,6 +4985,15 @@ button {
 .of-review .list-row__meta {
   color: var(--ink-2);
 }
+/* Nome da conta pode ser longo ("Nubank PJ · conta corrente · final 9885"):
+   quebra em até 2 linhas em vez de cortar o final. */
+.of-review .list-row__title {
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
 .of-review .list-row + .list-row {
   border-top: 1px solid color-mix(in srgb, var(--status-warning) 30%, transparent);
 }
