@@ -5,9 +5,9 @@ import { api } from '../../lib/api'
 import { bps, money, period as fmtPeriod, periodLong } from '../../lib/format'
 import { currentPeriod, periodBounds, shiftPeriod } from '../../lib/period'
 import { useRange } from '../../lib/store'
-import { Bento, Button, Card, EmptyState, Icon, LoadError, Meter, PageSkeleton, Slab, type MeterState } from '../../components/ui'
+import { Button, Card, EmptyState, Icon, LoadError, Meter, Money, PageSkeleton, PeriodNav, Slab, type MeterState } from '../../components/ui'
 import { Alert, AlertDescription, AlertTitle } from '../../components/ui/alert'
-import { PageHeader, RangeFilter } from '../../components/shell/Shell'
+import { PageHeader } from '../../components/shell/Shell'
 import { CompanySeriesChart } from '../../components/charts/CompanyCharts'
 import { FormalDreCard, IrpfCard } from '../Dre'
 import { CompanySettingsModal } from './CompanySettingsModal'
@@ -36,19 +36,29 @@ export function CompanyPage() {
   })
   const data = query.data
 
+  const setPeriod = (next: string) => {
+    if (next === today) range.setPreset('mtd')
+    else {
+      const { from, to } = periodBounds(next)
+      range.setCustom(from, to)
+    }
+  }
+
   return (
     <>
       <PageHeader
         title="Minha empresa"
-        subtitle="Quanto dá para retirar, o caminho do faturamento e o teto do MEI"
-        filters={<RangeFilter hideAccountFilter />}
         actions={
           <Button icon="settings" onClick={() => setSettingsOpen(true)}>
             Ajustar
           </Button>
         }
       />
-      <div className="page stack stack--loose" aria-busy={query.isFetching || undefined}>
+      <div className="page ac" aria-busy={query.isFetching || undefined}>
+        <div className="ac-context-row">
+          <PeriodNav period={period} onChange={setPeriod} max={today} />
+          <p className="ac-context">Quanto dá para retirar, como fechou o mês e o teto do MEI.</p>
+        </div>
         {query.isError && !data ? (
           <Card>
             <LoadError onRetry={() => query.refetch()} retrying={query.isFetching} />
@@ -65,24 +75,32 @@ export function CompanyPage() {
           </Card>
         ) : (
           <>
-            <Bento>
+            {/* Linha 1 do Figma: card escuro (4) e os 12 meses (8). */}
+            <div className="ac-row ac-row--lead">
               <HighlightSlab data={data} />
-              <Card span={6} title="Teto do MEI" subtitle={`Faturado em ${data.period.slice(0, 4)} até ${fmtPeriod(data.period)}`} assumptions={{ teto: data.assumptions.teto }}>
-                <CeilingBody data={data} />
-              </Card>
-              <Card span={6} title="O mês na empresa" subtitle={`${data.pjAccount.name} · ${periodLong(data.period)}`}>
-                <CascadeList data={data} />
-              </Card>
-              <Card span={6} title="As retiradas cobrem o custo de vida?" assumptions={{ retiradas: data.assumptions.retiradas, gastosPessoais: data.assumptions.gastosPessoais }}>
-                <CoverageBody data={data} />
-              </Card>
-              <Card span={12} title="12 meses" subtitle="Faturamento, o que você retirou e o que gastou na vida pessoal">
+              <Card title="12 meses" subtitle="Faturamento, o que você retirou e o que gastou na vida pessoal">
                 <CompanySeriesChart points={data.series} />
               </Card>
+            </div>
+
+            {/* Linha 2: o mês, o teto e a cobertura do custo de vida. */}
+            <div className="ac-row ac-row--three">
+              <Card title="O mês na empresa" subtitle={`${data.pjAccount.name} · ${periodLong(data.period)}`}>
+                <CascadeList data={data} />
+              </Card>
+              <Card title="Teto do MEI" subtitle={`Faturado em ${data.period.slice(0, 4)} até ${fmtPeriod(data.period)}`} assumptions={{ teto: data.assumptions.teto }}>
+                <CeilingBody data={data} />
+              </Card>
+              <Card title="As retiradas cobrem o custo de vida?" assumptions={{ retiradas: data.assumptions.retiradas, gastosPessoais: data.assumptions.gastosPessoais }}>
+                <CoverageBody data={data} />
+              </Card>
+            </div>
+
+            {/* Linha 3: DRE formal (8) e Imposto de Renda (4). */}
+            <div className="ac-row ac-row--wide">
               <FormalDreCard period={data.period} accountLabel={data.pjAccount.name} />
               <IrpfCard year={Number(data.period.slice(0, 4))} />
-            </Bento>
-
+            </div>
           </>
         )}
       </div>
@@ -96,8 +114,10 @@ function HighlightSlab({ data }: { data: CompanyOverview }) {
   if (!w) {
     const kept = data.cascade.keptCents
     return (
-      <Slab span={6} accent title="Ficou na empresa" subtitle={periodLong(data.period)}>
-        <span className="display numeral" style={{ fontSize: 'var(--text-hero, 2.5rem)' }}>{money(kept)}</span>
+      <Slab accent className="ac-hero" title="Ficou na empresa" subtitle={periodLong(data.period)}>
+        <span className="hero-figure">
+          <Money cents={kept} size="hero" />
+        </span>
         <p className="company-foot">
           {kept < 0
             ? `As retiradas passaram do lucro do mês em ${money(-kept)}: saiu dinheiro de meses anteriores.`
@@ -107,8 +127,15 @@ function HighlightSlab({ data }: { data: CompanyOverview }) {
     )
   }
   return (
-    <Slab span={6} accent title="Retirada possível este mês" assumptions={{ retiradaPossivel: data.assumptions.retiradaPossivel, colchao: data.assumptions.colchao, das: data.assumptions.das }}>
-      <span className="display numeral" style={{ fontSize: 'var(--text-hero, 2.5rem)' }}>{money(w.withdrawableCents)}</span>
+    <Slab
+      accent
+      className="ac-hero"
+      title="Retirada possível este mês"
+      assumptions={{ retiradaPossivel: data.assumptions.retiradaPossivel, colchao: data.assumptions.colchao, das: data.assumptions.das }}
+    >
+      <span className="hero-figure">
+        <Money cents={w.withdrawableCents} size="hero" />
+      </span>
       <p className="company-foot">
         {w.shortfallCents > 0
           ? `A PJ já está ${money(w.shortfallCents)} abaixo do colchão de ${w.cushionMonths} ${w.cushionMonths === 1 ? 'mês' : 'meses'}.`
@@ -138,11 +165,17 @@ function Line({ label, value, total }: { label: string; value: number; total?: b
 
 function CeilingBody({ data }: { data: CompanyOverview }) {
   const c = data.ceiling
+  const year = Number(data.period.slice(0, 4))
+  const monthsSoFar = Number(data.period.slice(5, 7))
+  const room = Math.max(0, c.limitCents - c.yearRevenueCents)
+  const nextYear = c.paceCents * 12
   return (
     <div className="stack">
-      <div className="row row--between" style={{ alignItems: 'baseline' }}>
-        <span className="numeral" style={{ fontSize: 'var(--text-xl)', fontWeight: 700 }}>{money(c.yearRevenueCents)}</span>
-        <span className="field__hint">de {money(c.limitCents)} · {bps(c.usedBps, 0)}</span>
+      <div className="row row--between" style={{ alignItems: 'baseline', flexWrap: 'wrap', gap: 'var(--sp-2)' }}>
+        <Money cents={c.yearRevenueCents} className="ac-money-lg" />
+        <span className="field__hint">
+          de {money(c.limitCents)} · {bps(c.usedBps, 0)}
+        </span>
       </div>
       <Meter label="Uso do teto de faturamento" usedBps={c.usedBps} paceBps={c.projectedShareBps} state={CEILING_STATE[c.state]} />
       <p className="plan-evidence">
@@ -152,6 +185,43 @@ function CeilingBody({ data }: { data: CompanyOverview }) {
         {c.reachesInPeriod && ` Nesse ritmo o teto seria alcançado em ${periodLong(c.reachesInPeriod)}.`}
       </p>
       <CeilingRecommendation data={data} />
+      <div className="ac-block">
+        <p className="ac-eyebrow">Folga até o teto</p>
+        <div className="ac-kv">
+          <span>Ainda cabe em {year}</span>
+          <span className="pos">{money(room)}</span>
+        </div>
+        {c.paceCents > 0 && (
+          <>
+            <div className="ac-meter">
+              <div className="ac-kv">
+                <span>{year + 1} no mesmo ritmo</span>
+                <span>
+                  {money(nextYear)} · {bps(Math.round((nextYear / c.limitCents) * 10_000), 0)}
+                </span>
+              </div>
+              <div className={`ac-meter__track ${nextYear > c.limitCents ? 'ac-meter__track--debt' : 'ac-meter__track--warn'}`}>
+                <span style={{ width: `${Math.min(100, (nextYear / c.limitCents) * 100)}%` }} />
+              </div>
+            </div>
+            <span className="ov-meta">Conta: {money(c.paceCents)} por mês × 12.</span>
+          </>
+        )}
+      </div>
+      {monthsSoFar > 0 && c.yearRevenueCents > 0 && (
+        <div className="ac-block">
+          <p className="ac-eyebrow">Média de {year}</p>
+          <div className="ac-kv">
+            <span>
+              Por mês
+              <small>
+                {money(c.yearRevenueCents)} ÷ {monthsSoFar}
+              </small>
+            </span>
+            <span>{money(Math.round(c.yearRevenueCents / monthsSoFar))}</span>
+          </div>
+        </div>
+      )}
     </div>
   )
 }
@@ -265,17 +335,44 @@ function CascadeList({ data }: { data: CompanyOverview }) {
 
 function CoverageBody({ data }: { data: CompanyOverview }) {
   const c = data.coverage
+  const month = periodLong(data.period).replace(/ de \d{4}$/, '')
+  const top = Math.max(c.withdrawalsCents, c.personalSpentCents, c.livingCostCents)
+  const missing = c.personalSpentCents - c.withdrawalsCents
+  const bars = [
+    { label: 'Retiradas do mês', cents: c.withdrawalsCents, tone: 'ac-meter__track--good' },
+    { label: 'Gasto pessoal do mês', cents: c.personalSpentCents, tone: 'ac-meter__track--debt' },
+    ...(c.livingCostCents > 0 ? [{ label: 'Custo de vida típico', cents: c.livingCostCents, tone: 'ac-meter__track--muted' }] : []),
+  ]
   return (
     <div className="stack">
-      <span className="numeral" style={{ fontSize: 'var(--text-xl)', fontWeight: 700 }}>
-        {c.coverageBps === null ? '-' : bps(c.coverageBps, 0)}
-      </span>
+      <span className="ac-big-number">{c.coverageBps === null ? '-' : bps(c.coverageBps, 0)}</span>
       <p className="plan-evidence">
         {c.coverageBps === null
           ? 'Sem gastos pessoais registrados no mês para comparar.'
           : `As retiradas de ${money(c.withdrawalsCents)} ${c.coverageBps >= 10_000 ? 'cobriram' : 'cobriram só parte de'} os ${money(c.personalSpentCents)} de gastos pessoais do mês.`}
         {c.livingCostCents > 0 && ` O custo de vida típico (o da reserva) é ${money(c.livingCostCents)} por mês.`}
       </p>
+      {top > 0 && (
+        <div className="ac-block">
+          <p className="ac-eyebrow">Comparando</p>
+          {bars.map((bar) => (
+            <div key={bar.label} className="ac-meter">
+              <div className="ac-kv">
+                <span>{bar.label}</span>
+                <span>{money(bar.cents)}</span>
+              </div>
+              <div className={`ac-meter__track ${bar.tone}`}>
+                <span style={{ width: `${(bar.cents / top) * 100}%` }} />
+              </div>
+            </div>
+          ))}
+          {missing > 0 && c.coverageBps !== null && (
+            <p className="ac-note">
+              Faltaram {money(missing)} para cobrir o gasto de {month}.
+            </p>
+          )}
+        </div>
+      )}
     </div>
   )
 }

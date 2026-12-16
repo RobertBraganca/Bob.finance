@@ -16,17 +16,32 @@
   color: var(--ink-3);
 }
 
+.ac-context-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--sp-2) var(--sp-4);
+}
+
 .ac-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--sp-6);
   align-items: start;
 }
+.ac-row > .card:not(.card--flush),
+.ac-row > .slab,
+.ac-row > .ac-cell > .card:not(.card--flush) {
+  padding: var(--sp-6);
+}
 .ac-row > .card,
 .ac-row > .slab,
 .ac-row > .ac-cell > .card {
-  padding: var(--sp-6);
   border-radius: 20px;
+}
+/* Cards que trazem `span` do Bento antigo ficam na coluna da linha. */
+.ac-row > [class*='col-'] {
+  grid-column: auto;
 }
 .ac-cell {
   display: flex;
@@ -149,11 +164,29 @@
 .ac-meter__track--good > span {
   background: var(--status-good);
 }
+.ac-meter__track--warn > span {
+  background: var(--status-warning);
+}
 .ac-meter__track--muted > span {
   background: var(--ink-3);
 }
 .ac-meter .ac-kv {
   font-size: var(--text-2xs);
+}
+
+/* Número de destaque fora do card escuro (28 px, §2.2 `dxl` menor). */
+.ac-big-number {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: var(--text-xl);
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+.ac-money-lg .money__major {
+  font-size: var(--text-xl);
+}
+.ac-money-lg .money__minor {
+  font-size: 1.25rem;
 }
 
 /* ---- Card escuro --------------------------------------------------- */
@@ -259,10 +292,14 @@
   .ac-cell {
     gap: var(--sp-4);
   }
+  .ac-row > .card:not(.card--flush),
+  .ac-row > .slab,
+  .ac-row > .ac-cell > .card:not(.card--flush) {
+    padding: var(--sp-5);
+  }
   .ac-row > .card,
   .ac-row > .slab,
   .ac-row > .ac-cell > .card {
-    padding: var(--sp-5);
     border-radius: var(--r-card);
   }
   .ac-hide-mobile {
