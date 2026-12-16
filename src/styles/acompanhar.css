@@ -1,0 +1,271 @@
+/* ==================================================================
+   Etapa 2 (Acompanhar): Patrimônio, Minha empresa e Diário.
+   Figma: "Redesign · Etapa 2 (Acompanhar)" em 1440 e "Etapa 9" em 390.
+   Cada "Linha" do Figma vira uma `.ac-row`: 4 + 8 colunas (card escuro
+   + gráfico) ou três cards iguais. Cards com altura do próprio conteúdo
+   (§3 do handoff: sem espaço morto).
+   ================================================================== */
+
+.ac {
+  gap: var(--sp-6);
+}
+
+.ac-context {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--ink-3);
+}
+
+.ac-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--sp-6);
+  align-items: start;
+}
+.ac-row > .card,
+.ac-row > .slab,
+.ac-row > .ac-cell > .card {
+  padding: var(--sp-6);
+  border-radius: 20px;
+}
+.ac-cell {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-6);
+  min-width: 0;
+}
+
+@media (min-width: 1024px) {
+  .ac-row--lead {
+    grid-template-columns: minmax(0, 4fr) minmax(0, 8fr);
+  }
+  .ac-row--two {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .ac-row--three {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  /* Entre 1024 e 1279, o terceiro card de uma linha de três ocupa a largura toda. */
+  .ac-row--three > :nth-child(3):last-child {
+    grid-column: span 2;
+  }
+  .ac-row--wide {
+    grid-template-columns: minmax(0, 8fr) minmax(0, 4fr);
+  }
+}
+
+@media (min-width: 1280px) {
+  .ac-row--three {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .ac-row--three > :nth-child(3):last-child {
+    grid-column: auto;
+  }
+  .ac-span-2 {
+    grid-column: span 2;
+  }
+}
+
+.ac-eyebrow {
+  margin: 0;
+  font-size: var(--text-2xs);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+
+/* Bloco com título em caixa alta e filete acima, dentro de um card. */
+.ac-block {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  padding-top: var(--sp-4);
+  border-top: 1px solid var(--hairline);
+}
+
+.ac-kv {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  font-size: var(--text-sm);
+}
+.ac-kv > :first-child {
+  color: var(--ink-2);
+  min-width: 0;
+}
+.ac-kv > :last-child {
+  font-weight: 600;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.ac-kv--strong > :first-child {
+  color: var(--ink-1);
+  font-weight: 600;
+}
+.ac-kv--total {
+  padding-top: var(--sp-2);
+  border-top: 1px solid var(--hairline);
+}
+.ac-kv small {
+  display: block;
+  font-size: var(--text-2xs);
+  color: var(--ink-3);
+}
+
+/* Nota tingida: amarelo a 18% (§2.1). */
+.ac-note {
+  margin: 0;
+  padding: var(--sp-3) var(--sp-4);
+  border-radius: var(--r-xl);
+  background: color-mix(in srgb, var(--brand-yellow) 18%, transparent);
+  font-size: var(--text-2xs);
+  line-height: 1.5;
+  color: var(--ink-1);
+}
+
+/* Barra horizontal fina com rótulo e valor em cima. */
+.ac-meter {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.ac-meter__track {
+  height: 6px;
+  border-radius: var(--r-pill);
+  background: var(--surface-muted);
+  overflow: hidden;
+}
+.ac-meter__track > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--series-1);
+}
+.ac-meter__track--debt > span {
+  background: var(--delta-down);
+}
+.ac-meter__track--good > span {
+  background: var(--status-good);
+}
+.ac-meter__track--muted > span {
+  background: var(--ink-3);
+}
+.ac-meter .ac-kv {
+  font-size: var(--text-2xs);
+}
+
+/* ---- Card escuro --------------------------------------------------- */
+.ac-hero .money--hero .money__major {
+  font-size: 3rem; /* 48px */
+}
+.ac-hero .money--hero .money__minor {
+  font-size: 2rem;
+}
+.ac-hero__lines {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+.ac-hero__lines .ac-kv > :first-child {
+  font-size: var(--text-xs);
+  color: var(--on-slab-2);
+}
+.ac-hero__lines .ac-kv--total {
+  border-top-color: rgba(255, 255, 255, 0.16);
+}
+.ac-hero .ac-block {
+  border-top-color: rgba(255, 255, 255, 0.16);
+}
+.ac-hero .ac-eyebrow {
+  color: var(--on-slab-2);
+}
+.ac-hero .ac-note {
+  background: color-mix(in srgb, var(--brand-yellow) 22%, transparent);
+  color: var(--on-slab-1);
+}
+.ac-hero .ac-meter__track {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+/* No card escuro o título é um rótulo pequeno, o número é que manda. */
+.ac-hero-slab .slab__title {
+  font-family: inherit;
+  font-size: var(--text-xs);
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--on-slab-1);
+}
+
+/* Barra empilhada "peso de cada parte". */
+.ac-stack-bar {
+  display: flex;
+  gap: 4px;
+  height: 10px;
+}
+.ac-stack-bar > span {
+  border-radius: var(--r-pill);
+  min-width: 4px;
+}
+.ac-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2) var(--sp-4);
+  font-size: var(--text-2xs);
+}
+.ac-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.ac-legend i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+.ac-c-fin {
+  background: var(--series-1);
+}
+.ac-c-ill {
+  background: var(--series-4);
+}
+.ac-c-debt {
+  background: var(--status-critical, var(--delta-down));
+}
+
+/* Linhas de valor do Patrimônio (Composição, Empresa). */
+.ac-rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+.ac-rows .asset-row {
+  align-items: center;
+  font-size: var(--text-sm);
+}
+
+.ac-full-btn > .btn {
+  width: 100%;
+  justify-content: center;
+  border-radius: var(--r-pill);
+}
+
+/* ---- Celular (Etapa 9, 390) ----------------------------------------- */
+@media (max-width: 767px) {
+  .ac,
+  .ac-row,
+  .ac-cell {
+    gap: var(--sp-4);
+  }
+  .ac-row > .card,
+  .ac-row > .slab,
+  .ac-row > .ac-cell > .card {
+    padding: var(--sp-5);
+    border-radius: var(--r-card);
+  }
+  .ac-hide-mobile {
+    display: none;
+  }
+}
