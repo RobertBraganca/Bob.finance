@@ -26,7 +26,7 @@ Como revisar: `git log --oneline main..feat/nova-ui-redesign` e `npm.cmd run dev
 - "Base" → "Clientes" nos rótulos visíveis (rotas e chaves iguais).
 - Editar orçamento em modal de 720 px (lápis do detalhe e "⋯" das listas, com Duplicar e Excluir). Criação e link `/editar` seguem na página.
 - Não testado: salvar e excluir pelo modal de ponta a ponta.
-- Fora: "Salvar rascunho / Salvar e enviar" e −/+ de quantidade do Figma. Em ~865 px o título do orçamento some no painel lateral do negócio.
+- Fora: "Salvar rascunho / Salvar e enviar" e −/+ de quantidade do Figma. Título do orçamento no painel estreito: corrigido (valor desce para a segunda linha).
 
 ## Bloco 5 · Correções visuais (fc7e365)
 - Cards escuros do Diário e Patrimônio com `Money` e rótulos legíveis.
