@@ -146,12 +146,16 @@ export function DealSentVsApprovedChart({
   data,
   surface = 'paper',
   height = 240,
+  colors,
 }: {
   data: DealPeriodPoint[]
   surface?: Surface
   height?: number
+  /** Cores das duas séries; padrão, o par entrada/saída do tema. */
+  colors?: { sent: string; approved: string }
 }) {
-  const theme = themeFor(useEffectiveSurface(surface))
+  const base = themeFor(useEffectiveSurface(surface))
+  const theme = colors ? { ...base, income: colors.sent, expense: colors.approved } : base
   const hasData = data.some((d) => d.sentCents > 0 || d.approvedCents > 0)
 
   const Tip = makeTooltip<DealPeriodPoint>((point) => ({

@@ -2,35 +2,27 @@ import { useId, useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../lib/api'
 import { useAccounts, useMeta } from '../lib/store'
-import { currentPeriod, periodBounds, todayIso } from '../lib/period'
+import { periodBounds, todayIso } from '../lib/period'
+import { bps, centsToInput, date as fmtDate, money, parseMoneyInput, signedPoints } from '../lib/format'
 import {
-  bps,
-  centsToInput,
-  date as fmtDate,
-  money,
-  parseMoneyInput,
-} from '../lib/format'
-import {
-  Bento,
+  ActionMenu,
   Button,
   Card,
   ConfirmDeleteModal,
   EmptyState,
-  HeroFigure,
   Icon,
-  Meter,
   Modal,
-  PeriodNav,
+  Money,
+  Pill,
   Select,
   SkeletonLines,
-  Slab,
-  StatTile,
-  StatusBadge,
   TextInput,
   useToast,
   type AssumptionBag,
   type MeterState,
 } from '../components/ui'
+import { IvKpi } from './debt/EndividamentoParts'
+import { CmFigure, CmHeroKpi } from './comercial/painel/PainelParts'
 import {
   PartnerEvolutionChart,
   type PartnerEvolutionData,
@@ -127,14 +119,42 @@ function withdrawalState(platform: PlatformRow): { state: MeterState; label: str
   return { state: 'at_risk', label: closeToMinimum ? 'Quase no mínimo' : 'Abaixo do mínimo' }
 }
 
+/** "novembro" a partir de "2026-11". */
+function monthName(period: string): string {
+  const [y, m] = period.split('-').map(Number)
+  return new Date(y ?? 2000, (m ?? 1) - 1, 15).toLocaleDateString('pt-BR', { month: 'long' })
+}
+
+function previousPeriod(period: string): string {
+  const [y, m] = period.split('-').map(Number)
+  const d = new Date(y ?? 2000, (m ?? 1) - 2, 15)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
+}
+
+/** "a, b e c" */
+function joinPt(items: string[]): string {
+  if (items.length <= 1) return items[0] ?? ''
+  return `${items.slice(0, -1).join(', ')} e ${items[items.length - 1]}`
+}
+
 /**
- * Aba Parceiros de Comercial (docs/specs/tarefas-comercial-contador, fase 2): era
- * a página "Receita de parceiros"; agora mora em Comercial, ao lado de Negócios e
- * Clientes. O botão de cadastrar plataforma fica no cabeçalho de Comercial.
+ * Aba Parceiros de Comercial (docs/specs/tarefas-comercial-contador, fase 2),
+ * no layout da Etapa 6 do Figma: linha de números com o acumulado no card
+ * escuro, plataformas ao lado da representatividade e a evolução embaixo. O
+ * mês e o botão de cadastrar plataforma ficam no contexto de Comercial.
  */
-export function PartnersTab({ adding, onAdd, onCloseAdding }: { adding: boolean; onAdd: () => void; onCloseAdding: () => void }) {
+export function PartnersTab({
+  period,
+  adding,
+  onAdd,
+  onCloseAdding,
+}: {
+  period: string
+  adding: boolean
+  onAdd: () => void
+  onCloseAdding: () => void
+}) {
   const meta = useMeta()
-  const [period, setPeriod] = useState(() => currentPeriod())
   const [editing, setEditing] = useState<PlatformRow | null>(null)
   const [addingCommission, setAddingCommission] = useState<PlatformRow | null>(null)
   const [withdrawing, setWithdrawing] = useState<PlatformRow | null>(null)
@@ -157,85 +177,55 @@ export function PartnersTab({ adding, onAdd, onCloseAdding }: { adding: boolean;
   const data = overview.data
   const platforms = data?.platforms ?? []
   const rep = data?.representativeness
+  const ready = platforms.filter((p) => p.readyToWithdraw && p.balanceCents > 0)
+  const readyCents = ready.reduce((sum, p) => sum + p.balanceCents, 0)
+  const below = platforms.filter((p) => p.minWithdrawalCents > 0 && p.balanceCents < p.minWithdrawalCents)
+  const nearest = [...below].sort((x, y) => x.missingCents - y.missingCents).slice(0, 2)
+  const byBalance = [...platforms].filter((p) => p.balanceCents > 0).sort((x, y) => y.balanceCents - x.balanceCents)
+  const topBalance = byBalance.slice(0, 2)
+  const restBalance = platforms.filter((p) => !topBalance.includes(p))
+  const restCents = restBalance.reduce((sum, p) => sum + p.balanceCents, 0)
+  const total = data?.totalBalanceCents ?? 0
+  const prevMonth = monthName(previousPeriod(period))
+  // Se o que já pode ser sacado entrar neste mês: entra nas duas pontas (é receita do mês também).
+  const projectedBps =
+    rep && readyCents > 0 && rep.totalIncomeCents + readyCents > 0
+      ? Math.round(((rep.partnerIncomeCents + readyCents) / (rep.totalIncomeCents + readyCents)) * 10_000)
+      : null
 
   return (
     <>
-      <div className="stack stack--loose">
-        <div className="row" style={{ justifyContent: 'flex-end' }}>
-          <PeriodNav period={period} onChange={setPeriod} />
+      <div className="ac cm-partners">
+        <div className="ac-row ac-row--four ac-row--stats">
+          <CmHeroKpi
+            label="Acumulado nas plataformas"
+            value={data ? <Money cents={data.totalBalanceCents} size="hero" /> : <SkeletonLines lines={1} />}
+            meta={data && platforms.length > 0 ? <Pill>{`${ready.length} de ${platforms.length} ${ready.length === 1 ? 'pronta' : 'prontas'} para saque`}</Pill> : undefined}
+            foot={data ? (platforms.length === 0 ? 'nenhuma plataforma cadastrada' : 'comissões lançadas menos saques já feitos') : undefined}
+          />
+          <IvKpi
+            label="Pronto para saque"
+            value={data ? <Money cents={readyCents} size="hero" /> : '-'}
+            meta={ready.length > 0 ? <Pill tone="good">pode sacar</Pill> : undefined}
+            foot={
+              ready.length > 0
+                ? `${joinPt(ready.map((p) => p.name))}, acima do mínimo${ready.length === 1 && ready[0]!.minWithdrawalCents > 0 ? ` de ${money(ready[0]!.minWithdrawalCents)}` : ''}`
+                : 'nenhuma plataforma no mínimo de saque'
+            }
+          />
+          <IvKpi label="Sacado no mês" value={rep ? <Money cents={rep.partnerIncomeCents} size="hero" /> : '-'} foot="entrou em conta, conta como receita" />
+          <IvKpi
+            label="Comissões lançadas no mês"
+            value={data ? <Money cents={data.earnedInRangeCents} size="hero" /> : '-'}
+            foot="competência, ainda não é receita"
+          />
         </div>
-        <Bento>
-          <Slab span={6} accent>
-            <HeroFigure
-              label="Acumulado nas plataformas"
-              value={data ? money(data.totalBalanceCents) : '-'}
-            >
-              <div className="stack stack--tight" style={{ marginTop: 'var(--sp-4)' }}>
-                {!data ? (
-                  <SkeletonLines lines={3} />
-                ) : platforms.length === 0 ? (
-                  <span style={{ fontSize: 'var(--text-xs)', color: 'var(--on-slab-2)' }}>
-                    Nenhuma plataforma cadastrada ainda.
-                  </span>
-                ) : (
-                  platforms.map((platform) => (
-                    <HeroLine
-                      key={platform.id}
-                      label={platform.name}
-                      value={money(platform.balanceCents)}
-                    />
-                  ))
-                )}
-              </div>
-            </HeroFigure>
-          </Slab>
 
+        <div className="ac-row ac-row--wide">
           <Card
-            span={6}
-            title="Representatividade"
-            subtitle="Quanto da receita do mês veio de parceiros"
-            assumptions={data?.assumptions}
-          >
-            {!rep ? (
-              <SkeletonLines lines={4} />
-            ) : (
-              <div className="card__fill card__fill--spread">
-                <StatTile
-                  label="Participação na receita do mês"
-                  value={rep.shareBps === null ? 'sem receita no mês' : bps(rep.shareBps)}
-                  large
-                  delta={rep.deltaPoints}
-                  deltaUnit="points"
-                  deltaLabel="vs mês anterior"
-                  foot={
-                    rep.previousShareBps !== null ? (
-                      <span className="muted" style={{ fontSize: 'var(--text-2xs)' }}>
-                        mês anterior: {bps(rep.previousShareBps)}
-                      </span>
-                    ) : null
-                  }
-                />
-                <div className="stack stack--tight">
-                  <KeyLine
-                    label="Sacado no mês"
-                    value={money(rep.partnerIncomeCents)}
-                    hint="entrou em conta, conta como receita"
-                  />
-                  <KeyLine label="Receita total do mês" value={money(rep.totalIncomeCents)} />
-                  <KeyLine
-                    label="Comissões lançadas no mês"
-                    value={money(data.earnedInRangeCents)}
-                    hint="competência, ainda não é receita"
-                  />
-                </div>
-              </div>
-            )}
-          </Card>
-
-          <Card
-            span={12}
             title="Plataformas"
             subtitle="Saldo de cada parceiro contra o mínimo de saque"
+            actions={below.length > 0 ? <Pill tone="warning">{`${below.length} abaixo do mínimo`}</Pill> : undefined}
           >
             {overview.isLoading ? (
               <SkeletonLines lines={6} />
@@ -251,7 +241,7 @@ export function PartnersTab({ adding, onAdd, onCloseAdding }: { adding: boolean;
                 }
               />
             ) : (
-              <div className="stack stack--loose">
+              <ul className="cm-platforms">
                 {platforms.map((platform) => (
                   <PlatformLine
                     key={platform.id}
@@ -262,65 +252,112 @@ export function PartnersTab({ adding, onAdd, onCloseAdding }: { adding: boolean;
                     onHistory={() => setHistory(platform)}
                   />
                 ))}
-              </div>
+              </ul>
             )}
           </Card>
 
-          <Card
-            span={12}
-            title="Evolução"
-            subtitle="Saldo acumulado por plataforma, últimos 12 meses"
-            assumptions={evolution.data?.assumptions}
-          >
-            <PartnerEvolutionChart
-              data={{ points: evolution.data?.points ?? [], platforms: evolution.data?.platforms ?? [] }}
-              surface="paper"
-            />
+          <Card title="Representatividade" subtitle="Quanto da receita do mês veio de parceiros" assumptions={data?.assumptions}>
+            {!rep ? (
+              <SkeletonLines lines={4} />
+            ) : (
+              <div className="cm-rep">
+                <div className="cm-rep__share">
+                  <p className="cm-rep__big">
+                    <CmFigure tone={rep.shareBps === null ? 'muted' : undefined}>{rep.shareBps === null ? 'sem receita' : bps(rep.shareBps)}</CmFigure>
+                    <span>da receita do mês</span>
+                  </p>
+                  {rep.deltaPoints !== null && (
+                    <Pill tone={rep.deltaPoints > 0 ? 'good' : rep.deltaPoints < 0 ? 'critical' : 'neutral'}>
+                      {`${signedPoints(rep.deltaPoints)} vs. ${prevMonth}${rep.previousShareBps !== null ? ` (${bps(rep.previousShareBps)})` : ''}`}
+                    </Pill>
+                  )}
+                </div>
+                <div className="cm-kvs">
+                  <KeyLine label="Receita total do mês" value={money(rep.totalIncomeCents)} />
+                  <KeyLine label="Sacado no mês" value={money(rep.partnerIncomeCents)} hint="entrou em conta" />
+                  <KeyLine label="Comissões lançadas" value={money(data.earnedInRangeCents)} hint="competência" />
+                </div>
+                {projectedBps !== null && (
+                  <div className="ac-block">
+                    <span className="ac-eyebrow">Se o saque pronto entrar</span>
+                    <span className="ac-kv">
+                      <span>Parceiros na receita do mês</span>
+                      <strong className="tabular">{bps(projectedBps)}</strong>
+                    </span>
+                    <span className="iv-bar cm-rep__bar" role="img" aria-label={`${bps(projectedBps)} da receita do mês`}>
+                      <span style={{ width: `${Math.min(100, projectedBps / 100)}%` }} />
+                    </span>
+                    <span className="cm-rep__hint">
+                      {money(readyCents)} {ready.length === 1 ? `da ${ready[0]!.name}` : 'das plataformas prontas'} somados aos {money(rep.totalIncomeCents)} de receita.
+                    </span>
+                  </div>
+                )}
+                {nearest.length > 0 && (
+                  <div className="ac-block">
+                    <span className="ac-eyebrow">Perto do mínimo de saque</span>
+                    {nearest.map((p) => (
+                      <span key={p.id} className="ac-kv">
+                        <span>{p.name}</span>
+                        <span className="tabular">faltam {money(p.missingCents)}</span>
+                      </span>
+                    ))}
+                  </div>
+                )}
+                {total > 0 && (
+                  <div className="ac-block">
+                    <span className="ac-eyebrow">Acumulado por plataforma</span>
+                    {topBalance.map((p, i) => (
+                      <span key={p.id} className="ac-kv">
+                        <span>{p.name}</span>
+                        <strong className={`tabular${i === 0 ? ' cm-accent' : ''}`}>
+                          {money(p.balanceCents)} · {bps(Math.round((p.balanceCents / total) * 10_000))}
+                        </strong>
+                      </span>
+                    ))}
+                    {restBalance.length > 0 && (
+                      <span className="ac-kv">
+                        <span>{restBalance.length === 1 ? restBalance[0]!.name : `Outras ${restBalance.length}`}</span>
+                        <span className="tabular">{money(restCents)}</span>
+                      </span>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
           </Card>
-        </Bento>
+        </div>
+
+        <Card title="Evolução" subtitle="Saldo acumulado por plataforma, últimos 12 meses" assumptions={evolution.data?.assumptions}>
+          <PartnerEvolutionChart data={{ points: evolution.data?.points ?? [], platforms: evolution.data?.platforms ?? [] }} surface="paper" />
+        </Card>
       </div>
 
       {adding && <PlatformModal onClose={onCloseAdding} />}
       {editing && <PlatformModal platform={editing} onClose={() => setEditing(null)} />}
-      {addingCommission && (
-        <CommissionModal platform={addingCommission} onClose={() => setAddingCommission(null)} />
-      )}
+      {addingCommission && <CommissionModal platform={addingCommission} onClose={() => setAddingCommission(null)} />}
       {withdrawing && <WithdrawModal platform={withdrawing} onClose={() => setWithdrawing(null)} />}
       {history && <HistoryModal platform={history} onClose={() => setHistory(null)} />}
     </>
   )
 }
 
-/** Uma linha da lista lateral do hero — mesmo desenho do card de Patrimônio. */
-function HeroLine({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="row row--between" style={{ gap: 'var(--sp-3)' }}>
-      <span style={{ fontSize: 'var(--text-xs)', color: 'var(--on-slab-2)' }}>{label}</span>
-      <span className="tabular" style={{ fontSize: 'var(--text-sm)', color: 'var(--on-slab-1)' }}>
-        {value}
-      </span>
-    </div>
-  )
-}
-
 function KeyLine({ label, value, hint }: { label: string; value: string; hint?: string }) {
   return (
-    <div className="row row--between" style={{ gap: 'var(--sp-3)' }}>
-      <span className="stack stack--tight" style={{ gap: 0, minWidth: 0 }}>
-        <span style={{ fontSize: 'var(--text-xs)' }}>{label}</span>
-        {hint && (
-          <span className="muted" style={{ fontSize: 'var(--text-2xs)' }}>
-            {hint}
-          </span>
-        )}
+    <div className="cm-kv">
+      <span className="cm-kv__label">
+        <span>{label}</span>
+        {hint && <span className="cm-kv__hint">{hint}</span>}
       </span>
-      <span className="tabular" style={{ fontSize: 'var(--text-sm)' }}>
-        {value}
-      </span>
+      <strong className="tabular">{value}</strong>
     </div>
   )
 }
 
+/**
+ * Uma plataforma: nome com o selo, barra até o mínimo e a linha de apoio à
+ * esquerda; saldo, Comissão, Sacar e o "⋯" (comissões lançadas, editar) à
+ * direita. No celular o bloco da direita desce inteiro para baixo da barra.
+ */
 function PlatformLine({
   platform,
   onCommission,
@@ -336,67 +373,56 @@ function PlatformLine({
 }) {
   const { state, label } = withdrawalState(platform)
   const hasMinimum = platform.minWithdrawalCents > 0
+  const tone = state === 'met' ? 'good' : state === 'at_risk' ? 'warning' : 'neutral'
 
   return (
-    <div className="stack stack--tight">
-      <div className="row row--between row--wrap" style={{ gap: 'var(--sp-3)' }}>
-        <span className="row" style={{ gap: 'var(--sp-2)', minWidth: 0 }}>
-          <strong className="truncate" style={{ fontSize: 'var(--text-sm)' }}>
-            {platform.name}
-          </strong>
-          <StatusBadge state={state} label={label} />
+    <li className="cm-platform">
+      <span className="cm-platform__main">
+        <span className="cm-platform__name">
+          <strong className="truncate">{platform.name}</strong>
+          <Pill tone={tone}>{label.toLowerCase()}</Pill>
         </span>
-        {/* Saldo e ações quebram uma em relação à outra (`row--wrap`), mas o
-            grupo de botões é ATÔMICO (`row`, que é nowrap): em 375px o
-            saldo mais as quatro ações não cabem numa linha, e deixar tudo
-            quebrar livremente largava um botão de ícone sozinho na segunda
-            linha. Assim o desktop segue numa linha só e o mobile desce o
-            bloco inteiro de botões de uma vez (medido em 03/09/2026). */}
-        <span className="row row--wrap" style={{ gap: 'var(--sp-2)', justifyContent: 'flex-end' }}>
-          <span className="tabular" style={{ fontSize: 'var(--text-sm)' }}>
-            {money(platform.balanceCents)}
-            {hasMinimum && (
-              <span className="muted"> de {money(platform.minWithdrawalCents)}</span>
-            )}
+        {/* Sem mínimo não existe progresso a desenhar: uma barra cheia ou
+            vazia aqui afirmaria um alvo que ninguém configurou. */}
+        {hasMinimum && (
+          <span className={`cm-bar cm-bar--${tone}`} role="img" aria-label={`Progresso até o mínimo: ${bps(platform.progressBps ?? 0, 0)}`}>
+            <span style={{ width: `${Math.min(100, (platform.progressBps ?? 0) / 100)}%` }} />
           </span>
-          <span className="row" style={{ gap: 'var(--sp-2)' }}>
-            <Button size="sm" icon="plus" onClick={onCommission} title="Registrar comissão">
-              Comissão
-            </Button>
-            <Button
-              size="sm"
-              variant={platform.readyToWithdraw ? 'primary' : 'ghost'}
-              icon="arrowDownLeft"
-              onClick={onWithdraw}
-              disabled={platform.balanceCents <= 0}
-              title={
-                platform.balanceCents <= 0
-                  ? 'sem saldo acumulado para sacar'
-                  : 'Registrar saque para uma conta'
-              }
-            >
-              Sacar
-            </Button>
-            <Button size="sm" icon="list" onClick={onHistory} title="Comissões lançadas" />
-            <Button size="sm" icon="settings" onClick={onEdit} title="Editar plataforma" />
-          </span>
+        )}
+        <span className="cm-platform__meta">
+          {hasMinimum ? (platform.missingCents > 0 ? `faltam ${money(platform.missingCents)}` : 'mínimo atingido') : 'sem mínimo de saque'}
+          {platform.lastCommissionOn && ` · última comissão em ${fmtDate(platform.lastCommissionOn)}`}
+          {platform.withdrawnCents > 0 && ` · ${money(platform.withdrawnCents)} já sacados`}
         </span>
-      </div>
-
-      {/* Sem mínimo não existe progresso a desenhar: uma barra cheia ou
-          vazia aqui afirmaria um alvo que ninguém configurou. */}
-      {hasMinimum && <Meter label="Progresso até o mínimo" usedBps={platform.progressBps ?? 0} state={state} />}
-
-      <span className="muted" style={{ fontSize: 'var(--text-2xs)' }}>
-        {hasMinimum
-          ? platform.missingCents > 0
-            ? `faltam ${money(platform.missingCents)} para o mínimo`
-            : 'mínimo atingido, pode sacar'
-          : 'sem mínimo de saque configurado'}
-        {platform.lastCommissionOn && ` · última comissão em ${fmtDate(platform.lastCommissionOn)}`}
-        {platform.withdrawnCents > 0 && ` · ${money(platform.withdrawnCents)} já sacados`}
       </span>
-    </div>
+      <span className="cm-platform__end">
+        <span className="cm-platform__value">
+          <strong className={`tabular${platform.readyToWithdraw ? ' cm-good' : ''}`}>{money(platform.balanceCents)}</strong>
+          {hasMinimum && <span>de {money(platform.minWithdrawalCents)}</span>}
+        </span>
+        <span className="cm-platform__actions">
+          <Button size="sm" onClick={onCommission} title="Registrar comissão">
+            Comissão
+          </Button>
+          <Button
+            size="sm"
+            variant={platform.readyToWithdraw ? 'primary' : 'quiet'}
+            onClick={onWithdraw}
+            disabled={platform.balanceCents <= 0}
+            title={platform.balanceCents <= 0 ? 'sem saldo acumulado para sacar' : 'Registrar saque para uma conta'}
+          >
+            Sacar
+          </Button>
+          <ActionMenu
+            itemName={platform.name}
+            items={[
+              { label: 'Editar plataforma', icon: 'pencil', onSelect: onEdit },
+              { label: 'Comissões lançadas', icon: 'list', onSelect: onHistory },
+            ]}
+          />
+        </span>
+      </span>
+    </li>
   )
 }
 

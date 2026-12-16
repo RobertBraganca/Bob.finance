@@ -1155,3 +1155,763 @@ button.cx-pill {
   list-style: none;
   font-size: var(--text-sm);
 }
+
+/* ==================================================================
+   Etapa 6 (Comercial) do redesign. Figma: "Redesign · Etapa 6
+   (Comercial)" (Painel, Parceiros) e "Etapa 10 (Abas)" (Negócios,
+   Clientes, Serviços, Parâmetros) em 1440; "Etapa 9" em 390. Usa as
+   peças das etapas anteriores (.ac-row, .ac-eyebrow, .pl-kpi, .iv-kpi,
+   .iv-bar, .lc-tabs, .pl-alert) e acrescenta as do Comercial (.cm-*).
+   ================================================================== */
+
+.cm .card__title {
+  font-size: var(--text-lg);
+}
+.cm .card:not(.card--flush) {
+  padding: var(--sp-6);
+}
+.cm .card {
+  border-radius: 20px;
+}
+.cm .tab-panel {
+  min-width: 0;
+}
+/* As listas do Comercial ocupam o card inteiro (Figma): sem o teto de 420 px com rolagem por dentro. */
+.cm .card > .table-wrap {
+  max-height: none;
+}
+.cm-tabs {
+  max-width: 100%;
+}
+
+/* Número que não é dinheiro (contagem, percentual), no tamanho do Money herói. */
+.cm-figure {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 2.25rem;
+  line-height: 1.05;
+  font-variant-numeric: tabular-nums;
+}
+.cm-figure--muted {
+  font-size: var(--text-xl);
+  color: var(--ink-3);
+}
+.cm-compact {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: var(--text-2xl);
+  line-height: 1.05;
+  font-variant-numeric: tabular-nums;
+}
+.cm-amber {
+  color: var(--status-warning);
+}
+.cm-good {
+  color: var(--delta-up);
+}
+.cm-accent {
+  color: var(--series-4);
+}
+.cm-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+/* ---- Painel: funil (4) + valor por estágio (8) ---------------------- */
+@media (min-width: 1024px) {
+  .ac-row.cm-row--funnel {
+    grid-template-columns: minmax(0, 4fr) minmax(0, 8fr);
+  }
+}
+.cm-funnel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  margin: var(--sp-2) 0 var(--sp-4);
+  padding: 0;
+  list-style: none;
+}
+.cm-funnel__row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.cm-funnel__head {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  font-size: var(--text-sm);
+  font-weight: 500;
+}
+.cm-funnel__head strong {
+  font-family: var(--font-display);
+  font-size: var(--text-lg);
+  font-weight: 600;
+}
+.cm-funnel__track {
+  display: block;
+  height: 24px;
+  border-radius: 6px;
+  background: var(--surface-muted);
+  overflow: hidden;
+}
+.cm-funnel__track > span {
+  display: block;
+  height: 100%;
+  border-radius: 6px;
+  background: var(--neutral-mark);
+}
+.cm-funnel__track > span.is-good {
+  background: var(--series-3-slab);
+}
+.cm-funnel__note {
+  font-size: var(--text-2xs);
+  color: var(--ink-3);
+}
+
+.cm-stages {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+.cm-stages__total {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-2);
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--ink-3);
+}
+.cm-stack {
+  display: flex;
+  gap: 3px;
+  height: 20px;
+}
+.cm-stack > span {
+  flex-basis: 0;
+  min-width: 6px;
+  border-radius: 4px;
+}
+.cm-stages__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cm-stages__list li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto minmax(110px, auto);
+  align-items: center;
+  gap: var(--sp-3);
+  padding: 10px 0;
+  font-size: var(--text-sm);
+}
+.cm-stages__list li + li {
+  border-top: 1px solid var(--hairline);
+}
+.cm-stages__name {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.cm-stages__count {
+  font-size: var(--text-2xs);
+  color: var(--ink-3);
+}
+.cm-stages__share {
+  color: var(--ink-3);
+}
+.cm-stages__list strong {
+  text-align: right;
+  font-weight: 600;
+}
+
+/* ---- Seções fora de card (Maiores clientes, Serviços) --------------- */
+.cm-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+.cm-section__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  padding: var(--sp-2) var(--sp-1) 0;
+}
+.cm-cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-6);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+@media (min-width: 1024px) {
+  .cm-cards--three {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .cm-cards--five {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (min-width: 1280px) {
+  .cm-cards--five {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}
+.cm-bar {
+  display: block;
+  width: 100%;
+  height: 6px;
+  border-radius: var(--r-pill);
+  background: var(--surface-muted);
+  overflow: hidden;
+}
+.cm-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--series-3-slab);
+}
+.cm-bar--lead > span {
+  background: var(--series-1);
+}
+.cm-service .cm-bar:not(.cm-bar--lead) > span {
+  background: var(--neutral-mark);
+}
+.cm-bar--warning > span {
+  background: var(--ink-1);
+}
+.cm-bar--neutral > span {
+  background: var(--neutral-mark);
+}
+.on-slab .cm-bar {
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.cm-rank {
+  min-width: 0;
+  border-radius: 20px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+}
+.cm-rank.cm-rank--lead {
+  border-color: transparent;
+  background: var(--slab-accent-bg);
+  color: var(--on-slab-1);
+}
+.cm-rank__open {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  width: 100%;
+  height: 100%;
+  padding: var(--sp-5);
+  border: 0;
+  border-radius: inherit;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.cm-rank__open:hover {
+  background: var(--surface-hover);
+}
+.cm-rank--lead .cm-rank__open:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+.cm-rank__open:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.cm-rank__top {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+.cm-rank__avatar {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--surface-muted);
+  font-size: var(--text-2xs);
+  font-weight: 600;
+}
+.cm-rank--lead .cm-rank__avatar {
+  background: rgba(255, 255, 255, 0.14);
+}
+.cm-rank__pos {
+  font-size: var(--text-2xs);
+  color: var(--ink-3);
+}
+.cm-rank__name,
+.cm-service__name {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  text-transform: uppercase;
+  overflow-wrap: anywhere;
+}
+.cm-service__name {
+  text-transform: none;
+}
+.cm-rank__meta,
+.cm-service__meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  font-size: var(--text-2xs);
+  color: var(--ink-3);
+}
+.cm-service__meta {
+  flex-direction: row;
+  align-items: center;
+  gap: var(--sp-2);
+}
+.cm-rank--lead .cm-rank__pos,
+.cm-rank--lead .cm-rank__foot {
+  color: var(--on-slab-2);
+}
+.cm-rank .money--hero .money__major,
+.cm-service .money--hero .money__major {
+  font-size: 1.75rem;
+}
+.cm-rank .money--hero .money__minor,
+.cm-service .money--hero .money__minor {
+  font-size: 1.125rem;
+}
+.cm-service {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+/* ---- Barra de ferramentas das listas (Negócios, Clientes, Serviços) - */
+.cm-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2) var(--sp-3);
+  margin-bottom: var(--sp-4);
+}
+.cm-toolbar__end {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  margin-left: auto;
+}
+.cm-toolbar__search {
+  width: 220px;
+}
+.cm-deals .cx-pills {
+  margin-bottom: var(--sp-4);
+}
+.cm-deals .cx-strip {
+  margin-bottom: var(--sp-4);
+}
+.cm-deals .cx-board {
+  margin-top: 0;
+}
+.cm-alert {
+  margin: var(--sp-4) 0 0;
+}
+.cm-closed .card__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--sp-3);
+}
+.cm-closed .table-wrap {
+  padding: var(--sp-3) var(--sp-6) var(--sp-4);
+}
+
+.cm-table th {
+  white-space: nowrap;
+}
+.cm-table .cx-row__title {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+.cm-table .cx-row__sub {
+  display: block;
+}
+.cm-table .action-menu__btn {
+  position: relative;
+}
+
+.cm-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cm-list > .list-row + .list-row {
+  border-top: 1px solid var(--hairline);
+}
+.cm-foot {
+  margin: var(--sp-3) 0 0;
+  font-size: var(--text-xs);
+  color: var(--ink-3);
+}
+.cm-foot--row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  padding-top: var(--sp-3);
+  border-top: 1px solid var(--hairline);
+}
+
+/* Ciclo de vida em pílulas que ligam e desligam (Clientes). */
+.cm-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  margin-bottom: var(--sp-3);
+}
+.cm-chip {
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: var(--r-pill);
+  font: inherit;
+  font-size: var(--text-2xs);
+  font-weight: 600;
+  cursor: pointer;
+}
+.cm-chip--good {
+  background: color-mix(in srgb, var(--status-good) 14%, transparent);
+  color: var(--status-good);
+}
+.cm-chip--warning {
+  background: color-mix(in srgb, var(--status-warning) 14%, transparent);
+  color: var(--status-warning);
+}
+.cm-chip--info {
+  background: color-mix(in srgb, var(--series-1) 14%, transparent);
+  color: var(--seq-500);
+}
+.cm-chip--neutral,
+.cm-chip--critical {
+  background: var(--surface-muted);
+  color: var(--ink-3);
+}
+.cm-chip.is-active {
+  border-color: currentColor;
+}
+.cm-chip:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.cm-orphans {
+  display: flex;
+  flex-direction: column;
+}
+
+/* ---- Parceiros ----------------------------------------------------- */
+.cm-context-partners {
+  align-items: center;
+}
+.cm-platforms {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cm-platform {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-4);
+  padding: var(--sp-3) 0;
+}
+.cm-platform + .cm-platform {
+  border-top: 1px solid var(--hairline);
+}
+.cm-platform__main {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+}
+.cm-platform__name {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-width: 0;
+  font-size: var(--text-sm);
+}
+.cm-platform__name strong {
+  font-weight: 600;
+}
+.cm-platform__meta {
+  font-size: var(--text-2xs);
+  color: var(--ink-3);
+}
+.cm-platform__end {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  flex: none;
+}
+.cm-platform__value {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  min-width: 96px;
+  font-size: var(--text-sm);
+}
+.cm-platform__value strong {
+  font-weight: 600;
+}
+.cm-platform__value span {
+  font-size: var(--text-2xs);
+  color: var(--ink-3);
+}
+.cm-platform__actions {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+}
+
+.cm-rep {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+}
+.cm-rep__share {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--sp-2);
+}
+.cm-rep__big {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-2);
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--ink-3);
+}
+.cm-rep__bar > span {
+  background: var(--series-4);
+}
+.cm-rep__hint {
+  font-size: var(--text-2xs);
+  color: var(--ink-3);
+}
+.cm-kvs {
+  display: flex;
+  flex-direction: column;
+}
+.cm-kv {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  padding: 10px 0;
+  font-size: var(--text-sm);
+}
+.cm-kv + .cm-kv {
+  border-top: 1px solid var(--hairline);
+}
+.cm-kv__label {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.cm-kv__hint {
+  font-size: var(--text-2xs);
+  color: var(--ink-3);
+}
+.cm-kv strong {
+  font-weight: 600;
+}
+
+/* ---- Parâmetros ---------------------------------------------------- */
+.cm-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-3);
+}
+.cm-computed {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  padding: var(--sp-3) var(--sp-4);
+  border-radius: var(--r-xl);
+  background: var(--surface-muted);
+  font-size: var(--text-sm);
+}
+.cm-mults {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-5);
+}
+.cm-mults__group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+}
+.cm-mult {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: var(--r-pill);
+  background: var(--ink-1);
+  color: var(--paper);
+  font-size: var(--text-2xs);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.cm-mult--neutral {
+  background: var(--surface-muted);
+  color: var(--ink-3);
+}
+.cm-inactive .list-row__title,
+.cm-inactive .cm-mult {
+  opacity: 0.55;
+}
+
+/* ---- Celular (Etapa 9, 390) ----------------------------------------- */
+@media (max-width: 767px) {
+  /* Seis seções não cabem numa trilha: a trilha rola na horizontal. */
+  .cm .cm-tabs {
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .cm .cm-tabs .lc-tabs__btn {
+    flex: none;
+  }
+  .cm .card:not(.card--flush) {
+    padding: var(--sp-5);
+  }
+  .cm .card {
+    border-radius: var(--r-card);
+  }
+  .cm .pl-kpi__value .money--hero .money__major,
+  .cm .cm-figure {
+    font-size: 1.75rem;
+  }
+  .cm .pl-kpi__value .money--hero .money__minor {
+    font-size: var(--text-lg);
+  }
+  .cm-stages__list li {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+  .cm-stages__share {
+    display: none;
+  }
+  .cm-cards {
+    gap: var(--sp-3);
+  }
+  .cm-rank__open {
+    padding: var(--sp-4);
+  }
+  .cm-section__head {
+    align-items: flex-start;
+  }
+  .cm-toolbar > .segmented,
+  .cm-toolbar__end,
+  .cm-toolbar__search {
+    width: 100%;
+  }
+  .cm-toolbar > .segmented {
+    overflow-x: auto;
+  }
+  .cm-toolbar__end {
+    flex-wrap: wrap;
+    margin-left: 0;
+  }
+  .cm-toolbar__end > .btn {
+    flex: 1;
+    justify-content: center;
+  }
+  .cm-toolbar__end > .segmented {
+    flex: 1 1 100%;
+  }
+  .cm-closed .card__head {
+    flex-direction: column;
+    padding: var(--sp-5) var(--sp-5) 0 !important;
+  }
+  .cm-closed .cm-list {
+    padding: var(--sp-2) var(--sp-5) var(--sp-3);
+  }
+  .cm-platform {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--sp-2);
+  }
+  .cm-platform__end {
+    justify-content: space-between;
+  }
+  .cm-platform__value {
+    align-items: flex-start;
+  }
+  .cm-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .cm-context-partners {
+    flex-wrap: wrap;
+  }
+}
+
+/* Catálogo: a coluna do serviço fica com o que sobra e o resumo corta com
+   reticências, em vez de empurrar "Última venda" para fora do card. */
+.cm-services .cm-table td:first-child {
+  width: 100%;
+  max-width: 0;
+}
+.cm-services .cm-table td:not(:first-child) {
+  white-space: nowrap;
+}
+.cm-service__meta {
+  flex-wrap: wrap;
+}
+.cm-service__meta > span:first-child {
+  white-space: nowrap;
+}
+@media (max-width: 767px) {
+  /* Calcular preço vira só o ícone no celular: não estica como o botão principal. */
+  .cm-toolbar__end > .btn:has(.label-desktop) {
+    flex: none;
+  }
+}
+@media (max-width: 767px) {
+  .cm-context-partners > :first-child {
+    flex: 1 1 100%;
+    justify-content: space-between;
+  }
+}
+
+/* Fichas (negócio, empresa, pessoa): sem frame próprio no Figma. Ficam com o
+   raio e o respiro dos cards do redesign; o desenho interno continua. */
+.cx-panel:not(.cx-panel--flush),
+.cx-hero {
+  border-radius: 20px;
+}
+.cx-panel:not(.cx-panel--flush) {
+  padding: var(--sp-5) var(--sp-6);
+}
+.cx-panel--flush {
+  border-radius: 20px;
+}
+@media (max-width: 767px) {
+  .cx-panel:not(.cx-panel--flush),
+  .cx-hero,
+  .cx-panel--flush {
+    border-radius: var(--r-card);
+  }
+  .cx-panel:not(.cx-panel--flush) {
+    padding: var(--sp-5);
+  }
+}
