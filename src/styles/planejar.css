@@ -1,0 +1,624 @@
+/* ==================================================================
+   Etapa 4 (Planejar): Orçamento e Compras.
+   Figma: "Redesign · Etapa 4 (Planejar)" em 1440, "Etapa 9" em 390 e
+   "Etapa 10" (abas de Compras). Usa as peças da Etapa 2 (`.ac`,
+   `.ac-row`, `.ac-kv`, `.ac-eyebrow`) e os componentes do bloco 1.
+   ================================================================== */
+
+.pl-context-actions {
+  display: flex;
+  gap: var(--sp-2);
+  margin-left: auto;
+}
+
+.pl .card__title,
+.gr .card__title {
+  font-size: var(--text-lg);
+}
+
+/* ---- Barra fina de consumo ----------------------------------------- */
+.pl-bar {
+  display: block;
+  height: 6px;
+  border-radius: var(--r-pill);
+  background: var(--surface-muted);
+  overflow: hidden;
+}
+.pl-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+}
+.pl-over {
+  color: var(--delta-down);
+  font-weight: 600;
+}
+.pl-num {
+  text-align: right;
+  justify-self: end;
+  font-variant-numeric: tabular-nums;
+}
+.pl-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--ink-1);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+/* "Editar" escrito e sublinhado, no card estreito (§5.1). */
+.pl-edit-link {
+  align-self: flex-start;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: var(--text-sm);
+  color: var(--ink-2);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.pl-edit-link:focus-visible,
+.pl-link:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+/* ---- Linha de números (4 cards; o primeiro é o card escuro) ------- */
+.pl-kpi {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  border-radius: 20px;
+}
+.pl-kpi__label {
+  font-size: var(--text-sm);
+  color: var(--ink-2);
+}
+/* No card escuro o título é um rótulo pequeno, o número é que manda. */
+.pl-kpi--hero .slab__title {
+  font-family: inherit;
+  font-size: var(--text-sm);
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--on-slab-2);
+}
+.pl-kpi--hero .slab__head {
+  margin: 0;
+}
+.pl-kpi__value .money--hero .money__major,
+.pl-goal__value .money--hero .money__major {
+  font-size: 2.25rem;
+}
+.pl-kpi__value .money--hero .money__minor,
+.pl-goal__value .money--hero .money__minor {
+  font-size: 1.375rem;
+}
+.pl-kpi__none,
+.pl-kpi__index {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 2.25rem;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+.pl-kpi__none {
+  font-size: var(--text-xl);
+  color: var(--ink-3);
+}
+.pl-kpi__meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--sp-1);
+}
+.pl-kpi__foot {
+  font-size: var(--text-xs);
+  color: var(--ink-3);
+}
+.pl-kpi--hero .pl-kpi__foot {
+  color: var(--on-slab-2);
+}
+.on-slab .pill--neutral {
+  background: rgba(255, 255, 255, 0.14);
+  color: var(--on-slab-1);
+}
+
+/* ---- Alerta de estouro: amarelo a 18% com ícone (§2.1, §7) -------- */
+.pl-alert {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-3);
+  padding: var(--sp-3) var(--sp-4);
+  border-radius: var(--r-xl);
+  background: color-mix(in srgb, var(--brand-yellow) 18%, transparent);
+  color: var(--ink-1);
+  font-size: var(--text-sm);
+}
+.pl-alert > svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--delta-down);
+}
+.pl-alert__text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.pl-alert__text span {
+  font-size: var(--text-xs);
+  color: var(--ink-2);
+}
+
+/* ---- Grupos do orçamento ------------------------------------------- */
+.pl-groups {
+  padding: var(--sp-6);
+  border-radius: 20px;
+}
+.pl-alloc {
+  display: flex;
+  gap: 4px;
+  height: 12px;
+  margin-top: var(--sp-2);
+}
+.pl-alloc > span {
+  flex-basis: 0;
+  min-width: 4px;
+  border-radius: var(--r-pill);
+}
+.pl-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2) var(--sp-5);
+  margin: var(--sp-3) 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--text-sm);
+  color: var(--ink-2);
+}
+.pl-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.pl-legend i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+.pl-legend strong {
+  color: var(--ink-1);
+  font-weight: 600;
+}
+
+.pl-gtable {
+  margin-top: var(--sp-5);
+}
+.pl-gtable__head,
+.pl-grow {
+  display: grid;
+  grid-template-columns: minmax(0, 3.1fr) minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1.3fr) minmax(0, 1.4fr);
+  gap: var(--sp-4);
+  align-items: center;
+}
+.pl-gtable__head {
+  padding: 0 var(--sp-3) var(--sp-2);
+  border-bottom: 1px solid var(--hairline);
+  font-size: var(--text-2xs);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+.pl-gtable__rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pl-gtable__rows > li {
+  border-bottom: 1px solid var(--hairline);
+}
+.pl-grow {
+  width: 100%;
+  min-height: 66px;
+  padding: var(--sp-3);
+  border: 0;
+  border-radius: var(--r-xl);
+  background: none;
+  font: inherit;
+  font-size: var(--text-sm);
+  color: var(--ink-1);
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--dur-fast) var(--ease-out);
+}
+.pl-grow:hover {
+  background: var(--surface-hover);
+}
+.pl-grow:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+.pl-grow__name {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  min-width: 0;
+}
+.pl-grow__name > i {
+  flex: none;
+  width: 4px;
+  align-self: stretch;
+  min-height: 32px;
+  border-radius: var(--r-pill);
+  background: var(--group-color);
+}
+.pl-grow__name > span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.pl-grow__name strong {
+  font-weight: 500;
+}
+.pl-grow__name small {
+  font-size: var(--text-2xs);
+  color: var(--ink-3);
+}
+.pl-grow__mobile {
+  display: none;
+}
+.pl-grow__use {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 44px;
+  align-items: center;
+  gap: var(--sp-3);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-2);
+}
+.pl-grow__strong {
+  font-weight: 600;
+}
+.pl-grow__muted {
+  font-size: var(--text-xs);
+  color: var(--ink-3);
+}
+.pl-ungrouped {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-4);
+  padding-top: var(--sp-4);
+}
+.pl-ungrouped p {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--ink-2);
+}
+.pl-ungrouped .btn {
+  flex: none;
+}
+
+/* ---- Tetos por TAG e meta de receita ------------------------------- */
+.pl-caps__list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-5);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pl-cap {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+.pl-cap__top {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+}
+.pl-cap__name {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  min-width: 0;
+  flex: 1;
+}
+.pl-cap__name > i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+.pl-cap__hit {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--ink-1);
+  text-align: left;
+  cursor: pointer;
+}
+/* A linha inteira abre a edição (o ::after cobre o item, §5.1); o "⋯" fica por cima. */
+.pl-cap__hit::after {
+  content: '';
+  position: absolute;
+  inset: calc(var(--sp-2) * -1) calc(var(--sp-3) * -1);
+  border-radius: var(--r-xl);
+  transition: background var(--dur-fast) var(--ease-out);
+}
+.pl-cap__hit:hover::after {
+  background: color-mix(in srgb, var(--ink-1) 4%, transparent);
+}
+.pl-cap__hit:focus-visible {
+  outline: none;
+}
+.pl-cap__hit:focus-visible::after {
+  outline: 2px solid var(--focus);
+}
+.pl-cap__name .pill {
+  position: relative;
+}
+.pl-cap__value {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.pl-cap__value .muted {
+  font-weight: 600;
+}
+.pl-cap__foot {
+  font-size: var(--text-xs);
+  color: var(--ink-3);
+}
+
+.pl-goal > .card__head .row {
+  gap: var(--sp-2);
+}
+.pl-goal {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+.pl-goal__line {
+  font-size: var(--text-sm);
+  color: var(--ink-2);
+}
+.pl-goal__note {
+  margin: 0;
+  font-size: var(--text-xs);
+  line-height: 1.5;
+  color: var(--ink-3);
+}
+.pl-goal__kvs {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  padding-top: var(--sp-3);
+  border-top: 1px solid var(--hairline);
+}
+.ac-kv .pl-goal__of {
+  display: inline;
+  font-size: var(--text-xs);
+  font-weight: 400;
+  color: var(--ink-3);
+}
+
+/* ---- Radar de risco: um bloco por indicador ------------------------ */
+.pl-radar {
+  padding: var(--sp-6);
+  border-radius: 20px;
+}
+.pl-radar__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: var(--sp-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pl-risk {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--sp-2);
+  padding: var(--sp-4);
+  border-radius: var(--r-xl);
+  background: var(--surface-muted);
+  min-width: 0;
+}
+.pl-risk__label {
+  font-size: var(--text-sm);
+  color: var(--ink-2);
+}
+.pl-risk__value {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 1.75rem;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+.pl-risk--out .pl-risk__value {
+  color: var(--delta-down);
+}
+.pl-risk .pill {
+  white-space: normal;
+  align-items: flex-start;
+  border-radius: 10px;
+}
+.pl-risk .pill > svg {
+  flex: none;
+  margin-top: 3px;
+}
+
+/* ---- Histórico de metas: 12 meses lado a lado ---------------------- */
+.pl-history {
+  padding: var(--sp-6);
+  border-radius: 20px;
+}
+.pl-history__stats {
+  display: flex;
+  gap: var(--sp-5);
+  margin: 0;
+}
+.pl-history__stats dt {
+  font-size: var(--text-2xs);
+  color: var(--ink-3);
+}
+.pl-history__stats dd {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: var(--text-lg);
+}
+.pl-months {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: var(--sp-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pl-month {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: var(--sp-3) var(--sp-2);
+  border: 1px solid transparent;
+  border-radius: var(--r-xl);
+  background: var(--surface-muted);
+  font: inherit;
+  color: var(--ink-1);
+  text-align: left;
+  cursor: pointer;
+}
+.pl-month strong {
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+.pl-month span {
+  font-size: var(--text-2xs);
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+.pl-month small {
+  font-size: var(--text-2xs);
+  color: var(--ink-3);
+}
+.pl-month--hit {
+  background: color-mix(in srgb, var(--status-good) 18%, transparent);
+}
+.pl-month--hit small {
+  color: var(--delta-up);
+}
+.pl-month--miss {
+  background: color-mix(in srgb, var(--status-critical) 18%, transparent);
+}
+.pl-month--miss small {
+  color: var(--delta-down);
+}
+.pl-month--partial {
+  background: color-mix(in srgb, var(--brand-yellow) 24%, transparent);
+}
+.pl-month--partial small {
+  color: #7a5b00;
+}
+.pl-month[aria-pressed='true'] {
+  border-color: var(--ink-1);
+}
+.pl-month:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+@media (max-width: 1279px) {
+  .pl-months {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+}
+
+/* ---- Celular (Etapa 9, 390) ----------------------------------------- */
+@media (max-width: 767px) {
+  .pl-context-actions {
+    margin-left: 0;
+    width: 100%;
+  }
+  .pl-context-actions > * {
+    flex: 1;
+    justify-content: center;
+  }
+  .pl-kpi__value .money--hero .money__major,
+  .pl-goal__value .money--hero .money__major,
+  .pl-kpi__index {
+    font-size: 1.75rem;
+  }
+  .pl-kpi__value .money--hero .money__minor,
+  .pl-goal__value .money--hero .money__minor {
+    font-size: 1.125rem;
+  }
+  .pl-groups,
+  .pl-radar,
+  .pl-history {
+    padding: var(--sp-5);
+  }
+  /* A tabela vira lista (§3): nome e metadado à esquerda, situação à direita. */
+  .pl-gtable__head {
+    display: none;
+  }
+  .pl-grow {
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding: var(--sp-3) 0;
+  }
+  .pl-grow__use,
+  .pl-grow > .pl-num:not(:last-child) {
+    display: none;
+  }
+  .pl-grow__mobile {
+    display: block;
+  }
+  .pl-ungrouped {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .pl-cap__top {
+    flex-wrap: wrap;
+  }
+  .pl-cap__value {
+    order: 3;
+    width: 100%;
+  }
+  .pl-radar__grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .pl-risk {
+    padding: var(--sp-3);
+  }
+  .pl-risk__value {
+    font-size: 1.375rem;
+  }
+  .pl-months {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .pl-card-head-wrap > .card__head,
+  .pl-history > .card__head {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--sp-3);
+  }
+}

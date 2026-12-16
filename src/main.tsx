@@ -16,6 +16,7 @@ import './styles/comercial.css'
 import './styles/overview.css'
 import './styles/acompanhar.css'
 import './styles/lancamentos.css'
+import './styles/planejar.css'
 import './index.css'
 
 const queryClient = new QueryClient({
