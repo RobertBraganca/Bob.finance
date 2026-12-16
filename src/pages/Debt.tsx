@@ -17,13 +17,15 @@ import {
   periodLong as fmtPeriodLong,
 } from '../lib/format'
 import {
-  Bento,
+  ActionMenu,
   Button,
   Card,
   ConfirmDeleteModal,
   EmptyState,
   Icon,
+  ListRow,
   Modal,
+  Pill,
   Select,
   SkeletonLines,
   Slab,
@@ -40,7 +42,8 @@ import { CategoryRing } from '../components/charts/CategoryRing'
 import { todayIso } from '../lib/period'
 import { installmentsCents, type AmortizationSystem } from '@shared/propertyPlan'
 import { CategorySelect } from '../components/ui/CategorySelect'
-import { CreditCostCard, ExitCalendarCard, FreedomCard, OweToday, RenegotiationCard, type AgreementPrefill, type DebtV2 } from './debt/DebtV2'
+import { FreedomCard, RenegotiationCard, type AgreementPrefill, type DebtV2 } from './debt/DebtV2'
+import { CardLimitsCard, CreditCost, DebtKpis, ExitCalendar, InstallmentDots, NoActiveDebtCard, SectionCount } from './debt/EndividamentoParts'
 import { PayoffRecommendationCard, type PayoffRecommendationData } from './debt/PayoffRecommendation'
 
 const KIND_LABEL: Record<string, string> = {
@@ -174,6 +177,7 @@ export function DebtPage() {
   const [paymentModal, setPaymentModal] = useState<DebtRow | null>(null)
   const [paymentHistory, setPaymentHistory] = useState<DebtRow | null>(null)
   const [mismatchDetail, setMismatchDetail] = useState<ValueMismatch | null>(null)
+  const [deleting, setDeleting] = useState<DebtRow | null>(null)
   const strategyFieldId = useId()
 
   const extraMonthlyCents = EXTRA_STEPS[extraIndex] ?? 0
@@ -219,17 +223,18 @@ export function DebtPage() {
 
   return (
     <>
-      <PageHeader
-        title="Endividamento"
-        subtitle="Quanto você deve, o que sai por mês, quanto custa e quando acaba"
-        actions={
-          <Button variant="primary" icon="plus" onClick={() => setEditing('new')}>
-            Cadastrar dívida
-          </Button>
-        }
-      />
+      <PageHeader title="Endividamento" />
 
-      <div className="page">
+      <div className="page ac iv">
+        <div className="ac-context-row">
+          <p className="ac-context">Quanto você deve, o que sai por mês, quanto custa e quando acaba</p>
+          <div className="pl-context-actions">
+            <Button icon="plus" onClick={() => setEditing('new')}>
+              Cadastrar dívida
+            </Button>
+          </div>
+        </div>
+
         {overview.isError ? (
           <Card>
             <EmptyState
@@ -243,199 +248,214 @@ export function DebtPage() {
             <SkeletonLines lines={3} />
           </Card>
         ) : nothingToShow ? (
-          <Bento>
-            <Slab span={12} accent>
-              <div className="stack" style={{ maxWidth: '62ch' }}>
-                <span className="stat__label">Nenhuma dívida cadastrada</span>
-                <h2 className="display" style={{ fontSize: 'var(--text-xl)' }}>
-                  Cadastre saldo e taxa para ver o custo real
-                </h2>
-                <p style={{ color: 'var(--on-slab-2)', fontSize: 'var(--text-base)' }}>
-                  Com saldo, taxa anual e pagamento mensal de cada dívida, o app calcula quanto de
-                  juros você paga por mês, quanto da sua renda está comprometida e em quanto tempo
-                  a dívida acaba, com e sem um aporte extra.
-                </p>
-                <div className="row" style={{ marginTop: 'var(--sp-2)' }}>
-                  <Button variant="primary" icon="plus" onClick={() => setEditing('new')}>
-                    Cadastrar primeira dívida
-                  </Button>
-                </div>
+          <Slab accent className="iv-hero">
+            <div className="stack" style={{ maxWidth: '62ch' }}>
+              <span className="stat__label">Nenhuma dívida cadastrada</span>
+              <h2 className="display" style={{ fontSize: 'var(--text-xl)' }}>
+                Cadastre saldo e taxa para ver o custo real
+              </h2>
+              <p style={{ color: 'var(--on-slab-2)', fontSize: 'var(--text-base)' }}>
+                Com saldo, taxa anual e pagamento mensal de cada dívida, o app calcula quanto de
+                juros você paga por mês, quanto da sua renda está comprometida e em quanto tempo
+                a dívida acaba, com e sem um aporte extra.
+              </p>
+              <div className="row" style={{ marginTop: 'var(--sp-2)' }}>
+                <Button variant="primary" icon="plus" onClick={() => setEditing('new')}>
+                  Cadastrar primeira dívida
+                </Button>
               </div>
-            </Slab>
-          </Bento>
+            </div>
+          </Slab>
         ) : (
-          <Bento>
+          <>
             {v2.data ? (
               <>
-                <OweToday v2={v2.data} />
-                {(hasActive || v2.data.cards.length > 0) && <ExitCalendarCard v2={v2.data} />}
-                <CreditCostCard v2={v2.data} />
-                {hasActive ? (
-                  <FreedomCard v2={v2.data} debts={data.debts} onEdit={(id) => setEditing(data.debts.find((d) => d.id === id) ?? null)} />
-                ) : (
-                  <NoActiveDebtCard onNew={() => setEditing('new')} />
+                <DebtKpis v2={v2.data} />
+                {(hasActive || v2.data.cards.length > 0) && (
+                  <div className={v2.data.cards.length > 0 ? 'ac-row ac-row--wide' : 'ac-row'}>
+                    <ExitCalendar v2={v2.data} />
+                    {v2.data.cards.length > 0 && <CardLimitsCard v2={v2.data} />}
+                  </div>
                 )}
+                <div className="ac-row ac-row--wide">
+                  <CreditCost v2={v2.data} />
+                  {hasActive ? (
+                    <FreedomCard v2={v2.data} debts={data.debts} onEdit={(id) => setEditing(data.debts.find((d) => d.id === id) ?? null)} />
+                  ) : (
+                    <NoActiveDebtCard onNew={() => setEditing('new')} />
+                  )}
+                </div>
               </>
             ) : v2.isError ? (
-              <Card span={12}>
+              <Card>
                 <EmptyState icon="alert" title="Falha ao carregar o resumo" body="Não foi possível montar o total com os cartões agora. Tente novamente em instantes." />
               </Card>
             ) : (
-              <Card span={12}>
+              <Card>
                 <SkeletonLines lines={3} />
               </Card>
             )}
 
-            {hasActive && projection.data?.recommendation && (
-              <PayoffRecommendationCard data={projection.data.recommendation} selected={strategy} onSelect={setStrategy} />
+            {hasActive && (
+              <Card
+                className="iv-card"
+                title="Dívidas ativas"
+                subtitle={`${data.debts.length} ${data.debts.length === 1 ? 'dívida' : 'dívidas'} · ${money(data.totalCents)} de saldo · ${money(data.monthlyInterestCents)} de juros por mês`}
+              >
+                <ul className="iv-rows">
+                  {data.debts.map((debt) => (
+                    <ListRow
+                      key={debt.id}
+                      as="li"
+                      thumb={<span className="iv-dot" style={{ background: KIND_COLOR[debt.kind] ?? 'var(--ink-4)' }} />}
+                      title={debt.name}
+                      meta={[
+                        KIND_LABEL[debt.kind] ?? debt.kind,
+                        debt.institution,
+                        `${bps(debt.aprBps)} a.a. (${bps(debt.monthlyRateBps)} a.m.)`,
+                        debt.installmentCount === null ? `${debt.installmentsPaid} pagas` : `${debt.installmentsPaid}/${debt.installmentCount} parcelas`,
+                        `mínimo ${money(debt.minimumPaymentCents)}`,
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
+                      value={money(debt.balanceCents)}
+                      valueMeta={`juros ${money(debt.monthlyInterestCents)}/mês · ${bps(debt.shareBps, 0)} do total`}
+                      primaryAction={
+                        <Button size="sm" icon="plus" onClick={() => setPaymentModal(debt)}>
+                          Pagamento
+                        </Button>
+                      }
+                      actions={[
+                        { label: 'Editar dívida', icon: 'pencil', onSelect: () => setEditing(debt) },
+                        { label: 'Registrar pagamento', icon: 'plus', onSelect: () => setPaymentModal(debt) },
+                        { label: 'Ver pagamentos', icon: 'list', onSelect: () => setPaymentHistory(debt) },
+                        { label: 'Excluir', icon: 'trash', danger: true, onSelect: () => setDeleting(debt) },
+                      ]}
+                      openLabel={`Editar ${debt.name}`}
+                      onOpen={() => setEditing(debt)}
+                    />
+                  ))}
+                </ul>
+              </Card>
             )}
 
             {hasActive && (
-            <>
-            {data.byKind.length > 1 && (
-            <Slab span={6} title="Composição" subtitle="Saldo por tipo de dívida">
-              <CategoryRing
-                surface="paper"
-                totalLabel="Dívida total"
-                height={190}
-                paddingAngle={5}
-                cornerRadius={6}
-                slices={data.byKind.map((entry) => ({
-                  categoryId: null,
-                  name: KIND_LABEL[entry.kind] ?? entry.kind,
-                  color: KIND_COLOR[entry.kind] ?? '#71717a',
-                  amountCents: entry.amountCents,
-                  shareBps: entry.shareBps,
-                  transactionCount: 0,
-                }))}
-              />
-            </Slab>
-            )}
-
-            <Card span={data.byKind.length > 1 ? 6 : 12} title="O que muda com o aporte">
-              {projection.isError ? (
-                <EmptyState
-                  icon="alert"
-                  title="Falha ao carregar"
-                  body="Não foi possível calcular a projeção agora. Tente novamente em instantes."
-                />
-              ) : projection.data ? (
-                <>
-                  <PayoffSummary
-                    months={
-                      extraMonthlyCents > 0
-                        ? projection.data.accelerated.months
-                        : projection.data.baseline.months
-                    }
-                    interestCents={
-                      extraMonthlyCents > 0
-                        ? projection.data.accelerated.totalInterestCents
-                        : projection.data.baseline.totalInterestCents
-                    }
-                    monthsSaved={projection.data.savings.monthsSaved}
-                    interestSavedCents={projection.data.savings.interestSavedCents}
-                    payoffPeriod={
-                      extraMonthlyCents > 0 ? projection.data.accelerated.payoffPeriod : projection.data.baseline.payoffPeriod
-                    }
-                  />
-                  {v2.data && extraMonthlyCents === 0 && v2.data.freeOn !== projection.data.baseline.payoffPeriod && (
-                    <p className="muted" style={{ fontSize: 'var(--text-xs)' }}>
-                      <Icon name="info" size={12} /> Esta projeção usa a taxa cadastrada de cada dívida. Pelo cronograma dos contratos, você fica livre em{' '}
-                      {v2.data.freeOn ? fmtPeriodLong(v2.data.freeOn) : 'data nenhuma'} (veja "Quando fico livre"); a diferença some quando a taxa bate com o contrato.
-                    </p>
+              <>
+                {/* Plano de quitação: a recomendação, o efeito do aporte e a trajetória. */}
+                <div className="ac-row ac-row--two">
+                  {projection.data?.recommendation && (
+                    <PayoffRecommendationCard data={projection.data.recommendation} selected={strategy} onSelect={setStrategy} />
                   )}
-                  {(() => {
-                    const perDebt = (extraMonthlyCents > 0 ? projection.data.accelerated : projection.data.baseline).perDebt ?? []
-                    if (perDebt.length < 2) return null
-                    return (
+                  <Card className="iv-card" title="O que muda com o aporte">
+                    {projection.isError ? (
+                      <EmptyState
+                        icon="alert"
+                        title="Falha ao carregar"
+                        body="Não foi possível calcular a projeção agora. Tente novamente em instantes."
+                      />
+                    ) : projection.data ? (
                       <>
-                        <hr className="divider" />
-                        <div className="stack stack--tight">
-                          <span className="label">Quando cada uma acaba</span>
-                          {[...perDebt]
-                            .sort((a, b) => (a.months ?? Infinity) - (b.months ?? Infinity))
-                            .map((d) => (
-                              <span key={d.debtId} className="row row--between" style={{ fontSize: 'var(--text-sm)', gap: 'var(--sp-3)' }}>
-                                <span className="muted truncate">{d.name}</span>
-                                <span className="tabular">
-                                  {monthsLabel(d.months)} · juros {money(d.interestCents)}
-                                </span>
-                              </span>
-                            ))}
+                        <PayoffSummary
+                          months={extraMonthlyCents > 0 ? projection.data.accelerated.months : projection.data.baseline.months}
+                          interestCents={
+                            extraMonthlyCents > 0 ? projection.data.accelerated.totalInterestCents : projection.data.baseline.totalInterestCents
+                          }
+                          monthsSaved={projection.data.savings.monthsSaved}
+                          interestSavedCents={projection.data.savings.interestSavedCents}
+                          payoffPeriod={extraMonthlyCents > 0 ? projection.data.accelerated.payoffPeriod : projection.data.baseline.payoffPeriod}
+                        />
+                        {v2.data && extraMonthlyCents === 0 && v2.data.freeOn !== projection.data.baseline.payoffPeriod && (
+                          <p className="muted" style={{ fontSize: 'var(--text-xs)' }}>
+                            <Icon name="info" size={12} /> Esta projeção usa a taxa cadastrada de cada dívida. Pelo cronograma dos contratos, você fica livre em{' '}
+                            {v2.data.freeOn ? fmtPeriodLong(v2.data.freeOn) : 'data nenhuma'} (veja "Quando fico livre"); a diferença some quando a taxa bate com o
+                            contrato.
+                          </p>
+                        )}
+                        {(() => {
+                          const perDebt = (extraMonthlyCents > 0 ? projection.data.accelerated : projection.data.baseline).perDebt ?? []
+                          if (perDebt.length < 2) return null
+                          return (
+                            <div className="ac-block">
+                              <p className="ac-eyebrow">Quando cada uma acaba</p>
+                              {[...perDebt]
+                                .sort((a, b) => (a.months ?? Infinity) - (b.months ?? Infinity))
+                                .map((d) => (
+                                  <div key={d.debtId} className="ac-kv">
+                                    <span className="truncate">{d.name}</span>
+                                    <span className="tabular">
+                                      {monthsLabel(d.months)} · juros {money(d.interestCents)}
+                                    </span>
+                                  </div>
+                                ))}
+                            </div>
+                          )
+                        })()}
+                        <div className="ac-block">
+                          <p className="ac-eyebrow">Sem aporte extra</p>
+                          <div className="ac-kv">
+                            <span>Tempo até quitar</span>
+                            <span className="tabular">{monthsLabel(projection.data.baseline.months)}</span>
+                          </div>
+                          <div className="ac-kv">
+                            <span>Juros no caminho</span>
+                            <span className="tabular">{money(projection.data.baseline.totalInterestCents)}</span>
+                          </div>
                         </div>
+                        {projection.data.baseline.months === null && (
+                          <p className="field__error">
+                            <Icon name="alert" size={12} /> Com os pagamentos atuais o saldo não cai: as parcelas não cobrem os juros.
+                          </p>
+                        )}
                       </>
-                    )
-                  })()}
-                  <hr className="divider" />
-                  <div className="stack stack--tight">
-                    <span className="label">Sem aporte extra</span>
-                    <span className="row row--between" style={{ fontSize: 'var(--text-sm)' }}>
-                      <span className="muted">Tempo até quitar</span>
-                      <span className="tabular">{monthsLabel(projection.data.baseline.months)}</span>
-                    </span>
-                    <span className="row row--between" style={{ fontSize: 'var(--text-sm)' }}>
-                      <span className="muted">Juros no caminho</span>
-                      <span className="tabular">{money(projection.data.baseline.totalInterestCents)}</span>
-                    </span>
+                    ) : (
+                      <EmptyState title="Calculando projeção…" />
+                    )}
+                  </Card>
+                </div>
+
+                <Card className="iv-card" title="Trajetória até a quitação" subtitle="Mova o aporte extra para comparar cenários">
+                  <div className="row row--wrap" style={{ gap: 'var(--sp-4)' }}>
+                    <div className="grow" style={{ minWidth: 240 }}>
+                      <label className="field__label" htmlFor="extra-slider">
+                        Aporte extra por mês: <strong>{money(extraMonthlyCents)}</strong>
+                      </label>
+                      <input
+                        id="extra-slider"
+                        type="range"
+                        min={0}
+                        max={EXTRA_STEPS.length - 1}
+                        step={1}
+                        value={extraIndex}
+                        onChange={(event) => setExtraIndex(Number(event.target.value))}
+                        style={{ width: '100%', accentColor: 'var(--brand)' }}
+                      />
+                    </div>
+                    <div className="field" style={{ minWidth: 190 }}>
+                      <label className="field__label" htmlFor={strategyFieldId}>
+                        Estratégia
+                      </label>
+                      <Select
+                        id={strategyFieldId}
+                        value={strategy}
+                        options={(['avalanche', 'snowball'] as const).map((value) => ({
+                          value,
+                          label:
+                            (value === 'avalanche' ? 'Avalanche (maior taxa)' : 'Bola de neve (menor saldo)') +
+                            (projection.data?.recommendation?.strategy === value ? ' · recomendada' : ''),
+                        }))}
+                        onChange={(value) => setStrategy((value as 'avalanche' | 'snowball') ?? 'avalanche')}
+                      />
+                    </div>
                   </div>
-                  {projection.data.baseline.months === null && (
-                    <p className="field__error">
-                      <Icon name="alert" size={12} /> Com os pagamentos atuais o saldo não cai: as
-                      parcelas não cobrem os juros.
-                    </p>
-                  )}
-                </>
-              ) : (
-                <EmptyState title="Calculando projeção…" />
-              )}
-            </Card>
-
-            <Card
-              span={12}
-              title="Trajetória até a quitação"
-              subtitle="Mova o aporte extra para comparar cenários"
-            >
-              <div className="row row--wrap" style={{ gap: 'var(--sp-4)' }}>
-                <div className="grow" style={{ minWidth: 240 }}>
-                  <label className="field__label" htmlFor="extra-slider">
-                    Aporte extra por mês: <strong>{money(extraMonthlyCents)}</strong>
-                  </label>
-                  <input
-                    id="extra-slider"
-                    type="range"
-                    min={0}
-                    max={EXTRA_STEPS.length - 1}
-                    step={1}
-                    value={extraIndex}
-                    onChange={(event) => setExtraIndex(Number(event.target.value))}
-                    style={{ width: '100%', accentColor: 'var(--brand)' }}
+                  <DebtProjectionChart
+                    data={projection.data?.merged ?? []}
+                    surface="paper"
+                    height={280}
+                    extraMonthlyCents={extraMonthlyCents}
+                    strategy={strategy}
                   />
-                </div>
-                <div className="field" style={{ minWidth: 190 }}>
-                  <label className="field__label" htmlFor={strategyFieldId}>Estratégia</label>
-                  <Select
-                    id={strategyFieldId}
-                    value={strategy}
-                    options={(['avalanche', 'snowball'] as const).map((value) => ({
-                      value,
-                      label:
-                        (value === 'avalanche' ? 'Avalanche (maior taxa)' : 'Bola de neve (menor saldo)') +
-                        (projection.data?.recommendation?.strategy === value ? ' · recomendada' : ''),
-                    }))}
-                    onChange={(value) => setStrategy((value as 'avalanche' | 'snowball') ?? 'avalanche')}
-                  />
-                </div>
-              </div>
-
-              <DebtProjectionChart
-                data={projection.data?.merged ?? []}
-                surface="paper"
-                height={280}
-                extraMonthlyCents={extraMonthlyCents}
-                strategy={strategy}
-              />
-            </Card>
-            </>
+                </Card>
+              </>
             )}
 
             {v2.data && (hasActive || v2.data.agreements.length > 0) && (
@@ -450,174 +470,93 @@ export function DebtPage() {
             )}
 
             {/* Só com algum saldo medido: uma linha zerada do início ao fim não diz nada. */}
-            {data.trend.some((p) => p.balanceCents > 0) && (
-            <Card
-              span={12}
-              title="Evolução da dívida"
-              subtitle="Saldo total medido ao longo do tempo, por registro de saldo, pagamento ou uso"
-            >
-              <DebtHistoryChart points={data.trend} surface="paper" />
-            </Card>
-            )}
-
-            <ReconciliationQueueCard
-              queue={reconciliation.data}
-              isLoading={reconciliation.isLoading}
-              onDetail={setMismatchDetail}
-            />
-
-            {hasActive && (
-            <Card span={12} flush title="Dívidas cadastradas">
-              <div className="table-wrap">
-                <table className="table table--stack-mobile">
-                  <thead>
-                    <tr>
-                      <th scope="col">Dívida</th>
-                      <th scope="col">Tipo</th>
-                      <th scope="col" className="table__num">Saldo</th>
-                      <th scope="col" className="table__num">Taxa efetiva</th>
-                      <th scope="col" className="table__num">Juros/mês</th>
-                      <th scope="col" className="table__num">Mínimo</th>
-                      <th scope="col" className="table__num">Programado</th>
-                      <th scope="col" className="table__center">Parcelas</th>
-                      <th scope="col" className="table__num">Share</th>
-                      <th scope="col" style={{ width: 108 }} />
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {data.debts.map((debt) => (
-                      <tr key={debt.id}>
-                        <td data-label="Dívida">
-                          <span className="row" style={{ gap: 'var(--sp-2)' }}>
-                            <span className="swatch" style={{ background: KIND_COLOR[debt.kind] ?? '#71717a' }} />
-                            <span>
-                              <strong>{debt.name}</strong>
-                              {debt.institution && (
-                                <span className="muted" style={{ fontSize: 'var(--text-2xs)' }}>
-                                  {' '}
-                                  · {debt.institution}
-                                </span>
-                              )}
-                            </span>
-                          </span>
-                        </td>
-                        <td className="muted" data-label="Tipo">{KIND_LABEL[debt.kind] ?? debt.kind}</td>
-                        <td className="table__num" data-label="Saldo">{money(debt.balanceCents)}</td>
-                        <td className="table__num" data-label="Taxa efetiva">
-                          {bps(debt.aprBps)} a.a.
-                          <span className="muted" style={{ display: 'block', fontSize: 'var(--text-2xs)' }}>
-                            {bps(debt.monthlyRateBps)} a.m.
-                          </span>
-                        </td>
-                        <td className="table__num neg" data-label="Juros/mês">{money(debt.monthlyInterestCents)}</td>
-                        <td className="table__num" data-label="Mínimo">{money(debt.minimumPaymentCents)}</td>
-                        <td className="table__num" data-label="Programado">{money(debt.scheduledPaymentCents)}</td>
-                        <td className="table__center" data-label="Parcelas">
-                          <button
-                            type="button"
-                            className="badge"
-                            style={{ cursor: 'pointer' }}
-                            onClick={() => setPaymentHistory(debt)}
-                            title="Ver histórico de pagamentos"
-                          >
-                            {debt.installmentCount === null
-                              ? `${debt.installmentsPaid} pagas`
-                              : `${debt.installmentsPaid} / ${debt.installmentCount}`}
-                          </button>
-                        </td>
-                        <td className="table__num muted" data-label="Share">{bps(debt.shareBps, 0)}</td>
-                        <td data-label="__trail">
-                          <div className="row" style={{ gap: 2 }}>
-                            <Button
-                              variant="quiet"
-                              size="sm"
-                              icon="plus"
-                              onClick={() => setPaymentModal(debt)}
-                              title="Registrar pagamento"
-                            />
-                            <Button
-                              variant="quiet"
-                              size="sm"
-                              icon="pencil"
-                              onClick={() => setEditing(debt)}
-                              title="Editar"
-                            />
-                            <DeleteDebtButton debtId={debt.id} name={debt.name} />
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+            {(data.trend.some((p) => p.balanceCents > 0) || (hasActive && data.byKind.length > 1)) && (
+              <div className={data.trend.some((p) => p.balanceCents > 0) && hasActive && data.byKind.length > 1 ? 'ac-row ac-row--wide' : 'ac-row'}>
+                {data.trend.some((p) => p.balanceCents > 0) && (
+                  <Card className="iv-card" title="Evolução da dívida" subtitle="Saldo total medido ao longo do tempo, por registro de saldo, pagamento ou uso">
+                    <DebtHistoryChart points={data.trend} surface="paper" />
+                  </Card>
+                )}
+                {hasActive && data.byKind.length > 1 && (
+                  <Card className="iv-card" title="Composição" subtitle="Saldo por tipo de dívida">
+                    <CategoryRing
+                      surface="paper"
+                      totalLabel="Dívida total"
+                      height={190}
+                      paddingAngle={5}
+                      cornerRadius={6}
+                      slices={data.byKind.map((entry) => ({
+                        categoryId: null,
+                        name: KIND_LABEL[entry.kind] ?? entry.kind,
+                        color: KIND_COLOR[entry.kind] ?? '#71717a',
+                        amountCents: entry.amountCents,
+                        shareBps: entry.shareBps,
+                        transactionCount: 0,
+                      }))}
+                    />
+                  </Card>
+                )}
               </div>
-            </Card>
             )}
+
+            <ReconciliationQueueCard queue={reconciliation.data} isLoading={reconciliation.isLoading} onDetail={setMismatchDetail} />
 
             {data.closedDebts.length > 0 && (
-              <Card
-                span={12}
-                flush
-                title="Encerradas"
-                subtitle="Quitadas, renegociadas num acordo ou encerradas à mão"
-              >
-                <div className="table-wrap">
-                  <table className="table table--stack-mobile">
-                    <thead>
-                      <tr>
-                        <th scope="col">Dívida</th>
-                        <th scope="col">Tipo</th>
-                        <th scope="col" className="table__center">Parcelas</th>
-                        <th scope="col" className="table__num">Total pago</th>
-                        <th scope="col">Encerrada em</th>
-                        <th scope="col" />
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {data.closedDebts.map((debt) => (
-                        <tr key={debt.id}>
-                          <td data-label="Dívida">
-                            <span className="row" style={{ gap: 'var(--sp-2)' }}>
-                              <span className="swatch" style={{ background: KIND_COLOR[debt.kind] ?? '#71717a' }} />
-                              <strong>{debt.name}</strong>
-                            </span>
-                          </td>
-                          <td className="muted" data-label="Tipo">{KIND_LABEL[debt.kind] ?? debt.kind}</td>
-                          <td className="table__center" data-label="Parcelas">
-                            <button
-                              type="button"
-                              className="badge"
-                              style={{ cursor: 'pointer' }}
-                              onClick={() => setPaymentHistory(debt)}
-                              title="Ver histórico de pagamentos"
-                            >
-                              {debt.installmentCount === null ? '-' : `${debt.installmentCount} / ${debt.installmentCount}`}
-                            </button>
-                          </td>
-                          <td className="table__num" data-label="Total pago">{money(debt.totalPaidCents)}</td>
-                          <td className="muted" data-label="Encerrada em">
-                            {debt.closedOn ? fmtDate(debt.closedOn) : '-'}
-                            {debt.closedReason && <span className="badge" style={{ marginLeft: 6 }}>{CLOSED_REASON_LABEL[debt.closedReason]}</span>}
-                          </td>
-                          <td data-label="__trail">
-                            <div className="row" style={{ gap: 2 }}>
-                              <Button
-                                variant="quiet"
-                                size="sm"
-                                icon="pencil"
-                                onClick={() => setEditing(debt)}
-                                title="Editar"
-                              />
-                              <DeleteDebtButton debtId={debt.id} name={debt.name} />
-                            </div>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+              <Card className="iv-card" title="Encerradas" subtitle="Quitadas, renegociadas num acordo ou encerradas à mão">
+                <div className="iv-table iv-table--closed" role="table" aria-label="Dívidas encerradas">
+                  <div className="iv-table__head" role="row">
+                    <span role="columnheader">Dívida</span>
+                    <span role="columnheader">Tipo</span>
+                    <span role="columnheader">Parcelas</span>
+                    <span role="columnheader" className="iv-num">
+                      Total pago
+                    </span>
+                    <span role="columnheader" className="iv-num">
+                      Encerrada em
+                    </span>
+                    <span role="columnheader">
+                      <span className="sr-only">Ações</span>
+                    </span>
+                  </div>
+                  <ul className="iv-table__rows" role="rowgroup">
+                    {data.closedDebts.map((debt) => (
+                      <li key={debt.id} className="iv-trow" role="row">
+                        <span className="iv-trow__name" role="cell">
+                          <span className="iv-dot" style={{ background: KIND_COLOR[debt.kind] ?? 'var(--ink-4)' }} />
+                          <button type="button" className="iv-trow__hit" onClick={() => setEditing(debt)} aria-label={`Editar ${debt.name}`}>
+                            {debt.name}
+                          </button>
+                          {debt.closedReason && <Pill>{CLOSED_REASON_LABEL[debt.closedReason]}</Pill>}
+                        </span>
+                        <span className="iv-trow__muted iv-trow__kind" role="cell">
+                          {KIND_LABEL[debt.kind] ?? debt.kind}
+                        </span>
+                        <span className="iv-trow__dots" role="cell">
+                          <InstallmentDots paid={debt.installmentCount ?? debt.installmentsPaid} total={debt.installmentCount} />
+                        </span>
+                        <span className="iv-num iv-trow__strong iv-trow__paid" role="cell">
+                          {money(debt.totalPaidCents)}
+                        </span>
+                        <span className="iv-num iv-trow__muted" role="cell">
+                          {debt.closedOn ? fmtDate(debt.closedOn) : '-'}
+                        </span>
+                        <span className="iv-trow__end" role="cell">
+                          <ActionMenu
+                            itemName={debt.name}
+                            items={[
+                              { label: 'Editar dívida', icon: 'pencil', onSelect: () => setEditing(debt) },
+                              { label: 'Ver pagamentos', icon: 'list', onSelect: () => setPaymentHistory(debt) },
+                              { label: 'Excluir', icon: 'trash', danger: true, onSelect: () => setDeleting(debt) },
+                            ]}
+                          />
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
                 </div>
               </Card>
             )}
-          </Bento>
+          </>
         )}
       </div>
 
@@ -633,34 +572,13 @@ export function DebtPage() {
         />
       )}
       {paymentModal && <DebtPaymentModal debt={paymentModal} onClose={() => setPaymentModal(null)} />}
-      {paymentHistory && (
-        <DebtPaymentHistoryModal debt={paymentHistory} onClose={() => setPaymentHistory(null)} />
-      )}
-      {mismatchDetail && (
-        <ValueMismatchDetailModal mismatch={mismatchDetail} onClose={() => setMismatchDetail(null)} />
-      )}
+      {paymentHistory && <DebtPaymentHistoryModal debt={paymentHistory} onClose={() => setPaymentHistory(null)} />}
+      {mismatchDetail && <ValueMismatchDetailModal mismatch={mismatchDetail} onClose={() => setMismatchDetail(null)} />}
+      {deleting && <DeleteDebtConfirm debtId={deleting.id} name={deleting.name} onClose={() => setDeleting(null)} />}
     </>
   )
 }
 
-/** Ocupa o lugar de "Quando fico livre" quando não há dívida ativa. */
-function NoActiveDebtCard({ onNew }: { onNew: () => void }) {
-  return (
-    <Card span={6} title="Nenhuma dívida ativa">
-      <div className="stack">
-        <p className="muted" style={{ fontSize: 'var(--text-sm)' }}>
-          Cadastre uma dívida com saldo, taxa e pagamento mensal para ver quando você fica livre, quanto de juros
-          ainda vai pagar e o que muda com um aporte extra.
-        </p>
-        <div className="row">
-          <Button variant="primary" icon="plus" onClick={onNew}>
-            Cadastrar dívida
-          </Button>
-        </div>
-      </div>
-    </Card>
-  )
-}
 
 /**
  * Fila de conciliação (specs/debt-reconciliation): dois tipos de item, um
@@ -708,7 +626,7 @@ function ReconciliationQueueCard({
 
   if (isLoading) {
     return (
-      <Card span={12} title="Fila de conciliação">
+      <Card className="iv-card" title="Fila de conciliação">
         <SkeletonLines lines={2} />
       </Card>
     )
@@ -720,35 +638,33 @@ function ReconciliationQueueCard({
 
   return (
     <Card
-      span={12}
+      className="iv-card"
       title="Fila de conciliação"
-      subtitle="Sugestões e divergências entre o extrato e o que está registrado; nada muda de status sem confirmação"
+      subtitle="Divergências entre o extrato e o que está registrado. Nada muda sem a sua confirmação."
+      actions={<SectionCount count={matches.length + mismatches.length} one="item" many="itens" />}
     >
-      <div className="stack stack--loose">
+      <ul className="iv-recon">
         {matches.map(({ pending, match, debtName }) => (
-          <div
-            key={`${pending.id}-${match.id}`}
-            className="row row--between row--wrap"
-            style={{ gap: 'var(--sp-3)' }}
-          >
-            <div style={{ minWidth: 0, flex: 1 }}>
-              {/* Sem truncate (revisão de responsividade de 26/09/2026):
-                  nome da dívida competindo com o badge cortava num telefone. */}
-              <span className="row row--wrap" style={{ gap: 'var(--sp-2)' }}>
-                <strong style={{ minWidth: 0 }}>{debtName}</strong>
-                <span className="badge badge--warning">Match sugerido</span>
+          <li key={`${pending.id}-${match.id}`} className="iv-recon__row">
+            <span className="iv-recon__name">
+              <span className="iv-recon__title">
+                <strong>{debtName}</strong>
+                <Pill tone="warning">match sugerido</Pill>
               </span>
-              <div className="muted" style={{ fontSize: 'var(--text-xs)' }}>
+              <span className="iv-meta">
                 {match.description} · recebido em {fmtDate(match.postedOn)}
-              </div>
-            </div>
-            <span className="row row--wrap" style={{ gap: 'var(--sp-2) var(--sp-3)' }}>
-              <span className="stack" style={{ gap: 0 }}>
-                <span className="muted" style={{ fontSize: 'var(--text-2xs)' }}>
-                  cadastrado / CSV
-                </span>
-                <strong className="tabular">{money(Math.abs(pending.amountCents))}</strong>
               </span>
+            </span>
+            <span className="iv-recon__fig">
+              <span className="iv-meta">cadastrado</span>
+              <strong>{money(Math.abs(pending.amountCents))}</strong>
+            </span>
+            <span className="iv-recon__fig">
+              <span className="iv-meta">extrato</span>
+              <strong>{money(Math.abs(match.amountCents))}</strong>
+            </span>
+            <span className="iv-recon__fig iv-recon__fig--empty" />
+            <span className="iv-recon__actions">
               <Button
                 size="sm"
                 variant="primary"
@@ -756,62 +672,56 @@ function ReconciliationQueueCard({
                 onClick={() => confirm.mutate({ pendingId: pending.id, matchId: match.id })}
                 disabled={confirm.isPending}
               >
-                Confirmar match
+                Confirmar
               </Button>
               <Button
                 variant="quiet"
                 size="sm"
                 icon="x"
                 title="Não é o mesmo, remover esta sugestão"
+                aria-label={`Remover a sugestão de ${debtName}`}
                 onClick={() => dismiss.mutate({ pendingId: pending.id, matchId: match.id })}
                 disabled={dismiss.isPending}
               />
             </span>
-          </div>
+          </li>
         ))}
 
         {mismatches.map((mismatch) => (
-          <div key={mismatch.debtId} className="row row--between row--wrap" style={{ gap: 'var(--sp-3)' }}>
-            <div style={{ minWidth: 0, flex: 1 }}>
-              {/* Sem truncate (revisão de responsividade de 26/09/2026):
-                  nome da dívida competindo com o badge cortava num telefone. */}
-              <span className="row row--wrap" style={{ gap: 'var(--sp-2)' }}>
-                <strong style={{ minWidth: 0 }}>{mismatch.debtName}</strong>
-                <span className="badge badge--critical">Divergência de valor</span>
+          <li key={mismatch.debtId} className="iv-recon__row">
+            <span className="iv-recon__name">
+              <span className="iv-recon__title">
+                <strong>{mismatch.debtName}</strong>
+                <Pill tone="critical">valor diferente</Pill>
               </span>
-              <div className="muted" style={{ fontSize: 'var(--text-xs)' }}>
-                {mismatch.paymentCount} pagamento(s) registrado(s) · {mismatch.confirmedTransactionCount} lançamento(s) confirmado(s) no extrato
-              </div>
-            </div>
-            <span className="row row--wrap" style={{ gap: 'var(--sp-2) var(--sp-3)' }}>
-              <span className="stack" style={{ gap: 0 }}>
-                <span className="muted" style={{ fontSize: 'var(--text-2xs)' }}>
-                  cadastrado
-                </span>
-                <strong className="tabular">{money(mismatch.registeredAmountCents)}</strong>
+              <span className="iv-meta">
+                {mismatch.paymentCount} {mismatch.paymentCount === 1 ? 'pagamento registrado' : 'pagamentos registrados'} · {mismatch.confirmedTransactionCount}{' '}
+                {mismatch.confirmedTransactionCount === 1 ? 'confirmado' : 'confirmados'} no extrato
               </span>
-              <span className="stack" style={{ gap: 0 }}>
-                <span className="muted" style={{ fontSize: 'var(--text-2xs)' }}>
-                  extrato
-                </span>
-                <strong className="tabular">{money(mismatch.confirmedAmountCents)}</strong>
-              </span>
-              <span className="stack" style={{ gap: 0 }}>
-                <span className="muted" style={{ fontSize: 'var(--text-2xs)' }}>
-                  diferença
-                </span>
-                <strong className="tabular neg">
-                  {mismatch.diffCents >= 0 ? '+' : ''}
-                  {money(mismatch.diffCents)}
-                </strong>
-              </span>
-              <Button size="sm" icon="search" onClick={() => onDetail(mismatch)}>
+            </span>
+            <span className="iv-recon__fig">
+              <span className="iv-meta">cadastrado</span>
+              <strong>{money(mismatch.registeredAmountCents)}</strong>
+            </span>
+            <span className="iv-recon__fig">
+              <span className="iv-meta">extrato</span>
+              <strong>{money(mismatch.confirmedAmountCents)}</strong>
+            </span>
+            <span className="iv-recon__fig">
+              <span className="iv-meta">diferença</span>
+              <strong className="iv-neg">
+                {mismatch.diffCents >= 0 ? '+' : ''}
+                {money(mismatch.diffCents)}
+              </strong>
+            </span>
+            <span className="iv-recon__actions">
+              <Button size="sm" onClick={() => onDetail(mismatch)}>
                 Ver detalhes
               </Button>
             </span>
-          </div>
+          </li>
         ))}
-      </div>
+      </ul>
     </Card>
   )
 }
@@ -886,43 +796,30 @@ function ValueMismatchDetailModal({ mismatch, onClose }: { mismatch: ValueMismat
   )
 }
 
-/** A direct delete action in the row, alongside "editar" — the modal keeps its own "Remover" too. */
-function DeleteDebtButton({ debtId, name }: { debtId: number; name: string }) {
+/** Confirmação de exclusão, aberta pelo "⋯" das listas de dívidas. */
+function DeleteDebtConfirm({ debtId, name, onClose }: { debtId: number; name: string; onClose: () => void }) {
   const toast = useToast()
   const queryClient = useQueryClient()
-  const [confirming, setConfirming] = useState(false)
 
   const remove = useMutation({
     mutationFn: () => api.del(`/debts/${debtId}`),
     onSuccess: () => {
       toast(`${name} removida`)
       queryClient.invalidateQueries()
-      setConfirming(false)
+      onClose()
     },
     onError: (error) => toast(error instanceof Error ? error.message : 'falha ao excluir', 'error'),
   })
 
   return (
-    <>
-      <Button
-        variant="quiet"
-        size="sm"
-        icon="trash"
-        onClick={() => setConfirming(true)}
-        disabled={remove.isPending}
-        title="Excluir dívida"
-      />
-      {confirming && (
-        <ConfirmDeleteModal
-          title={`Excluir ${name}?`}
-          body="Pagamentos e saldos registrados para esta dívida também são apagados. Isso não pode ser desfeito."
-          confirmLabel="Excluir dívida"
-          pending={remove.isPending}
-          onCancel={() => setConfirming(false)}
-          onConfirm={() => remove.mutate()}
-        />
-      )}
-    </>
+    <ConfirmDeleteModal
+      title={`Excluir ${name}?`}
+      body="Pagamentos e saldos registrados para esta dívida também são apagados. Isso não pode ser desfeito."
+      confirmLabel="Excluir dívida"
+      pending={remove.isPending}
+      onCancel={onClose}
+      onConfirm={() => remove.mutate()}
+    />
   )
 }
 
