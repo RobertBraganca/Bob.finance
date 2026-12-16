@@ -941,13 +941,23 @@ export function Modal({
       <div
         ref={dialogRef}
         tabIndex={-1}
-        className={cx('modal', wide && 'modal--wide')}
+        /* `modal--sheet`: com ação primária, no celular (< 768 px) o modal vira
+           tela cheia com Cancelar / título / Salvar no topo e Excluir no fim
+           (handoff §5.1). Os botões do topo só aparecem nessa faixa (CSS). */
+        className={cx('modal', wide && 'modal--wide', primary && 'modal--sheet')}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
         aria-describedby={subtitle ? subtitleId : undefined}
       >
         <header className="row row--between modal__head">
+          {primary && (
+            <span className="modal__sheet-cancel">
+              <Button variant="quiet" onClick={onClose}>
+                {cancelLabel}
+              </Button>
+            </span>
+          )}
           <div className="modal__titles">
             <h2 className="h2 modal__title" id={titleId}>
               {title}
@@ -958,7 +968,14 @@ export function Modal({
               </p>
             )}
           </div>
-          <Button variant="quiet" icon="x" onClick={onClose} title="Fechar" />
+          <span className="modal__close">
+            <Button variant="quiet" icon="x" onClick={onClose} title="Fechar" />
+          </span>
+          {primary && (
+            <span className="modal__sheet-primary">
+              <PrimaryButton {...primary} />
+            </span>
+          )}
         </header>
         {children}
         {footer && <footer className="row row--between">{footer}</footer>}

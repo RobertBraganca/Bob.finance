@@ -1,10 +1,22 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { WISHLIST_PRIORITIES, WISHLIST_SCOPES, type WishlistPriority, type WishlistScope } from '@shared/wishlist'
 import { api } from '../../../lib/api'
-import { centsToInput, money, parseMoneyInput } from '../../../lib/format'
+import { centsToInput, money, parseMoneyInput, period as fmtPeriod } from '../../../lib/format'
 import { todayIso } from '../../../lib/period'
-import { Button, ConfirmDeleteModal, Field, Modal, Segmented, TextArea, TextInput } from '../../../components/ui'
+import { Button, Field, Modal, Segmented, TextArea, TextInput } from '../../../components/ui'
 import { useWishMutation, type WishFields, type WishItem } from './useWishlist'
+
+/** Textos da confirmação de exclusão, iguais no rodapé do modal e no "⋯" da lista. */
+export function wishDeleteCopy(wish: WishItem) {
+  return {
+    title: `Excluir ${wish.name}?`,
+    body:
+      wish.status === 'bought'
+        ? 'Sai do histórico de comprados e do Painel. O lançamento vinculado, se houver, continua em Lançamentos.'
+        : 'Sai da lista de desejos e do plano do Painel. Não dá para desfazer.',
+    confirmLabel: 'Excluir desejo',
+  }
+}
 
 /**
  * Criar ou editar um desejo. Só o nome é obrigatório; preço estimado e mês
@@ -14,12 +26,21 @@ import { useWishMutation, type WishFields, type WishItem } from './useWishlist'
 export function WishModal({
   wish,
   defaultScope,
+  focus,
   onClose,
 }: {
   wish: WishItem | null
   defaultScope: WishlistScope
+  /** "Mover de mês" do "⋯": abre a edição com o foco no mês-alvo. */
+  focus?: 'month'
   onClose: () => void
 }) {
+  useEffect(() => {
+    if (focus !== 'month') return
+    // Um quadro depois: o Modal põe o foco no primeiro campo ao montar.
+    const frame = requestAnimationFrame(() => document.querySelector<HTMLInputElement>('.modal input[type="month"]')?.focus())
+    return () => cancelAnimationFrame(frame)
+  }, [focus])
   const [name, setName] = useState(wish?.name ?? '')
   const [scope, setScope] = useState<WishlistScope>(wish?.scope ?? defaultScope)
   const [priority, setPriority] = useState<WishlistPriority>(wish?.priority ?? 'media')
@@ -30,7 +51,6 @@ export function WishModal({
   const [paid, setPaid] = useState(centsToInput(wish?.paidCents))
   const [boughtOn, setBoughtOn] = useState(wish?.boughtOn ?? '')
   const [error, setError] = useState<string | null>(null)
-  const [deleting, setDeleting] = useState(false)
   const bought = wish?.status === 'bought'
 
   const save = useWishMutation(
@@ -74,47 +94,34 @@ export function WishModal({
     save.mutate(body)
   }
 
-  if (deleting && wish) {
-    return (
-      <ConfirmDeleteModal
-        title={`Excluir ${wish.name}?`}
-        body={
-          bought
-            ? 'Sai do histórico de comprados e do Painel. O lançamento vinculado, se houver, continua em Lançamentos.'
-            : 'Sai da lista de desejos e do plano do Painel. Não dá para desfazer.'
-        }
-        confirmLabel="Excluir desejo"
-        pending={remove.isPending}
-        onCancel={() => setDeleting(false)}
-        onConfirm={() => remove.mutate(undefined)}
-      />
-    )
-  }
+  const scopeLabel = WISHLIST_SCOPES.find((s) => s.key === wish?.scope)?.label
+  const subtitle = wish
+    ? [wish.name, scopeLabel, bought ? null : wish.targetMonth ? fmtPeriod(wish.targetMonth) : 'sem data'].filter(Boolean).join(' · ')
+    : undefined
 
   return (
     <Modal
-      title={wish ? (bought ? 'Compra da lista de desejos' : 'Editar desejo') : 'Novo desejo'}
+      title={wish ? (bought ? 'Editar compra' : 'Editar desejo') : 'Novo desejo'}
+      subtitle={subtitle}
       onClose={onClose}
+      primary={{ label: 'Salvar', onClick: submit, loading: save.isPending }}
+      deleteAction={
+        wish
+          ? {
+              confirmTitle: wishDeleteCopy(wish).title,
+              confirmBody: wishDeleteCopy(wish).body,
+              confirmLabel: wishDeleteCopy(wish).confirmLabel,
+              pending: remove.isPending,
+              onConfirm: () => remove.mutate(undefined),
+            }
+          : undefined
+      }
       footer={
-        <>
-          {wish ? (
-            <span className="row" style={{ gap: 'var(--sp-2)' }}>
-              <Button variant="quiet" icon="trash" onClick={() => setDeleting(true)}>
-                Excluir
-              </Button>
-              {bought && (
-                <Button variant="quiet" icon="refresh" loading={reopen.isPending} onClick={() => reopen.mutate(undefined)}>
-                  Não comprei
-                </Button>
-              )}
-            </span>
-          ) : (
-            <span />
-          )}
-          <Button variant="primary" icon="check" loading={save.isPending} onClick={submit}>
-            Salvar
+        bought ? (
+          <Button variant="quiet" icon="refresh" loading={reopen.isPending} onClick={() => reopen.mutate(undefined)}>
+            Não comprei, voltar para a lista
           </Button>
-        </>
+        ) : undefined
       }
     >
       <form
@@ -149,6 +156,7 @@ export function WishModal({
         <Field label="Prioridade">
           {() => (
             <Segmented<WishlistPriority>
+              block
               ariaLabel="Prioridade"
               value={priority}
               onChange={setPriority}

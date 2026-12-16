@@ -21,6 +21,7 @@ import {
   date as fmtDate,
 } from '../lib/format'
 import {
+  ActionMenu,
   Bento,
   Button,
   Card,
@@ -59,7 +60,7 @@ import {
 import { ProfitabilityChart } from '../components/charts/ProfitabilityChart'
 import { DateRangePopover } from '../components/ui/DateRangePopover'
 import { RANGE_PRESET_MONTHS, RANGE_PRESET_OPTIONS, type RangePreset } from '../lib/rangePresets'
-import { GoalModal, type Goal, type Projection } from '../components/ui/GoalModal'
+import { GoalDeleteConfirm, GoalModal, type Goal, type Projection } from '../components/ui/GoalModal'
 // Abas carregadas sob demanda (revisão de 07/10/2026): quem abre só a
 // Carteira não baixa Aposentadoria, Proventos, Calculadoras e o plano de imóvel.
 const AposentadoriaTab = lazy(() => import('./Aposentadoria').then((m) => ({ default: m.AposentadoriaTab })))
@@ -2214,6 +2215,7 @@ function GoalsEnvironment({
   const linkedId = Number(searchParams.get('meta'))
   const [selectedId, setSelectedId] = useState<number | null>(null)
   const [editing, setEditing] = useState<Goal | 'new' | null>(null)
+  const [deleting, setDeleting] = useState<Goal | null>(null)
 
   // Derivado, não só estado inicial: a meta recém-criada pode chegar na lista um instante depois da navegação.
   const activeId = goals.some((g) => g.id === selectedId)
@@ -2280,10 +2282,15 @@ function GoalsEnvironment({
           ))}
         </div>
         <div className="row" style={{ gap: 'var(--sp-2)' }}>
+          {/* "⋯" da meta ativa (padrão de edição, handoff §5.1): Editar primeiro, Excluir por último. */}
           {goal && !isPropertyPlan && (
-            <Button variant="quiet" size="sm" icon="pencil" onClick={() => setEditing(goal)}>
-              Editar
-            </Button>
+            <ActionMenu
+              itemName={goal.name}
+              items={[
+                { label: 'Editar meta', icon: 'pencil', onSelect: () => setEditing(goal) },
+                { label: 'Excluir', icon: 'trash', danger: true, onSelect: () => setDeleting(goal) },
+              ]}
+            />
           )}
           <Button size="sm" icon="plus" onClick={() => setEditing('new')}>
             Nova meta
@@ -2373,6 +2380,7 @@ function GoalsEnvironment({
           onClose={() => setEditing(null)}
         />
       )}
+      {deleting && <GoalDeleteConfirm goal={deleting} onClose={() => setDeleting(null)} />}
     </div>
   )
 }

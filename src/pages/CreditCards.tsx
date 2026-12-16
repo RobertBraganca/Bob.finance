@@ -12,7 +12,9 @@ import {
   ConfirmDeleteModal,
   EmptyState,
   HeroFigure,
+  ListRow,
   Meter,
+  Modal,
   Select,
   SkeletonLines,
   Slab,
@@ -21,6 +23,7 @@ import {
 import { Dialog, DialogContent, DialogFooter, DialogTitle } from '../components/ui/dialog'
 import { Input } from '../components/ui/input'
 import { PageHeader } from '../components/shell/Shell'
+import { useIsMobile } from '../hooks/use-mobile'
 import { InvoiceHistoryChart, type InvoiceHistoryPoint } from '../components/charts/InvoiceHistoryChart'
 import { todayIso } from '../lib/period'
 import { CardStack } from './cards/CardStack'
@@ -81,6 +84,8 @@ function SourceNote({ card }: { card: CardRow }) {
 export function CreditCardsPage() {
   const [editing, setEditing] = useState<CardRow | 'new' | null>(null)
   const [snapshotFor, setSnapshotFor] = useState<CardRow | null>(null)
+  const [deletingCard, setDeletingCard] = useState<CardRow | null>(null)
+  const mobile = useIsMobile()
   // O cartão da frente da pilha é o mesmo da fatura logo abaixo.
   const [selectedId, setSelectedId] = useState<number | null>(null)
 
@@ -160,70 +165,44 @@ export function CreditCardsPage() {
             </Slab>
 
             <Card span={12} flush title="Cartões cadastrados">
-              <div className="table-wrap">
-                <table className="table table--stack-mobile">
-                  <thead>
-                    <tr>
-                      <th scope="col">Cartão</th>
-                      <th scope="col">Conta</th>
-                      <th scope="col" className="table__center">Fechamento</th>
-                      <th scope="col" className="table__center">Vencimento</th>
-                      <th scope="col" className="table__num">Limite disponível</th>
-                      <th scope="col" style={{ width: 108 }} />
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {data.map((card) => (
-                      <tr key={card.id}>
-                        <td data-label="Cartão">
-                          <strong>{card.name}</strong>
-                          {card.institution && (
-                            <span className="muted" style={{ fontSize: 'var(--text-2xs)' }}>
-                              {' '}
-                              · {card.institution}
-                            </span>
-                          )}
-                          <SourceNote card={card} />
-                        </td>
-                        <td className="muted" data-label="Conta">{card.accountName ?? '-'}</td>
-                        <td className="table__center" data-label="Fechamento">{fmtDate(card.nextClosingOn)}</td>
-                        <td className="table__center" data-label="Vencimento">{fmtDate(card.nextDueOn)}</td>
-                        <td className="table__num" data-label="Limite disponível">
-                          {money(card.availableLimitCents)}
-                          <br />
-                          <span className="muted" style={{ fontSize: 'var(--text-2xs)' }}>
-                            de {money(card.creditLimitCents)} · {bps(Math.max(0, 10_000 - card.usedBps), 0)} livre
-                          </span>
-                          {card.openBillCents !== null && (
-                            <span className="muted" style={{ display: 'block', fontSize: 'var(--text-2xs)' }}>
-                              fatura aberta {money(card.openBillCents)}
-                            </span>
-                          )}
-                        </td>
-                        <td data-label="__trail">
-                          <div className="row" style={{ gap: 2 }}>
-                            <Button
-                              variant="quiet"
-                              size="sm"
-                              icon="clock"
-                              onClick={() => setSnapshotFor(card)}
-                              title="Registrar limite disponível de hoje"
-                            />
-                            <Button
-                              variant="quiet"
-                              size="sm"
-                              icon="pencil"
-                              onClick={() => setEditing(card)}
-                              title="Editar"
-                            />
-                            <DeleteCardButton cardId={card.id} name={card.name} />
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              {/* Padrão de edição (handoff §5.1): a linha inteira abre "Editar cartão";
+                  o "⋯" tem Editar, Registrar o limite de hoje e Excluir. No celular, "›". */}
+              <ul className="list-rows" aria-label="Cartões cadastrados">
+                {data.map((card) => (
+                  <ListRow
+                    key={card.id}
+                    as="li"
+                    variant={mobile ? 'mobile' : 'web'}
+                    title={card.institution ? `${card.name} · ${card.institution}` : card.name}
+                    itemName={card.name}
+                    meta={
+                      <>
+                        fecha {fmtDate(card.nextClosingOn)} · vence {fmtDate(card.nextDueOn)}
+                        {card.accountName ? ` · ${card.accountName}` : ''}
+                        <SourceNote card={card} />
+                      </>
+                    }
+                    value={money(card.availableLimitCents)}
+                    valueMeta={
+                      <>
+                        de {money(card.creditLimitCents)} · {bps(Math.max(0, 10_000 - card.usedBps), 0)} livre
+                        {card.openBillCents !== null && <span style={{ display: 'block' }}>fatura aberta {money(card.openBillCents)}</span>}
+                      </>
+                    }
+                    openLabel={`Editar cartão ${card.name}`}
+                    onOpen={() => setEditing(card)}
+                    actions={
+                      mobile
+                        ? undefined
+                        : [
+                            { label: 'Editar cartão', icon: 'pencil', onSelect: () => setEditing(card) },
+                            { label: 'Registrar o limite de hoje', icon: 'clock', onSelect: () => setSnapshotFor(card) },
+                            { label: 'Excluir', icon: 'trash', danger: true, onSelect: () => setDeletingCard(card) },
+                          ]
+                    }
+                  />
+                ))}
+              </ul>
             </Card>
 
             {frontId !== null && <CardInvoiceCard cards={data} selectedId={frontId} onSelect={setSelectedId} />}
@@ -234,47 +213,41 @@ export function CreditCardsPage() {
       {editing !== null && (
         <CardModal card={editing === 'new' ? null : editing} onClose={() => setEditing(null)} />
       )}
+      {deletingCard && <DeleteCardConfirm card={deletingCard} onClose={() => setDeletingCard(null)} />}
       {snapshotFor && <SnapshotModal card={snapshotFor} onClose={() => setSnapshotFor(null)} />}
     </>
   )
 }
 
-function DeleteCardButton({ cardId, name }: { cardId: number; name: string }) {
+const CARD_DELETE_BODY =
+  'Lançamentos que já usam este cartão não são apagados nem perdem o histórico. Isso não pode ser desfeito.'
+
+function useRemoveCard(card: CardRow | null, onDone: () => void) {
   const toast = useToast()
   const queryClient = useQueryClient()
-  const [confirming, setConfirming] = useState(false)
-
-  const remove = useMutation({
-    mutationFn: () => api.del(`/credit-cards/${cardId}`),
+  return useMutation({
+    mutationFn: () => api.del(`/credit-cards/${card!.id}`),
     onSuccess: () => {
-      toast(`${name} removido`)
+      toast(`${card!.name} removido`)
       queryClient.invalidateQueries()
-      setConfirming(false)
+      onDone()
     },
     onError: (error) => toast(error instanceof Error ? error.message : 'falha ao excluir', 'error'),
   })
+}
 
+/** "Excluir" do "⋯" do cartão: a mesma confirmação do rodapé do CardModal. */
+function DeleteCardConfirm({ card, onClose }: { card: CardRow; onClose: () => void }) {
+  const remove = useRemoveCard(card, onClose)
   return (
-    <>
-      <Button
-        variant="quiet"
-        size="sm"
-        icon="trash"
-        onClick={() => setConfirming(true)}
-        disabled={remove.isPending}
-        title="Excluir cartão"
-      />
-      {confirming && (
-        <ConfirmDeleteModal
-          title={`Excluir ${name}?`}
-          body="Lançamentos que já usam este cartão não são apagados nem perdem o histórico. Isso não pode ser desfeito."
-          confirmLabel="Excluir cartão"
-          pending={remove.isPending}
-          onCancel={() => setConfirming(false)}
-          onConfirm={() => remove.mutate()}
-        />
-      )}
-    </>
+    <ConfirmDeleteModal
+      title={`Excluir ${card.name}?`}
+      body={CARD_DELETE_BODY}
+      confirmLabel="Excluir cartão"
+      pending={remove.isPending}
+      onCancel={onClose}
+      onConfirm={() => remove.mutate()}
+    />
   )
 }
 
@@ -353,7 +326,6 @@ function CardModal({ card, onClose }: { card: CardRow | null; onClose: () => voi
   const [creditLimit, setCreditLimit] = useState(centsToInput(card?.creditLimitCents ?? null))
   const [closingDay, setClosingDay] = useState(card ? String(card.closingDay) : '1')
   const [dueDay, setDueDay] = useState(card ? String(card.dueDay) : '10')
-  const [confirmingDelete, setConfirmingDelete] = useState(false)
 
   const nameFieldId = useId()
   const linkedAccountFieldId = useId()
@@ -385,108 +357,84 @@ function CardModal({ card, onClose }: { card: CardRow | null; onClose: () => voi
     onError: (error) => toast(error instanceof Error ? error.message : 'falha ao salvar', 'error'),
   })
 
-  const remove = useMutation({
-    mutationFn: () => api.del(`/credit-cards/${card!.id}`),
-    onSuccess: () => {
-      toast('Cartão removido')
-      queryClient.invalidateQueries()
-      onClose()
-    },
-    onError: (error) => toast(error instanceof Error ? error.message : 'falha ao remover', 'error'),
-  })
-
-  if (confirmingDelete && card) {
-    return (
-      <ConfirmDeleteModal
-        title={`Excluir ${card.name}?`}
-        body="Lançamentos que já usam este cartão não são apagados nem perdem o histórico. Isso não pode ser desfeito."
-        confirmLabel="Excluir cartão"
-        pending={remove.isPending}
-        onCancel={() => setConfirmingDelete(false)}
-        onConfirm={() => remove.mutate()}
-      />
-    )
-  }
+  const remove = useRemoveCard(card, onClose)
 
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-h-[88vh] overflow-y-auto sm:max-w-[560px]">
-        <DialogTitle>{card ? `Editar ${card.name}` : 'Novo cartão'}</DialogTitle>
-        <div className="stack">
-          <div className="row row--wrap" style={{ gap: 'var(--sp-3)' }}>
-            <div className="field" style={{ flex: 1, minWidth: 200 }}>
-              <label className="field__label" htmlFor={nameFieldId}>Nome do cartão</label>
-              <Input id={nameFieldId} value={name} onChange={(e) => setName(e.target.value)} placeholder="ex. Nubank Ultravioleta" />
-            </div>
-            <div className="field" style={{ minWidth: 190 }}>
-              <label className="field__label" htmlFor={linkedAccountFieldId}>Conta vinculada</label>
-              <Select
-                id={linkedAccountFieldId}
-                value={accountId}
-                placeholder="Nenhuma"
-                options={(accounts.data?.accounts ?? []).map((a) => ({ value: a.id, label: a.name }))}
-                onChange={setAccountId}
-              />
-            </div>
+    <Modal
+      title={card ? 'Editar cartão' : 'Novo cartão'}
+      subtitle={card ? [card.name, card.institution, `fecha dia ${card.closingDay}, vence dia ${card.dueDay}`].filter(Boolean).join(' · ') : undefined}
+      onClose={onClose}
+      primary={{ label: 'Salvar', onClick: () => save.mutate(), loading: save.isPending, disabled: !name.trim() }}
+      deleteAction={
+        card
+          ? {
+              label: 'Excluir cartão',
+              confirmTitle: `Excluir ${card.name}?`,
+              confirmBody: CARD_DELETE_BODY,
+              confirmLabel: 'Excluir cartão',
+              pending: remove.isPending,
+              onConfirm: () => remove.mutate(),
+            }
+          : undefined
+      }
+    >
+      <div className="stack">
+        <div className="row row--wrap" style={{ gap: 'var(--sp-3)' }}>
+          <div className="field" style={{ flex: 1, minWidth: 200 }}>
+            <label className="field__label" htmlFor={nameFieldId}>Nome do cartão</label>
+            <Input id={nameFieldId} value={name} onChange={(e) => setName(e.target.value)} placeholder="ex. Nubank Ultravioleta" />
           </div>
-
-          <div className="field">
-            <label className="field__label" htmlFor={institutionFieldId}>Instituição</label>
-            <Input id={institutionFieldId} value={institution} onChange={(e) => setInstitution(e.target.value)} placeholder="opcional" />
-          </div>
-
-          <div className="row row--wrap" style={{ gap: 'var(--sp-3)' }}>
-            <div className="field" style={{ flex: 1, minWidth: 150 }}>
-              <label className="field__label" htmlFor={creditLimitFieldId}>Limite total (R$)</label>
-              <Input
-                id={creditLimitFieldId}
-                value={creditLimit}
-                onChange={(e) => setCreditLimit(e.target.value)}
-                placeholder="0,00"
-                className="text-right tabular-nums"
-              />
-            </div>
-            <div className="field" style={{ flex: 1, minWidth: 120 }}>
-              <label className="field__label" htmlFor={closingDayFieldId}>Dia de fechamento</label>
-              <Input
-                id={closingDayFieldId}
-                value={closingDay}
-                onChange={(e) => setClosingDay(e.target.value)}
-                placeholder="ex. 25"
-                className="text-right tabular-nums"
-              />
-            </div>
-            <div className="field" style={{ flex: 1, minWidth: 120 }}>
-              <label className="field__label" htmlFor={dueDayFieldId}>Dia de vencimento</label>
-              <Input
-                id={dueDayFieldId}
-                value={dueDay}
-                onChange={(e) => setDueDay(e.target.value)}
-                placeholder="ex. 5"
-                className="text-right tabular-nums"
-              />
-            </div>
+          <div className="field" style={{ minWidth: 190 }}>
+            <label className="field__label" htmlFor={linkedAccountFieldId}>Conta vinculada</label>
+            <Select
+              id={linkedAccountFieldId}
+              value={accountId}
+              placeholder="Nenhuma"
+              options={(accounts.data?.accounts ?? []).map((a) => ({ value: a.id, label: a.name }))}
+              onChange={setAccountId}
+            />
           </div>
         </div>
-        <DialogFooter>
-          {card ? (
-            <Button variant="danger" icon="trash" onClick={() => setConfirmingDelete(true)}>
-              Remover
-            </Button>
-          ) : (
-            <span />
-          )}
-          <Button
-            variant="primary"
-            icon="check"
-            onClick={() => save.mutate()}
-            disabled={!name.trim() || save.isPending}
-          >
-            Salvar
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+
+        <div className="field">
+          <label className="field__label" htmlFor={institutionFieldId}>Instituição</label>
+          <Input id={institutionFieldId} value={institution} onChange={(e) => setInstitution(e.target.value)} placeholder="opcional" />
+        </div>
+
+        <div className="row row--wrap" style={{ gap: 'var(--sp-3)' }}>
+          <div className="field" style={{ flex: 1, minWidth: 150 }}>
+            <label className="field__label" htmlFor={creditLimitFieldId}>Limite total (R$)</label>
+            <Input
+              id={creditLimitFieldId}
+              value={creditLimit}
+              onChange={(e) => setCreditLimit(e.target.value)}
+              placeholder="0,00"
+              className="text-right tabular-nums"
+            />
+          </div>
+          <div className="field" style={{ flex: 1, minWidth: 120 }}>
+            <label className="field__label" htmlFor={closingDayFieldId}>Dia de fechamento</label>
+            <Input
+              id={closingDayFieldId}
+              value={closingDay}
+              onChange={(e) => setClosingDay(e.target.value)}
+              placeholder="ex. 25"
+              className="text-right tabular-nums"
+            />
+          </div>
+          <div className="field" style={{ flex: 1, minWidth: 120 }}>
+            <label className="field__label" htmlFor={dueDayFieldId}>Dia de vencimento</label>
+            <Input
+              id={dueDayFieldId}
+              value={dueDay}
+              onChange={(e) => setDueDay(e.target.value)}
+              placeholder="ex. 5"
+              className="text-right tabular-nums"
+            />
+          </div>
+        </div>
+      </div>
+    </Modal>
   )
 }
 

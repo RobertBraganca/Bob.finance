@@ -11,6 +11,7 @@ import {
   ConfirmDeleteModal,
   EmptyState,
   Icon,
+  ListRow,
   Modal,
   Select,
   Slab,
@@ -19,6 +20,7 @@ import {
   useToast,
 } from '../components/ui'
 import { PageHeader } from '../components/shell/Shell'
+import { useIsMobile } from '../hooks/use-mobile'
 import { OpenFinanceCard } from './OpenFinance'
 import { todayIso } from '../lib/period'
 
@@ -64,6 +66,8 @@ export function SettingsPage() {
   const meta = useMeta()
   const [accountModal, setAccountModal] = useState<Account | 'new' | null>(null)
   const [balanceCheckAccount, setBalanceCheckAccount] = useState<Account | null>(null)
+  const [deletingAccount, setDeletingAccount] = useState<Account | null>(null)
+  const mobile = useIsMobile()
   const [profileModal, setProfileModal] = useState<Profile | 'new' | null>(null)
 
   const profiles = useQuery({
@@ -116,54 +120,36 @@ export function SettingsPage() {
           </Slab>
 
           <Card span={12} flush title="Contas" subtitle="O saldo é sempre derivado dos lançamentos">
-            <div className="table-wrap">
-              <table className="table table--stack-mobile">
-                <thead>
-                  <tr>
-                    <th scope="col">Conta</th>
-                    <th scope="col">Instituição</th>
-                    <th scope="col">Tipo</th>
-                    <th scope="col" className="table__num">Saldo atual</th>
-                    <th scope="col" style={{ width: 76 }} />
-                  </tr>
-                </thead>
-                <tbody>
-                  {(accounts.data?.accounts ?? []).map((account) => {
-                    const balanceCents =
-                      meta.data?.accounts.find((a) => a.id === account.id)?.balanceCents ?? account.openingBalanceCents
-                    return (
-                    <tr key={account.id}>
-                      <td data-label="Conta">
-                        <strong>{account.name}</strong>
-                      </td>
-                      <td className="muted" data-label="Instituição">{account.institution}</td>
-                      <td className="muted" data-label="Tipo">{ACCOUNT_KIND[account.kind] ?? account.kind}</td>
-                      <td className={`table__num ${balanceCents < 0 ? 'neg' : ''}`} data-label="Saldo atual">{money(balanceCents)}</td>
-                      <td data-label="__trail">
-                        <div className="row" style={{ gap: 2 }}>
-                          <Button
-                            variant="quiet"
-                            size="sm"
-                            icon="scale"
-                            onClick={() => setBalanceCheckAccount(account)}
-                            title="Conferir saldo"
-                          />
-                          <Button
-                            variant="quiet"
-                            size="sm"
-                            icon="pencil"
-                            onClick={() => setAccountModal(account)}
-                            title="Editar conta"
-                          />
-                          <DeleteAccountButton account={account} />
-                        </div>
-                      </td>
-                    </tr>
-                    )
-                  })}
-                </tbody>
-              </table>
-            </div>
+            {/* Padrão de edição (handoff §5.1): a linha inteira abre "Editar conta";
+                o "⋯" tem Editar, Conferir saldo e Excluir. No celular, "›". */}
+            <ul className="list-rows" aria-label="Contas">
+              {(accounts.data?.accounts ?? []).map((account) => {
+                const balanceCents =
+                  meta.data?.accounts.find((a) => a.id === account.id)?.balanceCents ?? account.openingBalanceCents
+                return (
+                  <ListRow
+                    key={account.id}
+                    as="li"
+                    variant={mobile ? 'mobile' : 'web'}
+                    title={account.name}
+                    meta={`${account.institution} · ${ACCOUNT_KIND[account.kind] ?? account.kind}`}
+                    value={<span className={balanceCents < 0 ? 'neg' : undefined}>{money(balanceCents)}</span>}
+                    valueMeta={mobile ? undefined : 'saldo atual'}
+                    openLabel={`Editar conta ${account.name}`}
+                    onOpen={() => setAccountModal(account)}
+                    actions={
+                      mobile
+                        ? undefined
+                        : [
+                            { label: 'Editar conta', icon: 'pencil', onSelect: () => setAccountModal(account) },
+                            { label: 'Conferir saldo', icon: 'scale', onSelect: () => setBalanceCheckAccount(account) },
+                            { label: 'Excluir', icon: 'trash', danger: true, onSelect: () => setDeletingAccount(account) },
+                          ]
+                    }
+                  />
+                )
+              })}
+            </ul>
           </Card>
 
           <OpenFinanceCard />
@@ -247,6 +233,7 @@ export function SettingsPage() {
           onClose={() => setAccountModal(null)}
         />
       )}
+      {deletingAccount !== null && <DeleteAccountConfirm account={deletingAccount} onClose={() => setDeletingAccount(null)} />}
       {balanceCheckAccount !== null && (
         <BalanceCheckModal account={balanceCheckAccount} onClose={() => setBalanceCheckAccount(null)} />
       )}
@@ -275,7 +262,6 @@ export function AccountModal({ account, onClose }: { account: Account | null; on
   const institutionFieldId = useId()
   const kindFieldId = useId()
   const balanceFieldId = useId()
-  const [confirmingDelete, setConfirmingDelete] = useState(false)
 
   const save = useMutation({
     mutationFn: () => {
@@ -294,60 +280,29 @@ export function AccountModal({ account, onClose }: { account: Account | null; on
     onError: (error) => toast(error instanceof Error ? error.message : 'falha ao salvar', 'error'),
   })
 
-  const remove = useMutation({
-    mutationFn: () => api.del<{ archived: boolean; deleted: boolean; affected: number }>(`/accounts/${account!.id}`),
-    onSuccess: async (result) => {
-      toast(
-        result.deleted
-          ? 'Conta excluída'
-          : `Conta arquivada, ${result.affected} lançamento(s) preservados`,
-      )
-      await queryClient.invalidateQueries()
-      onClose()
-    },
-    onError: (error) => toast(error instanceof Error ? error.message : 'falha ao excluir', 'error'),
-  })
-
-  if (confirmingDelete) {
-    return (
-      <ConfirmDeleteModal
-        title={`Excluir ${account!.name}?`}
-        body="Lançamentos que já usam esta conta não são apagados nem perdem o histórico. Isso não pode ser desfeito."
-        confirmLabel="Excluir conta"
-        pending={remove.isPending}
-        onCancel={() => setConfirmingDelete(false)}
-        onConfirm={() => remove.mutate()}
-      />
-    )
-  }
+  const remove = useRemoveAccount(account, onClose)
 
   return (
     <Modal
-      title={isEdit ? `Editar ${account.name}` : 'Nova conta'}
+      title={isEdit ? 'Editar conta' : 'Nova conta'}
+      subtitle={isEdit ? `${account.name} · ${account.institution} · ${ACCOUNT_KIND[account.kind] ?? account.kind}` : undefined}
       onClose={onClose}
-      footer={
-        <>
-          {isEdit ? (
-            <Button variant="danger" icon="trash" onClick={() => setConfirmingDelete(true)} disabled={remove.isPending}>
-              Excluir
-            </Button>
-          ) : (
-            <span />
-          )}
-          <div className="row">
-            <Button variant="quiet" onClick={onClose}>
-              Cancelar
-            </Button>
-            <Button
-              variant="primary"
-              icon="check"
-              disabled={!name.trim() || !institution.trim() || save.isPending}
-              onClick={() => save.mutate()}
-            >
-              {isEdit ? 'Salvar' : 'Criar'}
-            </Button>
-          </div>
-        </>
+      primary={{
+        label: isEdit ? 'Salvar' : 'Criar',
+        onClick: () => save.mutate(),
+        loading: save.isPending,
+        disabled: !name.trim() || !institution.trim(),
+      }}
+      deleteAction={
+        isEdit
+          ? {
+              confirmTitle: `Excluir ${account.name}?`,
+              confirmBody: ACCOUNT_DELETE_BODY,
+              confirmLabel: 'Excluir conta',
+              pending: remove.isPending,
+              onConfirm: () => remove.mutate(),
+            }
+          : undefined
       }
     >
       <div className="stack">
@@ -543,47 +498,37 @@ export function BalanceCheckModal({ account, onClose }: { account: Account; onCl
  * "Excluir" button — so removing an unused account (the common case: a
  * duplicate or a test account) doesn't require opening the full editor.
  */
-function DeleteAccountButton({ account }: { account: Account }) {
+/** "Excluir" do "⋯" da conta: a mesma confirmação do rodapé do AccountModal. */
+function DeleteAccountConfirm({ account, onClose }: { account: Account; onClose: () => void }) {
+  const remove = useRemoveAccount(account, onClose)
+  return (
+    <ConfirmDeleteModal
+      title={`Excluir ${account.name}?`}
+      body={ACCOUNT_DELETE_BODY}
+      confirmLabel="Excluir conta"
+      pending={remove.isPending}
+      onCancel={onClose}
+      onConfirm={() => remove.mutate()}
+    />
+  )
+}
+
+const ACCOUNT_DELETE_BODY =
+  'Lançamentos que já usam esta conta não são apagados nem perdem o histórico. Isso não pode ser desfeito.'
+
+function useRemoveAccount(account: Account | null, onDone: () => void) {
   const toast = useToast()
   const queryClient = useQueryClient()
-  const [confirming, setConfirming] = useState(false)
-
-  const remove = useMutation({
-    mutationFn: () => api.del<{ archived: boolean; deleted: boolean; affected: number }>(`/accounts/${account.id}`),
-    onSuccess: (result) => {
-      toast(
-        result.deleted
-          ? 'Conta excluída'
-          : `Conta arquivada, ${result.affected} lançamento(s) preservados`,
-      )
-      queryClient.invalidateQueries()
-      setConfirming(false)
+  return useMutation({
+    mutationFn: () => api.del<{ archived: boolean; deleted: boolean; affected: number }>(`/accounts/${account!.id}`),
+    onSuccess: async (result) => {
+      toast(result.deleted ? 'Conta excluída' : `Conta arquivada, ${result.affected} lançamento(s) preservados`)
+      // Awaited: reabrir antes do refetch reidrataria do cache pré-edição.
+      await queryClient.invalidateQueries()
+      onDone()
     },
     onError: (error) => toast(error instanceof Error ? error.message : 'falha ao excluir', 'error'),
   })
-
-  return (
-    <>
-      <Button
-        variant="quiet"
-        size="sm"
-        icon="trash"
-        onClick={() => setConfirming(true)}
-        disabled={remove.isPending}
-        title="Excluir conta"
-      />
-      {confirming && (
-        <ConfirmDeleteModal
-          title={`Excluir ${account.name}?`}
-          body="Lançamentos que já usam esta conta não são apagados nem perdem o histórico. Isso não pode ser desfeito."
-          confirmLabel="Excluir conta"
-          pending={remove.isPending}
-          onCancel={() => setConfirming(false)}
-          onConfirm={() => remove.mutate()}
-        />
-      )}
-    </>
-  )
 }
 
 /**

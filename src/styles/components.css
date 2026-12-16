@@ -4503,6 +4503,61 @@ button {
   gap: var(--sp-2);
   margin-left: auto;
 }
+/* Modal de edição em tela cheia no celular (bloco 2, handoff §5.1):
+   Cancelar / título / Salvar no topo, Excluir no fim da tela. Os botões do
+   topo existem no DOM sempre, mas só aparecem aqui; no desktop vale o rodapé. */
+.modal__sheet-cancel,
+.modal__sheet-primary {
+  display: none;
+}
+@media (max-width: 767px) {
+  .overlay:has(> .modal--sheet) {
+    padding: 0;
+    place-items: stretch;
+  }
+  .modal--sheet {
+    width: 100%;
+    height: 100dvh;
+    max-height: 100dvh;
+    border: 0;
+    border-radius: 0;
+    padding: 0 var(--sp-4) var(--sp-5);
+  }
+  .modal--sheet .modal__head {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    align-items: center;
+    gap: var(--sp-2);
+    margin: 0 calc(-1 * var(--sp-4));
+    padding: var(--sp-3) var(--sp-4);
+    background: var(--surface);
+    border-bottom: 1px solid var(--hairline);
+  }
+  .modal--sheet .modal__sheet-cancel,
+  .modal--sheet .modal__sheet-primary {
+    display: inline-flex;
+    flex: none;
+  }
+  .modal--sheet .modal__close,
+  .modal--sheet .modal__foot-end {
+    display: none;
+  }
+  .modal--sheet .modal__titles {
+    flex: 1 1 auto;
+    align-items: center;
+    text-align: center;
+  }
+  .modal--sheet .modal__title {
+    font-size: var(--text-base);
+  }
+  .modal--sheet .modal__foot {
+    margin-top: auto;
+  }
+  .modal--sheet .modal__foot:not(:has(> .btn)) {
+    display: none;
+  }
+}
 /* Reduzir movimento: o modal só aparece em fade, sem subir. A regra global
    de base.css zera toda animação; esta, mais específica, devolve o fade. */
 @media (prefers-reduced-motion: reduce) {
@@ -4690,6 +4745,59 @@ button {
   font-size: 1.125rem;
   line-height: 1;
   color: var(--ink-4);
+}
+
+/* ---- Bloco 2: telas no padrão de edição ---------------------------- */
+.list-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: var(--sp-2);
+  list-style: none;
+}
+/* Card estreito (Imobilizado): nome do bem é texto livre, quebra em vez de
+   cortar (revisão de 26/09/2026); valor e "Editar" nunca encavalam o texto. */
+.list-row--card {
+  align-items: flex-start;
+}
+.list-row--card .list-row__title,
+.list-row--card .list-row__meta {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.list-row--card .list-row__value-block {
+  padding-top: 1px;
+}
+.list-row__badge {
+  margin-left: var(--sp-2);
+  vertical-align: 1px;
+}
+/* Miniatura do desejo: quadrado de 40 px com o carrinho na cor do destinatário. */
+.wish-thumb {
+  --wish-hue: var(--ink-3);
+  display: inline-grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--r-lg);
+  background: color-mix(in srgb, var(--wish-hue) 14%, var(--surface));
+  color: var(--wish-hue);
+}
+.wish-thumb--pessoal {
+  --wish-hue: var(--series-1);
+}
+.wish-thumb--casa {
+  --wish-hue: var(--series-3);
+}
+.wish-thumb--pets {
+  --wish-hue: var(--series-4);
+}
+.wish-thumb--bebe {
+  --wish-hue: var(--series-2);
+}
+.wish-thumb--rafa {
+  --wish-hue: var(--status-warning);
 }
 
 /* ---- ActionMenu: o "⋯" e o menu ----------------------------------- */

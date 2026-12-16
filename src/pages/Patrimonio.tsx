@@ -6,7 +6,7 @@ import { historyNote, type NetWorth } from '../lib/health'
 import { todayIso } from '../lib/period'
 import { useMeta } from '../lib/store'
 import type { IconName } from '../components/ui/Icon'
-import { bps, centsToInput, date as fmtDate, money, parseMoneyInput, period as fmtPeriod } from '../lib/format'
+import { centsToInput, date as fmtDate, money, parseMoneyInput, period as fmtPeriod } from '../lib/format'
 import { DateRangePopover } from '../components/ui/DateRangePopover'
 import { RANGE_PRESET_MONTHS, RANGE_PRESET_OPTIONS, type RangePreset } from '../lib/rangePresets'
 import {
@@ -17,7 +17,9 @@ import {
   FilterSelect,
   HeroFigure,
   Icon,
-
+  ListRow,
+  Modal,
+  TextInput,
   Slab,
   SkeletonLines,
   useToast,
@@ -206,44 +208,30 @@ export function PatrimonioPage() {
               />
             ) : (
               <>
-                <div className="stack stack--tight">
-                  {illiquid.data.items.map((item) => (
-                    <div key={item.assetId} className="asset-row" style={{ alignItems: 'flex-start' }}>
-                      <span className="row" style={{ gap: 'var(--sp-3)', minWidth: 0, alignItems: 'flex-start' }}>
-                        <span className="icon-chip">
-                          <Icon name="landmark" size={16} />
-                        </span>
-                        <span className="stack" style={{ gap: 0, minWidth: 0 }}>
-                          {/* Sem truncate (revisão de responsividade de 26/09/2026):
-                              nome do bem é texto livre do usuário, cortado virava
-                              "Celular de tr…" num telefone. */}
-                          <span style={{ fontWeight: 600 }}>
-                            {item.name}
+                {/* Variante `card` do padrão de edição (handoff §5.1): a linha
+                    inteira abre a edição e "Editar" vem escrito sob o valor.
+                    O nome do bem quebra linha em vez de truncar (26/09/2026). */}
+                <div className="list-rows" style={{ padding: 0 }}>
+                  {illiquid.data.items.map((item) => {
+                    const total = illiquid.data.totalCents
+                    const share = total > 0 ? Math.round((item.valueCents / total) * 100) : 0
+                    return (
+                      <ListRow
+                        key={item.assetId}
+                        variant="card"
+                        thumb={
+                          <span className="icon-chip">
+                            <Icon name="landmark" size={16} />
                           </span>
-                          <span className="muted" style={{ fontSize: 'var(--text-2xs)' }}>
-                            {item.lastPricedOn
-                              ? `valor de ${fmtDate(item.lastPricedOn)}`
-                              : 'valor do cadastro, nunca reavaliado'}
-                            {' · '}
-                            {bps(item.shareBps, 0)} do imobilizado
-                          </span>
-                        </span>
-                      </span>
-                      <span className="row" style={{ gap: 'var(--sp-2)', flex: 'none' }}>
-                        <span className="tabular" style={{ fontWeight: 600 }}>
-                          {money(item.valueCents)}
-                        </span>
-                        <Button
-                          variant="quiet"
-                          size="sm"
-                          icon="pencil"
-                          title="Atualizar o valor deste bem"
-                          aria-label={`Atualizar o valor de ${item.name}`}
-                          onClick={() => setRevaluing(item)}
-                        />
-                      </span>
-                    </div>
-                  ))}
+                        }
+                        title={item.name}
+                        meta={`${item.lastPricedOn ? fmtDate(item.lastPricedOn) : 'sem reavaliação'} · ${share}%`}
+                        value={money(item.valueCents)}
+                        openLabel={`Editar ${item.name}, ${share}% do imobilizado`}
+                        onOpen={() => setRevaluing(item)}
+                      />
+                    )
+                  })}
                 </div>
               </>
             )}
@@ -494,35 +482,26 @@ function RevalueModal({ item, onClose }: { item: IlliquidItem; onClose: () => vo
   })
 
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="sm:max-w-[440px]">
-        <DialogTitle>Atualizar valor de {item.name}</DialogTitle>
-        <div className="stack stack--loose">
-          <div className="field">
-            <label className="field__label" htmlFor={valueFieldId}>Valor atual</label>
-            <Input
-              id={valueFieldId}
-              value={value}
-              onChange={(e) => setValue(e.target.value)}
-              placeholder="0,00"
-              className="text-right tabular-nums"
-            />
-            <span className="field__hint">
-              O valor anterior fica no histórico do bem, esta reavaliação não apaga nada.
-            </span>
-          </div>
+    <Modal
+      title="Editar bem"
+      subtitle={`${item.name} · ${money(item.valueCents)}${item.lastPricedOn ? ` em ${fmtDate(item.lastPricedOn)}` : ''}`}
+      onClose={onClose}
+      primary={{
+        label: 'Salvar',
+        onClick: () => save.mutate(),
+        loading: save.isPending,
+        disabled: (parseMoneyInput(value) ?? 0) <= 0,
+      }}
+    >
+      <div className="stack stack--loose">
+        <div className="field">
+          <label className="field__label" htmlFor={valueFieldId}>Valor atual (R$)</label>
+          <TextInput id={valueFieldId} value={value} onChange={setValue} placeholder="0,00" numeral />
+          <span className="field__hint">
+            O valor anterior fica no histórico do bem, esta reavaliação não apaga nada.
+          </span>
         </div>
-        <DialogFooter>
-          <Button onClick={onClose}>Cancelar</Button>
-          <Button
-            variant="primary"
-            disabled={(parseMoneyInput(value) ?? 0) <= 0 || save.isPending}
-            onClick={() => save.mutate()}
-          >
-            Salvar
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+      </div>
+    </Modal>
   )
 }
