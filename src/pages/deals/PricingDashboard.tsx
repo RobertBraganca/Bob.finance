@@ -3,15 +3,10 @@ import { useQuery } from '@tanstack/react-query'
 import { api } from '../../lib/api'
 import { bps, money } from '../../lib/format'
 import { DEAL_STAGE_LABEL } from '@shared/deals'
-import {
-  DealFunnelChart,
-  DealSentVsApprovedChart,
-  DealStageRing,
-  type DealFunnelStage,
-  type DealPeriodPoint,
-  type DealStageSlice,
-} from '../../components/charts/PricingCharts'
-import { Bento, Button, Card, EmptyState, KpiTile, SkeletonLines } from '../../components/ui'
+import { DealSentVsApprovedChart, type DealFunnelStage, type DealPeriodPoint, type DealStageSlice } from '../../components/charts/PricingCharts'
+import { Button, Card, EmptyState, LoadError, Money, Pill, SkeletonLines } from '../../components/ui'
+import { IvKpi } from '../debt/EndividamentoParts'
+import { CmFigure, CmHeroKpi, CmSectionHead, FunnelBars, StageValue, TopClientCards, TopServiceCards } from '../comercial/painel/PainelParts'
 import type { ClientsResponse } from '../clients/types'
 import { useServiceCatalog } from '../services/useServiceCatalog'
 import type { DealsSummary } from './types'
@@ -68,42 +63,34 @@ export function PricingDashboard() {
     .filter((sv) => sv.revenueCents > 0)
     .sort((x, y) => y.revenueCents - x.revenueCents)
     .slice(0, 5)
-  const maxClient = Math.max(1, ...topClients.map((c) => c.metrics.ltvForecastCents))
-  const maxService = Math.max(1, ...topServices.map((sv) => sv.revenueCents))
 
   return (
-    <div className="stack stack--loose">
-      <div className="kpi-row">
-        <KpiTile
-          accent
+    <div className="ac cm-painel">
+      {/* Linha de números (Figma, Etapa 6): o card escuro e três cards com a altura do maior. */}
+      <div className="ac-row ac-row--four ac-row--stats">
+        <CmHeroKpi
           label="Em aberto"
-          value={s ? money(s.openCents) : '-'}
-          foot={s ? <span>{s.openCount === 1 ? '1 negócio enviado ou em negociação' : `${s.openCount} negócios enviados ou em negociação`}</span> : undefined}
-          assumptions={{ formula: s?.assumptions.emAberto ?? '' }}
+          value={s ? <Money cents={s.openCents} size="hero" /> : <SkeletonLines lines={1} />}
+          meta={s ? <Pill>{s.openCount === 1 ? '1 negócio' : `${s.openCount} negócios`}</Pill> : undefined}
+          foot={s ? 'enviados ou em negociação' : undefined}
         />
-        <KpiTile
+        <IvKpi
           label={s ? `Aprovados em ${s.year}` : 'Aprovados no ano'}
-          value={s ? money(s.approvedYearCents) : '-'}
-          tone={s && s.approvedYearCents > 0 ? 'up' : undefined}
-          assumptions={{ formula: s?.assumptions.aprovadoNoAno ?? '' }}
+          value={s ? <Money cents={s.approvedYearCents} size="hero" /> : '-'}
+          foot="valor fechado no ano"
+          assumptions={s ? { formula: s.assumptions.aprovadoNoAno } : null}
         />
-        <KpiTile
+        <IvKpi
           label="Taxa de aprovação"
-          value={s?.approvalRateBps == null ? '-' : bps(s.approvalRateBps, 0)}
-          foot={s ? <span>{s.decidedCount === 0 ? 'nenhum respondido ainda' : `de ${s.decidedCount} respondidos`}</span> : undefined}
-          assumptions={{ formula: s?.assumptions.taxa ?? '' }}
+          value={<CmFigure tone={s?.approvalRateBps == null ? 'muted' : undefined}>{s?.approvalRateBps == null ? 'sem dado' : bps(s.approvalRateBps, 0)}</CmFigure>}
+          foot={s ? (s.decidedCount === 0 ? 'nenhum respondido ainda' : `de ${s.decidedCount} ${s.decidedCount === 1 ? 'negócio respondido' : 'negócios respondidos'}`) : undefined}
+          assumptions={s ? { formula: s.assumptions.taxa } : null}
         />
         {/* Serviços e plataformas lado a lado, o total por cima (fase 2 do Comercial). */}
-        <KpiTile
+        <IvKpi
           label="Receita recorrente"
-          value={o && platforms.data ? money(o.mrrCents + platforms.data.monthlyAvgCents) : '-'}
-          foot={
-            o && platforms.data ? (
-              <span>
-                serviços {money(o.mrrCents)} · plataformas {money(platforms.data.monthlyAvgCents)}
-              </span>
-            ) : undefined
-          }
+          value={o && platforms.data ? <Money cents={o.mrrCents + platforms.data.monthlyAvgCents} size="hero" /> : '-'}
+          foot={o && platforms.data ? `serviços ${money(o.mrrCents)} · plataformas ${money(platforms.data.monthlyAvgCents)}` : undefined}
           assumptions={{
             servicos: clients.data?.assumptions.mrr ?? '',
             recorrente: clients.data?.assumptions.recorrente ?? '',
@@ -113,27 +100,34 @@ export function PricingDashboard() {
         />
       </div>
 
-      <Bento>
-        <Card span={6} title="Funil de negócios" subtitle="Quantos avançam de etapa em etapa" assumptions={a?.assumptions}>
+      <div className="ac-row cm-row--funnel">
+        <Card title="Funil de negócios" subtitle="Quantos avançam de etapa em etapa" assumptions={a?.assumptions}>
           {analytics.isError ? (
-            <EmptyState icon="alert" title="Falha ao carregar" body="Não foi possível carregar o funil agora." />
+            <LoadError title="Falha ao carregar" body="Não foi possível carregar o funil agora." onRetry={() => analytics.refetch()} retrying={analytics.isFetching} />
           ) : !a ? (
             <SkeletonLines lines={4} />
+          ) : a.funnel.every((f) => f.count === 0) ? (
+            <EmptyState icon="info" title="Nenhum negócio ainda" body="Crie um orçamento ou salve uma cotação para o funil aparecer aqui." />
           ) : (
-            <DealFunnelChart stages={a.funnel} surface="paper" />
+            <>
+              <FunnelBars stages={a.funnel} />
+              <p className="chart__note">
+                Etapas inferidas do estágio atual de cada negócio, não de um histórico. Com retorno: em negociação, pausado, aprovado ou recusado.
+              </p>
+            </>
           )}
         </Card>
 
-        <Card span={6} title="Valor por estágio" subtitle="Onde está o dinheiro dos negócios, estágio a estágio" assumptions={a?.assumptions}>
+        <Card title="Valor por estágio" subtitle="Onde está o dinheiro dos negócios, estágio a estágio" assumptions={a?.assumptions}>
           {analytics.isError ? (
-            <EmptyState icon="alert" title="Falha ao carregar" body="Não foi possível carregar o resumo agora." />
+            <LoadError title="Falha ao carregar" body="Não foi possível carregar o resumo agora." onRetry={() => analytics.refetch()} retrying={analytics.isFetching} />
           ) : !a ? (
             <SkeletonLines lines={4} />
           ) : a.totalCount === 0 ? (
             <EmptyState icon="info" title="Nenhum negócio ainda" body="Crie um orçamento ou salve uma cotação para ele aparecer aqui." />
           ) : (
             <>
-              <DealStageRing slices={a.byStage} labels={DEAL_STAGE_LABEL} surface="paper" />
+              <StageValue slices={a.byStage} labels={DEAL_STAGE_LABEL} />
               {a.totalCount < 10 && (
                 <p className="chart__note">
                   {a.totalCount} negócios no total. Com menos de dez, a proporção muda muito a cada novo: leia como retrato de agora, não como
@@ -143,122 +137,74 @@ export function PricingDashboard() {
             </>
           )}
         </Card>
+      </div>
 
-        <Card span={12} title="Enviado x aprovado" subtitle="Quanto foi proposto e quanto foi fechado, mês a mês" assumptions={a?.assumptions}>
-          {analytics.isError ? (
-            <EmptyState icon="alert" title="Falha ao carregar" body="Não foi possível carregar o resumo agora." />
-          ) : !a ? (
-            <SkeletonLines lines={4} />
-          ) : (
-            <DealSentVsApprovedChart data={a.byPeriod} surface="paper" />
-          )}
-        </Card>
+      <Card title="Enviado x aprovado" subtitle="Quanto foi proposto e quanto foi fechado, mês a mês" assumptions={a?.assumptions}>
+        {analytics.isError ? (
+          <LoadError title="Falha ao carregar" body="Não foi possível carregar o resumo agora." onRetry={() => analytics.refetch()} retrying={analytics.isFetching} />
+        ) : !a ? (
+          <SkeletonLines lines={4} />
+        ) : (
+          <DealSentVsApprovedChart data={a.byPeriod} surface="paper" height={200} colors={{ sent: 'var(--neutral-mark)', approved: 'var(--status-good)' }} />
+        )}
+      </Card>
 
-        <Card
-          span={6}
+      <section className="cm-section" aria-label="Maiores clientes">
+        <CmSectionHead
           title="Maiores clientes"
           subtitle="O que entrou mais o que está a receber, por cliente"
-          assumptions={{ formula: clients.data?.assumptions.ltv ?? '' }}
-          actions={
-            <Button variant="quiet" size="sm" onClick={() => navigate('/comercial/base')}>
+          action={
+            <Button size="sm" onClick={() => navigate('/comercial/base')}>
               Ver clientes
             </Button>
           }
-        >
-          {clients.isError ? (
-            <EmptyState icon="alert" title="Falha ao carregar" body="Não foi possível carregar os clientes agora." />
-          ) : !clients.data ? (
+        />
+        {clients.isError ? (
+          <Card>
+            <LoadError title="Falha ao carregar" body="Não foi possível carregar os clientes agora." onRetry={() => clients.refetch()} retrying={clients.isFetching} />
+          </Card>
+        ) : !clients.data ? (
+          <Card>
             <SkeletonLines lines={4} />
-          ) : topClients.length === 0 ? (
+          </Card>
+        ) : topClients.length === 0 ? (
+          <Card>
             <EmptyState icon="user" title="Nenhuma receita ligada a clientes" body="Ligue orçamentos e os nomes do extrato aos clientes para eles aparecerem aqui." />
-          ) : (
-            <RankList
-              rows={topClients.map((c) => ({
-                key: String(c.id),
-                label: c.name,
-                detail:
-                  c.metrics.ltvForecastCents > c.metrics.ltvRealizedCents
-                    ? `${money(c.metrics.ltvRealizedCents)} recebido · ${money(c.metrics.ltvForecastCents - c.metrics.ltvRealizedCents)} a receber`
-                    : `${money(c.metrics.ltvRealizedCents)} recebido`,
-                valueCents: c.metrics.ltvForecastCents,
-                share: c.metrics.ltvForecastCents / maxClient,
-                onOpen: () => navigate(`/comercial/empresas/${c.id}`),
-              }))}
-            />
-          )}
-        </Card>
+          </Card>
+        ) : (
+          <TopClientCards
+            clients={topClients.map((c) => ({ id: c.id, name: c.name, forecastCents: c.metrics.ltvForecastCents, realizedCents: c.metrics.ltvRealizedCents }))}
+            onOpen={(id) => navigate(`/comercial/empresas/${id}`)}
+          />
+        )}
+      </section>
 
-        <Card
-          span={6}
+      <section className="cm-section" aria-label="Serviços que mais renderam">
+        <CmSectionHead
           title="Serviços que mais renderam"
           subtitle="Nos orçamentos aprovados, com a fatia de cada item no valor fechado"
-          assumptions={{ base: services.data?.assumptions.base ?? '', receita: services.data?.assumptions.receita ?? '' }}
-          actions={
-            <Button variant="quiet" size="sm" onClick={() => navigate('/comercial/servicos')}>
+          action={
+            <Button size="sm" onClick={() => navigate('/comercial/servicos')}>
               Ver serviços
             </Button>
           }
-        >
-          {services.isError ? (
-            <EmptyState icon="alert" title="Falha ao carregar" body="Não foi possível carregar os serviços agora." />
-          ) : !services.data ? (
+        />
+        {services.isError ? (
+          <Card>
+            <LoadError title="Falha ao carregar" body="Não foi possível carregar os serviços agora." onRetry={() => services.refetch()} retrying={services.isFetching} />
+          </Card>
+        ) : !services.data ? (
+          <Card>
             <SkeletonLines lines={4} />
-          ) : topServices.length === 0 ? (
+          </Card>
+        ) : topServices.length === 0 ? (
+          <Card>
             <EmptyState icon="layers" title="Nenhum serviço vendido ainda" body="Os itens dos orçamentos aprovados aparecem aqui." />
-          ) : (
-            <RankList
-              rows={topServices.map((sv) => ({
-                key: sv.key,
-                label: sv.name,
-                detail: `${sv.timesSold === 1 ? '1 venda' : `${sv.timesSold} vendas`}${sv.catalogued ? '' : ' · fora do catálogo'}`,
-                valueCents: sv.revenueCents,
-                share: sv.revenueCents / maxService,
-              }))}
-            />
-          )}
-        </Card>
-      </Bento>
+          </Card>
+        ) : (
+          <TopServiceCards services={topServices.slice(0, 3)} />
+        )}
+      </section>
     </div>
-  )
-}
-
-/** Lista ranqueada com barra proporcional ao maior: o número exato vai escrito, a barra só dá a escala. */
-function RankList({
-  rows,
-}: {
-  rows: Array<{ key: string; label: string; detail: string; valueCents: number; share: number; onOpen?: () => void }>
-}) {
-  return (
-    <ol className="rank-list">
-      {rows.map((row) => {
-        const body = (
-          <>
-            <span className="row row--between" style={{ gap: 'var(--sp-2)', alignItems: 'baseline' }}>
-              <span style={{ minWidth: 0 }}>
-                <strong className="rank-list__label">{row.label}</strong>
-                <span className="muted" style={{ display: 'block', fontSize: 'var(--text-xs)' }}>
-                  {row.detail}
-                </span>
-              </span>
-              <strong className="tabular">{money(row.valueCents)}</strong>
-            </span>
-            <span className="rank-list__track" aria-hidden="true">
-              <span className="rank-list__bar" style={{ width: `${Math.max(2, row.share * 100)}%` }} />
-            </span>
-          </>
-        )
-        return (
-          <li key={row.key}>
-            {row.onOpen ? (
-              <button type="button" className="rank-list__item rank-list__item--link" onClick={row.onOpen}>
-                {body}
-              </button>
-            ) : (
-              <div className="rank-list__item">{body}</div>
-            )}
-          </li>
-        )
-      })}
-    </ol>
   )
 }

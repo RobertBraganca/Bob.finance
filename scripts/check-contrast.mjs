@@ -49,6 +49,9 @@ const pairs = [
   // KPI, não decoração, então valem como texto (4.5).
   ['on-accent-3 (destaque, escuro)', '#8e8e97', '#262626', 4.5],
   ['on-accent-2 (destaque, escuro)', '#a1a1aa', '#262626', 4.5],
+  // Tema claro: branco a 72% e a 50% sobre #080808, já compostos.
+  ['on-accent-2 (destaque, claro)', '#bababa', '#080808', 4.5],
+  ['on-accent-3 (destaque, claro)', '#848484', '#080808', 4.5],
   // 4.00:1, not 4.5 — this is BOB.OS's own real button (white on solid
   // brand red, bold/uppercase weight); inherited as-is, not invented here.
   ['white on brand (button)', '#ffffff', '#ff0000', 3.0],
@@ -84,6 +87,20 @@ const pairs = [
   // temas). Ficam aqui para que o algoritmo nunca escolha errado calado.
   ['heatmap celula #007bff (texto escuro)', '#09090b', '#007bff', 4.5],
   ['heatmap celula #0063cc (texto claro)', '#ffffff', '#0063cc', 4.5],
+  // Redesign (15/12/2026). Placeholder de campo, `--placeholder`, nos
+  // fundos de campo de cada superfície.
+  ['placeholder (claro, branco)', '#71717a', '#ffffff', 4.5],
+  ['placeholder (claro, surface)', '#71717a', '#fafafa', 4.5],
+  ['placeholder (escuro / card escuro)', '#a1a1aa', '#101010', 4.5],
+  ['placeholder (escuro, hover)', '#a1a1aa', '#161616', 4.5],
+  // `<Pill>`: fundo = cor do status a 14% sobre --paper (#fff), texto no
+  // passo de texto da mesma cor (a cor cheia dava 3,1 a 3,8:1 sobre o
+  // próprio fundo tingido). Neutro: fundo do --ink-3 a 14%, texto --ink-2.
+  ['pill good (14%)', '#14682a', '#dfefe4', 4.5],
+  ['pill critical (14%)', '#cc0000', '#ffdbdb', 4.5],
+  ['pill warning (14%)', '#7a5b00', '#f3eadb', 4.5],
+  ['pill info (14%)', '#0056b3', '#dbedff', 4.5],
+  ['pill neutral (14%)', '#52525b', '#ebebec', 4.5],
 ]
 let bad = 0
 for (const [name, fg, bg, min] of pairs) {

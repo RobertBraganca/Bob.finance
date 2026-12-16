@@ -19,7 +19,9 @@ import {
   Card,
   ConfirmDeleteModal,
   EmptyState,
+  ListRow,
   Modal,
+  PeriodNav,
   Segmented,
   Select,
   Slab,
@@ -38,7 +40,7 @@ import { ClientPicker } from './clients/ClientPicker'
 import { ServicesTab } from './services/ServicesTab'
 import { PartnersTab } from './Partners'
 import { IssuerCard } from './proposals/IssuerCard'
-import { todayIso } from '../lib/period'
+import { currentPeriod, todayIso } from '../lib/period'
 
 const QUOTE_STATUSES = ['draft', 'sent', 'in_review', 'needs_changes', 'paused', 'rejected', 'approved'] as const
 type QuoteStatus = (typeof QUOTE_STATUSES)[number]
@@ -118,14 +120,14 @@ type DirectCostDraft = { label: string; value: string }
 type PricingTab = 'painel' | 'negocios' | 'base' | 'servicos' | 'parceiros' | 'parametros'
 const PRICING_TABS: PricingTab[] = ['painel', 'negocios', 'base', 'servicos', 'parceiros', 'parametros']
 
-const TAB_SUBTITLE: Record<PricingTab, string> = {
-  painel: 'O resumo dos seus negócios: funil, valor por estágio, clientes e serviços',
-  negocios: 'Cada oportunidade, do primeiro contato até o dinheiro entrar',
-  base: 'Empresas e pessoas: em que pé está cada uma e a última conversa',
-  servicos: 'O que você vende, com preço de partida e o que cada serviço já rendeu',
-  parceiros: 'Comissões das plataformas parceiras e o que já virou dinheiro em conta',
-  parametros: 'Horas, multiplicadores e o que entra no cálculo do preço',
-}
+const TAB_OPTIONS: Array<{ value: PricingTab; label: string }> = [
+  { value: 'painel', label: 'Painel' },
+  { value: 'negocios', label: 'Negócios' },
+  { value: 'base', label: 'Clientes' },
+  { value: 'servicos', label: 'Serviços' },
+  { value: 'parceiros', label: 'Parceiros' },
+  { value: 'parametros', label: 'Parâmetros' },
+]
 
 export function PricingPage() {
   const navigate = useNavigate()
@@ -141,65 +143,60 @@ export function PricingPage() {
   const [creatingClient, setCreatingClient] = useState(false)
   const [creatingService, setCreatingService] = useState(false)
   const [addingPlatform, setAddingPlatform] = useState(false)
+  const [partnersPeriod, setPartnersPeriod] = useState(() => currentPeriod())
 
   return (
     <>
-      <PageHeader
-        title="Comercial"
-        subtitle={TAB_SUBTITLE[tab]}
-        tabs={{
-          ariaLabel: 'Seções do Comercial',
-          value: tab,
-          onChange: setTab,
-          options: [
-            { value: 'painel', label: 'Painel' },
-            { value: 'negocios', label: 'Negócios' },
-            { value: 'base', label: 'Base' },
-            { value: 'servicos', label: 'Serviços' },
-            { value: 'parceiros', label: 'Parceiros' },
-            { value: 'parametros', label: 'Parâmetros' },
-          ],
-        }}
-        actions={
-          tab === 'painel' || tab === 'negocios' ? (
-            <div className="row" style={{ gap: 'var(--sp-2)' }}>
-              {/* No celular fica só o ícone: um botão principal por tela. */}
-              <Button icon="calculator" onClick={() => setSimulating(true)} title="Calcular preço">
-                <span className="label-desktop">Calcular preço</span>
-              </Button>
-              <Button variant="primary" icon="plus" onClick={() => setCreatingDeal(true)}>
-                Novo negócio
+      <PageHeader title="Comercial" />
+      <div className="page ac cm">
+        {/* Contexto da Etapa 6: as seções em pílula; à direita, o que vale para a aba
+            (Calcular preço no Painel, mês e Cadastrar plataforma em Parceiros). As
+            ações de Negócios, Clientes e Serviços ficam no cabeçalho da lista. */}
+        <div className="ac-context-row">
+          <div className="lc-tabs cm-tabs" role="tablist" aria-label="Seções do Comercial">
+            {TAB_OPTIONS.map((option) => (
+              <button
+                key={option.value}
+                type="button"
+                role="tab"
+                aria-selected={tab === option.value}
+                className="lc-tabs__btn"
+                onClick={() => setTab(option.value)}
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
+          {tab === 'painel' ? (
+            <div className="pl-context-actions">
+              <Button icon="calculator" onClick={() => setSimulating(true)}>
+                Calcular preço
               </Button>
             </div>
-          ) : tab === 'base' ? (
-            <Button variant="primary" icon="plus" onClick={() => setCreatingClient(true)}>
-              Nova empresa
-            </Button>
-          ) : tab === 'servicos' ? (
-            <Button variant="primary" icon="plus" onClick={() => setCreatingService(true)}>
-              Novo serviço
-            </Button>
           ) : tab === 'parceiros' ? (
-            <Button variant="primary" icon="plus" onClick={() => setAddingPlatform(true)}>
-              Cadastrar plataforma
-            </Button>
-          ) : undefined
-        }
-      />
-      <div className="page tab-panel" key={tab}>
-        {tab === 'painel' ? (
-          <PricingDashboard />
-        ) : tab === 'negocios' ? (
-          <DealsBoard onNewDeal={() => setCreatingDeal(true)} />
-        ) : tab === 'base' ? (
-          <BaseTab />
-        ) : tab === 'servicos' ? (
-          <ServicesTab creating={creatingService} onCloseCreate={() => setCreatingService(false)} />
-        ) : tab === 'parceiros' ? (
-          <PartnersTab adding={addingPlatform} onAdd={() => setAddingPlatform(true)} onCloseAdding={() => setAddingPlatform(false)} />
-        ) : (
-          <ParamsTab />
-        )}
+            <div className="pl-context-actions cm-context-partners">
+              <PeriodNav period={partnersPeriod} onChange={setPartnersPeriod} />
+              <Button variant="primary" icon="plus" onClick={() => setAddingPlatform(true)}>
+                Cadastrar plataforma
+              </Button>
+            </div>
+          ) : null}
+        </div>
+        <div className="tab-panel" key={tab}>
+          {tab === 'painel' ? (
+            <PricingDashboard />
+          ) : tab === 'negocios' ? (
+            <DealsBoard onNewDeal={() => setCreatingDeal(true)} onSimulate={() => setSimulating(true)} />
+          ) : tab === 'base' ? (
+            <BaseTab onNewCompany={() => setCreatingClient(true)} />
+          ) : tab === 'servicos' ? (
+            <ServicesTab creating={creatingService} onCreate={() => setCreatingService(true)} onCloseCreate={() => setCreatingService(false)} />
+          ) : tab === 'parceiros' ? (
+            <PartnersTab period={partnersPeriod} adding={addingPlatform} onAdd={() => setAddingPlatform(true)} onCloseAdding={() => setAddingPlatform(false)} />
+          ) : (
+            <ParamsTab />
+          )}
+        </div>
       </div>
       {simulating && <SimulateModal onClose={() => setSimulating(false)} />}
       {creatingDeal && <NewDealModal onClose={() => setCreatingDeal(false)} onCreated={(deal) => navigate(`/comercial/negocios/${deal.id}`)} />}
@@ -1124,121 +1121,95 @@ function ParamsTab() {
   const dimensions = multipliers.data?.dimensions ?? []
   const all = multipliers.data?.multipliers ?? []
 
+  const hoursValue = Number((hours ?? String(current?.availableHoursPerMonth ?? '')).replace(',', '.'))
+  const billableBps = billable === null ? (current?.billablePercentageBps ?? null) : parsePercentInput(billable)
+  const billableHours = Number.isFinite(hoursValue) && billableBps !== null ? Math.round((hoursValue * billableBps) / 10_000) : null
+  const multiplierLabel = (option: MultiplierOption) => `${(option.multiplierBps / 10_000).toLocaleString('pt-BR')}×`
+
   return (
-    <Bento>
-      <IssuerCard />
-      <Card span={5} title="Sua capacidade no mês" subtitle="A base que transforma custo mensal em valor-hora">
-        {!current ? (
-          <SkeletonLines lines={5} />
+    <div className="ac-row ac-row--two cm-params">
+      <div className="ac-cell">
+        <IssuerCard />
+        <Card title="Sua capacidade no mês" subtitle="A base que transforma custo mensal em valor-hora">
+          {!current ? (
+            <SkeletonLines lines={5} />
+          ) : (
+            <div className="stack">
+              <div className="cm-fields">
+                <div className="field">
+                  <label className="field__label" htmlFor={hoursFieldId}>Horas disponíveis por mês</label>
+                  <TextInput id={hoursFieldId} value={hours ?? String(current.availableHoursPerMonth)} onChange={setHours} numeral />
+                  <span className="field__hint">176 = 22 dias úteis de 8 horas</span>
+                </div>
+                <div className="field">
+                  <label className="field__label" htmlFor={billableFieldId}>Percentual faturável (%)</label>
+                  <TextInput id={billableFieldId} value={billable ?? bpsToInput(current.billablePercentageBps)} onChange={setBillable} numeral />
+                  <span className="field__hint">Prospecção, administração e revisão não cobrada ficam de fora</span>
+                </div>
+              </div>
+              {billableHours !== null && (
+                <div className="cm-computed">
+                  <span>Horas faturáveis no mês</span>
+                  <strong className="tabular">{billableHours} h</strong>
+                </div>
+              )}
+              <p className="chart__note">
+                Custo, pró-labore, imposto e margem mensal não são configurados aqui: vêm do motor financeiro, para não existirem dois "quanto preciso faturar"
+                divergentes.
+              </p>
+              <div>
+                <Button variant="primary" icon="check" onClick={() => saveSettings.mutate()} disabled={saveSettings.isPending} loading={saveSettings.isPending}>
+                  Salvar
+                </Button>
+              </div>
+            </div>
+          )}
+        </Card>
+      </div>
+
+      <Card title="Multiplicadores" subtitle="Sugestões iniciais, editáveis: o que é complexo muda de área para área">
+        {!multipliers.data ? (
+          <SkeletonLines lines={8} />
         ) : (
-          <div className="stack">
-            <div className="field">
-              <label className="field__label" htmlFor={hoursFieldId}>Horas disponíveis por mês</label>
-              <TextInput
-                id={hoursFieldId}
-                value={hours ?? String(current.availableHoursPerMonth)}
-                onChange={setHours}
-                numeral
-              />
-              <span className="field__hint">176 = 22 dias úteis de 8 horas</span>
+          <div className="cm-mults">
+            {dimensions.map((dim) => {
+              const options = all.filter((o) => o.dimension === dim.value)
+              if (options.length === 0) return null
+              return (
+                <section key={dim.value} className="cm-mults__group" aria-label={dim.label}>
+                  <h3 className="ac-eyebrow">{dim.label}</h3>
+                  <ul className="cm-list">
+                    {options.map((option) => (
+                      <ListRow
+                        key={option.id}
+                        as="li"
+                        className={option.active ? undefined : 'cm-inactive'}
+                        title={option.label}
+                        meta={option.active ? (option.description ?? undefined) : `desativada${option.description ? ` · ${option.description}` : ''}`}
+                        value={<span className={`cm-mult${option.multiplierBps === 10_000 ? ' cm-mult--neutral' : ''}`}>{multiplierLabel(option)}</span>}
+                        actions={[
+                          { label: 'Editar opção', icon: 'pencil', onSelect: () => setEditing(option) },
+                          { label: option.active ? 'Desativar opção' : 'Ativar opção', icon: option.active ? 'x' : 'check', onSelect: () => toggleActive.mutate(option) },
+                        ]}
+                        openLabel={`Editar ${dim.label.toLowerCase()} ${option.label}`}
+                        onOpen={() => setEditing(option)}
+                      />
+                    ))}
+                  </ul>
+                </section>
+              )
+            })}
+            <div>
+              <Button icon="plus" onClick={() => setEditing('new')}>
+                Nova opção
+              </Button>
             </div>
-            <div className="field">
-              <label className="field__label" htmlFor={billableFieldId}>Percentual faturável (%)</label>
-              <TextInput
-                id={billableFieldId}
-                value={billable ?? bpsToInput(current.billablePercentageBps)}
-                onChange={setBillable}
-                numeral
-              />
-              <span className="field__hint">
-                Ninguém fatura 100% do mês: prospecção, administração e revisão não cobrada entram aqui
-              </span>
-            </div>
-            <Button variant="primary" icon="check" onClick={() => saveSettings.mutate()} disabled={saveSettings.isPending} loading={saveSettings.isPending}>
-              Salvar
-            </Button>
-            <p className="chart__note">
-              Custo, pró-labore, imposto e margem mensal não são configurados aqui: vêm do motor
-              financeiro, para não existirem dois "quanto preciso faturar" divergentes.
-            </p>
           </div>
         )}
       </Card>
 
-      <Card
-        span={7}
-        flush
-        title="Multiplicadores"
-        subtitle="Sugestões iniciais, editáveis: o que é um projeto complexo muda de área para área"
-        actions={
-          <Button size="sm" icon="plus" onClick={() => setEditing('new')}>
-            Nova opção
-          </Button>
-        }
-      >
-        <div className="table-wrap">
-          <table className="table table--stack-mobile">
-            <thead>
-              <tr>
-                <th scope="col">Dimensão</th>
-                <th scope="col">Opção</th>
-                <th scope="col" className="table__num">Multiplicador</th>
-                <th scope="col" style={{ width: 96 }} />
-              </tr>
-            </thead>
-            <tbody>
-              {all.map((option) => (
-                <tr key={option.id} style={option.active ? undefined : { opacity: 0.5 }}>
-                  <td className="muted" data-label="Dimensão">
-                    {dimensions.find((d) => d.value === option.dimension)?.label ?? option.dimension}
-                  </td>
-                  <td data-label="Opção">
-                    {option.label}
-                    {option.description && (
-                      <>
-                        <br />
-                        <span className="muted" style={{ fontSize: 'var(--text-2xs)' }}>
-                          {option.description}
-                        </span>
-                      </>
-                    )}
-                  </td>
-                  <td className="table__num" data-label="Multiplicador">
-                    {(option.multiplierBps / 10_000).toLocaleString('pt-BR')}x
-                  </td>
-                  <td data-label="__trail">
-                    <span className="row" style={{ gap: 2 }}>
-                      <Button
-                        variant="quiet"
-                        size="sm"
-                        icon={option.active ? 'check' : 'x'}
-                        title={option.active ? 'Desativar opção' : 'Ativar opção'}
-                        onClick={() => toggleActive.mutate(option)}
-                      />
-                      <Button
-                        variant="quiet"
-                        size="sm"
-                        icon="pencil"
-                        title="Editar opção"
-                        onClick={() => setEditing(option)}
-                      />
-                    </span>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </Card>
-
-      {editing !== null && (
-        <MultiplierModal
-          option={editing === 'new' ? null : editing}
-          dimensions={dimensions}
-          onClose={() => setEditing(null)}
-        />
-      )}
-    </Bento>
+      {editing !== null && <MultiplierModal option={editing === 'new' ? null : editing} dimensions={dimensions} onClose={() => setEditing(null)} />}
+    </div>
   )
 }
 

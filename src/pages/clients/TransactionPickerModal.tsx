@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../../lib/api'
 import { date as fmtDate, money } from '../../lib/format'
-import { Button, EmptyState, Icon, Modal, SkeletonLines, TextInput, useToast } from '../../components/ui'
+import { Button, EmptyState, LoadError, Icon, Modal, SkeletonLines, TextInput, useToast } from '../../components/ui'
 import { REVENUE_VIA_LABEL, type TransactionCandidate } from './types'
 
 /**
@@ -84,7 +84,7 @@ export function TransactionPickerModal({ clientId, clientName, onClose }: { clie
           {moving > 0 && ` ${moving === 1 ? '1 escolhido conta hoje para outro cliente e muda para este' : `${moving} escolhidos contam hoje para outro cliente e mudam para este`}.`}
         </p>
         {candidates.isError ? (
-          <EmptyState icon="alert" title="Falha ao carregar" body="Não foi possível carregar os lançamentos agora. Tente de novo em instantes." />
+          <LoadError title="Falha ao carregar" body="Não foi possível carregar os lançamentos agora. Tente de novo em instantes." onRetry={() => candidates.refetch()} retrying={candidates.isFetching} />
         ) : !candidates.data ? (
           <SkeletonLines lines={6} />
         ) : rows.length === 0 ? (

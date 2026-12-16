@@ -2,7 +2,7 @@ import type { CSSProperties } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { api } from '../lib/api'
 import { bps, money, periodLong } from '../lib/format'
-import { Card, EmptyState, Icon, SkeletonLines } from '../components/ui'
+import { Card, EmptyState, Icon, Money, SkeletonLines } from '../components/ui'
 
 type Margins = { brutaBps: number | null; operacionalBps: number | null; liquidaBps: number | null }
 
@@ -247,34 +247,13 @@ export function IrpfCard({ year }: { year: number }) {
     )
   }
 
-  // Grupo sem gasto no ano não ocupa espaço: o que falta aparece nas recomendações.
-  const groups = data.groups.filter((g) => g.totalCents > 0)
   return (
     <Card span={12} title={title} subtitle={`Ano-base ${year}, declarado em ${year + 1}. Contas pessoais, de janeiro até ${periodLong(data.through.slice(0, 7))}; a PJ fica de fora, gasto da empresa não deduz na pessoa física.`}>
       <div className="irpf">
         <div className="irpf__total">
           <span className="muted">Dedutível no ano</span>
-          <strong className="tabular">{money(data.totalCents)}</strong>
+          <Money cents={data.totalCents} className="ac-money-lg" />
         </div>
-        {groups.length > 0 && (
-          <ul className="irpf__groups">
-            {groups.map((g) => (
-              <li key={g.group} className="irpf__group">
-                <div className="irpf__group-head">
-                  <span>{g.label}</span>
-                  <span className="tabular">{money(g.totalCents)}</span>
-                </div>
-                {g.capCents !== null && <span className="irpf__note">limite de {money(g.capCents)} por pessoa</span>}
-                {g.categories.map((c) => (
-                  <span key={c.id} className="irpf__note">
-                    {c.path} · {money(c.totalCents)}
-                    {c.source === 'auto' ? ' · pelo nome' : ''}
-                  </span>
-                ))}
-              </li>
-            ))}
-          </ul>
-        )}
         {data.recommendations.length > 0 && (
           <div className="irpf__recs">
             <span className="irpf__recs-title">Recomendações</span>
@@ -283,6 +262,27 @@ export function IrpfCard({ year }: { year: number }) {
                 <li key={text}>{text}</li>
               ))}
             </ul>
+          </div>
+        )}
+        {/* Todos os grupos, também os zerados: a lista mostra o que pode deduzir (Figma, etapa 2). */}
+        {data.groups.length > 0 && (
+          <div className="ac-block">
+            <p className="ac-eyebrow">O que pode deduzir</p>
+            {data.groups.map((g) => (
+              <div key={g.group} className="ac-kv ac-kv--strong">
+                <span>
+                  {g.label}
+                  {g.capCents !== null && <small>até {money(g.capCents)} por pessoa</small>}
+                  {g.categories.map((c) => (
+                    <small key={c.id}>
+                      {c.path} · {money(c.totalCents)}
+                      {c.source === 'auto' ? ' · pelo nome' : ''}
+                    </small>
+                  ))}
+                </span>
+                <span>{money(g.totalCents)}</span>
+              </div>
+            ))}
           </div>
         )}
       </div>

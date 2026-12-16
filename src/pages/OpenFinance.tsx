@@ -1,10 +1,11 @@
 import { useId, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../lib/api'
 import { useAccounts } from '../lib/store'
 import { date as fmtDate, money } from '../lib/format'
-import { Button, Card, ConfirmDeleteModal, EmptyState, Icon, Modal, Select, TextInput, useToast } from '../components/ui'
+import { Button, Card, ConfirmDeleteModal, EmptyState, LoadError, Icon, SkeletonList, ListRow, Modal, Pill, Select, TextInput, useToast } from '../components/ui'
+import { useIsMobile } from '../hooks/use-mobile'
 
 type Connection = {
   id: number
@@ -60,6 +61,28 @@ function syncSummary(autoImported: number, inReview: number, linked: number): st
 const dateTime = (iso: string) =>
   new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
 
+/** "hoje, 08:12", "ontem, 21:40" ou "12/12, 09:03" (lista do celular). */
+function syncWhen(iso: string): { text: string; recent: boolean } {
+  const at = new Date(iso)
+  const time = at.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+  const today = new Date()
+  const yesterday = new Date(today)
+  yesterday.setDate(today.getDate() - 1)
+  if (at.toDateString() === today.toDateString()) return { text: `hoje, ${time}`, recent: true }
+  if (at.toDateString() === yesterday.toDateString()) return { text: `ontem, ${time}`, recent: true }
+  return { text: `${at.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })}, ${time}`, recent: false }
+}
+
+/** "Inter", "Inter e Nubank", "Inter, Nubank e PicPay". */
+const joinNames = (items: string[]) => (items.length <= 1 ? items.join('') : `${items.slice(0, -1).join(', ')} e ${items[items.length - 1]}`)
+
+/** Selo da última sincronização no celular: verde se foi hoje ou ontem, vermelho com erro. */
+function SyncPill({ iso, error }: { iso: string | null; error: boolean }) {
+  if (!iso) return <Pill tone={error ? 'critical' : 'neutral'}>nunca</Pill>
+  const when = syncWhen(iso)
+  return <Pill tone={error ? 'critical' : when.recent ? 'good' : 'neutral'}>{when.text}</Pill>
+}
+
 /**
  * Open Finance via Meu Pluggy (decisions/0038). Sincronizar só monta um lote
  * na fila de revisão de Importar; o ledger muda quando você confirma lá,
@@ -71,6 +94,10 @@ export function OpenFinanceCard() {
   const [connecting, setConnecting] = useState(false)
   const [removing, setRemoving] = useState<Connection | null>(null)
   const [syncingId, setSyncingId] = useState<number | null>(null)
+  /** celular: a linha abre os detalhes, com Sincronizar e Desconectar */
+  const [detailId, setDetailId] = useState<number | null>(null)
+  const mobile = useIsMobile()
+  const navigate = useNavigate()
 
   const data = useQuery({
     queryKey: ['bank-connections'],
@@ -111,6 +138,7 @@ export function OpenFinanceCard() {
     mutationFn: (id: number) => api.del(`/bank-connections/${id}`),
     onSuccess: () => {
       setRemoving(null)
+      setDetailId(null)
       toast('Conta desconectada; ela volta a receber só CSV')
       queryClient.invalidateQueries({ queryKey: ['bank-connections'] })
     },
@@ -119,13 +147,14 @@ export function OpenFinanceCard() {
 
   const connections = data.data?.connections ?? []
   const pending = data.data?.pendingBatches ?? []
+  const detail = connections.find((c) => c.id === detailId) ?? null
 
   return (
     <Card
       span={12}
       flush
       title="Open Finance"
-      subtitle="Meu Pluggy, sincronizado todo dia. O que não tem dúvida entra direto e aparece em Entradas automáticas para você conferir; duplicados, parecidos com lançamentos manuais e quitações esperam a revisão em Importar."
+      subtitle="Pelo Meu Pluggy, sincronizado todo dia. O que não tem dúvida entra direto; duplicados, parecidos com lançamentos manuais e quitações esperam a sua revisão em Importar."
       actions={
         <div className="row row--wrap" style={{ gap: 'var(--sp-2)' }}>
           {connections.length > 1 && (
@@ -140,33 +169,95 @@ export function OpenFinanceCard() {
       }
     >
       {pending.length > 0 && (
-        <div className="stack stack--tight" style={{ padding: '0 var(--sp-5) var(--sp-4)' }}>
-          {pending.map((batch) => (
-            <div key={batch.id} className="row row--between row--wrap" style={{ gap: 'var(--sp-2)' }}>
-              <span className="row" style={{ gap: 'var(--sp-2)', minWidth: 0 }}>
-                <Icon name="clock" size={14} />
-                <span style={{ minWidth: 0, fontSize: 'var(--text-sm)' }}>
-                  {batch.rowCount} esperando revisão · {batch.filename}
-                </span>
-              </span>
-              <Link to={`/importar?lote=${batch.id}`} className="btn btn--primary btn--sm">
-                Revisar
-              </Link>
-            </div>
-          ))}
-        </div>
+        <section className="of-queue" aria-label="Fila de revisão">
+          <header className="of-queue__head">
+            <strong>
+              {pending.reduce((sum, b) => sum + b.rowCount, 0)}{' '}
+              {pending.reduce((sum, b) => sum + b.rowCount, 0) === 1 ? 'lançamento para revisar' : 'lançamentos para revisar'}
+            </strong>
+            <Link to="/importar" className="of-queue__all">
+              Revisar tudo
+            </Link>
+          </header>
+          {mobile ? (
+            <ul className="list-rows of-review" aria-label="Lotes esperando revisão">
+              {pending.map((batch) => {
+                // "Open Finance · {conta} · {dd/mm} a {dd/mm}": a conta é o título e o
+                // período vai para a meta, para o corte da linha nunca comer as datas.
+                const name = batch.filename.replace(/^Open Finance · /, '')
+                const cut = name.lastIndexOf(' · ')
+                const account = cut > 0 ? name.slice(0, cut) : name
+                const period = cut > 0 ? name.slice(cut + 3) : null
+                return (
+                  <ListRow
+                    key={batch.id}
+                    as="li"
+                    variant="mobile"
+                    title={account}
+                    meta={period ?? 'esperando revisão'}
+                    value={<span className="of-review__count">{batch.rowCount}</span>}
+                    openLabel={`Revisar ${batch.rowCount} ${batch.rowCount === 1 ? 'lançamento' : 'lançamentos'} de ${batch.filename}`}
+                    onOpen={() => navigate(`/importar?lote=${batch.id}`)}
+                  />
+                )
+              })}
+            </ul>
+          ) : (
+            <ul className="of-queue__rows">
+              {pending.map((batch) => (
+                <li key={batch.id}>
+                  <Pill tone="warning">{batch.rowCount} esperando</Pill>
+                  <span className="of-queue__name">{batch.filename.replace(/^Open Finance · /, '')}</span>
+                  <Link to={`/importar?lote=${batch.id}`} className="of-queue__link" aria-label={`Revisar ${batch.filename}`}>
+                    Revisar
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
       )}
 
+      {/* Etapa 12 › Open Finance · reconectar: o banco pediu um novo consentimento e a sincronização parou. */}
+      {connections.some((c) => c.lastError) && (
+        <div className="of-stopped" role="alert">
+          <Icon name="alert" size={16} strokeWidth={2.2} />
+          <span className="of-stopped__text">
+            <strong>
+              {joinNames(connections.filter((c) => c.lastError).map((c) => c.accountName))}{' '}
+              {connections.filter((c) => c.lastError).length === 1 ? 'parou de sincronizar' : 'pararam de sincronizar'}
+            </strong>
+            <span>Reconecte no Meu Pluggy e toque em Sincronizar. Os lançamentos que já entraram continuam aqui; nada se perde.</span>
+          </span>
+        </div>
+      )}
+      {connections.length > 0 && <p className="ac-eyebrow of-eyebrow">Contas conectadas</p>}
       {data.isError ? (
-        <EmptyState icon="alert" title="Falha ao carregar" body="Não foi possível carregar as conexões agora. Tente novamente em instantes." />
+        <LoadError title="Falha ao carregar" body="Não foi possível carregar as conexões agora. Tente novamente em instantes." onRetry={() => data.refetch()} retrying={data.isFetching} />
       ) : !data.data ? (
-        <EmptyState title="Carregando…" />
+        <SkeletonList rows={3} label="Carregando conexões" />
       ) : connections.length === 0 ? (
         <EmptyState
           icon="bank"
           title="Nenhuma conta conectada"
           body="Conecte seus bancos no Meu Pluggy, ligue a aplicação no painel da Pluggy e cole aqui o ID de cada conexão."
         />
+      ) : mobile ? (
+        <ul className="list-rows" aria-label="Contas conectadas">
+          {connections.map((c) => (
+            <ListRow
+              key={c.id}
+              as="li"
+              variant="mobile"
+              title={c.accountName}
+              meta={c.lastError ? <span className="neg">{c.lastError}</span> : c.providerAccountLabel}
+              value={<SyncPill iso={c.lastSyncedAt} error={Boolean(c.lastError)} />}
+              valueMeta={c.lastSyncedAt ? `${c.lastSyncCount ?? 0} ${c.lastSyncCount === 1 ? 'novo' : 'novos'}` : undefined}
+              openLabel={`Abrir a conexão de ${c.accountName}`}
+              onOpen={() => setDetailId(c.id)}
+            />
+          ))}
+        </ul>
       ) : (
         <div className="table-wrap">
           <table className="table table--stack-mobile">
@@ -181,7 +272,7 @@ export function OpenFinanceCard() {
             </thead>
             <tbody>
               {connections.map((c) => (
-                <tr key={c.id}>
+                <tr key={c.id} className={c.lastError ? 'of-row--error' : undefined}>
                   <td data-label="Conta no app">
                     <strong>{c.accountName}</strong>
                   </td>
@@ -212,6 +303,7 @@ export function OpenFinanceCard() {
                   <td data-label="__trail">
                     <span className="row" style={{ gap: 4, justifyContent: 'flex-end' }}>
                       <Button
+                        variant={c.lastError ? 'primary' : 'ghost'}
                         size="sm"
                         icon="refresh"
                         onClick={() => sync.mutate(c.id)}
@@ -233,6 +325,46 @@ export function OpenFinanceCard() {
       <CardConnections />
 
       {connecting && <ConnectModal onClose={() => setConnecting(false)} />}
+      {detail && (
+        <Modal
+          title={detail.accountName}
+          subtitle={detail.providerAccountLabel}
+          onClose={() => setDetailId(null)}
+          cancelLabel="Fechar"
+          primary={{
+            label: 'Sincronizar',
+            onClick: () => sync.mutate(detail.id),
+            loading: syncingId === detail.id,
+            disabled: sync.isPending || syncAll.isPending,
+          }}
+          deleteAction={{
+            label: 'Desconectar',
+            confirmTitle: `Desconectar ${detail.providerAccountLabel}?`,
+            confirmBody: `${detail.accountName} para de sincronizar e volta a receber só CSV. Os lançamentos que já entraram ficam no ledger, e a conexão no Meu Pluggy não é apagada.`,
+            confirmLabel: 'Desconectar',
+            onConfirm: () => remove.mutate(detail.id),
+            pending: remove.isPending,
+          }}
+        >
+          <div className="kv">
+            <span className="kv__k">Lê desde</span>
+            <span className="kv__v">{fmtDate(detail.syncFrom)}</span>
+            <span className="kv__k">Última sincronização</span>
+            <span className="kv__v">{detail.lastSyncedAt ? dateTime(detail.lastSyncedAt) : 'nunca'}</span>
+            {detail.lastSyncedAt && (
+              <>
+                <span className="kv__k">Novos na última</span>
+                <span className="kv__v">{detail.lastSyncCount ?? 0}</span>
+              </>
+            )}
+          </div>
+          {detail.lastError && (
+            <p className="neg" style={{ fontSize: 'var(--text-sm)' }}>
+              {detail.lastError}
+            </p>
+          )}
+        </Modal>
+      )}
       {removing && (
         <ConfirmDeleteModal
           title={`Desconectar ${removing.providerAccountLabel}?`}
@@ -423,6 +555,8 @@ function CardConnections() {
   const toast = useToast()
   const queryClient = useQueryClient()
   const [removing, setRemoving] = useState<CardConnection | null>(null)
+  const [detailId, setDetailId] = useState<number | null>(null)
+  const mobile = useIsMobile()
   const data = useQuery({ queryKey: ['card-connections'], queryFn: () => api.get<{ connections: CardConnection[] }>('/card-connections') })
   const sync = useMutation({
     mutationFn: (id: number) => api.post<{ bills: number; months: number }>(`/card-connections/${id}/sync`),
@@ -446,6 +580,7 @@ function CardConnections() {
     mutationFn: (id: number) => api.del(`/card-connections/${id}`),
     onSuccess: () => {
       setRemoving(null)
+      setDetailId(null)
       toast('Cartão desconectado; ele volta a ser medido à mão')
       queryClient.invalidateQueries({ queryKey: ['card-connections'] })
       queryClient.invalidateQueries({ queryKey: ['credit-cards'] })
@@ -453,16 +588,32 @@ function CardConnections() {
     onError: (error) => toast(error instanceof Error ? error.message : 'falha ao desconectar', 'error'),
   })
   const rows = data.data?.connections ?? []
+  const detail = rows.find((c) => c.id === detailId) ?? null
   if (rows.length === 0) return null
   return (
-    <div className="stack stack--tight" style={{ padding: 'var(--sp-4) 0 0' }}>
-      <h3 className="h3" style={{ padding: '0 var(--sp-5)' }}>
-        Cartões
-      </h3>
-      <p className="muted" style={{ padding: '0 var(--sp-5)', fontSize: 'var(--text-sm)' }}>
+    <div className="stack stack--tight" style={{ padding: 'var(--sp-2) 0 0' }}>
+      <p className="ac-eyebrow of-eyebrow">Cartões (só o resumo)</p>
+      <p className="muted" style={{ padding: '0 var(--sp-6)', fontSize: 'var(--text-xs)', margin: 0 }}>
         O resumo traz limite, faturas e parcelas. Com as compras importadas, cada compra vira um lançamento da conta do cartão
         (fora dos saldos) e o pagamento da fatura continua como transferência, então o gasto conta uma vez só.
       </p>
+      {mobile ? (
+        <ul className="list-rows" aria-label="Cartões conectados">
+          {rows.map((c) => (
+            <ListRow
+              key={c.id}
+              as="li"
+              variant="mobile"
+              title={c.cardName}
+              meta={c.lastError ? <span className="neg">{c.lastError}</span> : c.providerAccountLabel}
+              value={c.balanceCents === null ? '-' : money(c.balanceCents)}
+              valueMeta={<SyncPill iso={c.lastSyncedAt} error={Boolean(c.lastError)} />}
+              openLabel={`Abrir a conexão do cartão ${c.cardName}`}
+              onOpen={() => setDetailId(c.id)}
+            />
+          ))}
+        </ul>
+      ) : (
       <div className="table-wrap">
         <table className="table table--stack-mobile">
           <thead>
@@ -523,6 +674,53 @@ function CardConnections() {
           </tbody>
         </table>
       </div>
+      )}
+      {detail && (
+        <Modal
+          title={detail.cardName}
+          subtitle={detail.providerAccountLabel}
+          onClose={() => setDetailId(null)}
+          cancelLabel="Fechar"
+          primary={{
+            label: 'Sincronizar',
+            onClick: () => sync.mutate(detail.id),
+            loading: sync.isPending && sync.variables === detail.id,
+          }}
+          deleteAction={{
+            label: 'Desconectar',
+            confirmTitle: `Desconectar ${detail.providerAccountLabel}?`,
+            confirmBody: `${detail.cardName} para de sincronizar e volta a ser medido à mão. O resumo guardado é apagado${
+              detail.purchasesAccountId !== null ? ' e as compras param de ser importadas (as que já entraram ficam)' : ''
+            }; a conexão no Meu Pluggy não.`,
+            confirmLabel: 'Desconectar',
+            onConfirm: () => remove.mutate(detail.id),
+            pending: remove.isPending,
+          }}
+        >
+          <div className="kv">
+            <span className="kv__k">Saldo da fatura</span>
+            <span className="kv__v">{detail.balanceCents === null ? '-' : money(detail.balanceCents)}</span>
+            <span className="kv__k">Última sincronização</span>
+            <span className="kv__v">{detail.lastSyncedAt ? dateTime(detail.lastSyncedAt) : 'nunca'}</span>
+            <span className="kv__k">Compras</span>
+            <span className="kv__v">{detail.purchasesAccountId !== null ? 'importadas' : 'só o resumo'}</span>
+          </div>
+          {detail.lastError && (
+            <p className="neg" style={{ fontSize: 'var(--text-sm)' }}>
+              {detail.lastError}
+            </p>
+          )}
+          {detail.purchasesAccountId === null && (
+            <Button
+              icon="download"
+              onClick={() => importPurchases.mutate(detail.id)}
+              loading={importPurchases.isPending && importPurchases.variables === detail.id}
+            >
+              Importar compras
+            </Button>
+          )}
+        </Modal>
+      )}
       {removing && (
         <ConfirmDeleteModal
           title={`Desconectar ${removing.providerAccountLabel}?`}

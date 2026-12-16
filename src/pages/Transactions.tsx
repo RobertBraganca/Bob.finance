@@ -6,7 +6,7 @@ import { telemetry } from '../lib/telemetry'
 import { forwardBoundsFor, useAccounts, useCategoryIndex, useRange } from '../lib/store'
 import { centsToInput, date as fmtDate, money, parseMoneyInput } from '../lib/format'
 import {
-  Bento,
+  ActionMenu,
   Button,
   Card,
   CategorySelect,
@@ -14,15 +14,15 @@ import {
   EmptyState,
   FilterSelect,
   Icon,
-  Meter,
+  LoadError,
+  SkeletonList,
   Modal,
+  Money,
   PendingEditScopeModal,
   PendingScopeModal,
+  Pill,
   Segmented,
   Select,
-  Slab,
-  StatTile,
-  targetProgressState,
   TextInput,
   useToast,
   type PendingDeleteScope,
@@ -31,6 +31,16 @@ import { PageHeader, RangeFilter } from '../components/shell/Shell'
 import { TransactionForm, type TransactionFormValue } from '../components/forms/TransactionForm'
 import { todayIso } from '../lib/period'
 import { categorizeMessage, useSaveAsRulePref, type CategorizeResult } from '../lib/autoRule'
+import { useIsMobile } from '../hooks/use-mobile'
+import {
+  LedgerDayList,
+  LedgerSummary,
+  LedgerSummaryMobile,
+  LedgerTable,
+  LedgerTabs,
+  PROVENANCE,
+  type LedgerRow,
+} from './transactions/LedgerParts'
 
 /**
  * Substitui os antigos checkboxes "Entradas e saídas / Só entradas / Só
@@ -40,37 +50,7 @@ import { categorizeMessage, useSaveAsRulePref, type CategorizeResult } from '../
  */
 type DirectionFilter = 'in' | 'out' | 'transfer'
 
-type Row = {
-  id: number
-  postedOn: string
-  description: string
-  amountCents: number
-  direction: string
-  categoryId: number | null
-  categoryName: string | null
-  categoryColor: string | null
-  rawCategory: string | null
-  source: string
-  categorizedBy: string
-  accountId: number
-  accountName: string | null
-  duplicateAccepted: boolean
-  hidden: boolean
-  /** Ignorada: continua na lista, riscada, e não entra em nenhum total nem saldo. */
-  ignored: boolean
-  /** Entrou sozinha pelo Open Finance e ainda não foi conferida (decisions/0039). */
-  needsReview: boolean
-  pending: boolean
-  forecastId: number | null
-  debtId: number | null
-  creditCardId: number | null
-  /**
-   * Só em lançamento Sem categoria: a TAG que o mesmo estabelecimento já
-   * recebeu antes (memória) ou que uma regra criada depois daria
-   * (decisions/0047). Um clique aplica.
-   */
-  suggestion: { categoryId: number; categoryName: string; source: 'memory' | 'rule' } | null
-}
+type Row = LedgerRow
 
 type InstallmentRow = {
   id: number
@@ -103,14 +83,6 @@ type ListResponse = {
   pendingOutflowCents: number
   limit: number
   offset: number
-}
-
-const PROVENANCE: Record<string, string> = {
-  rule: 'regra',
-  memory: 'aprendido',
-  manual: 'manual',
-  raw_category: 'banco',
-  none: '-',
 }
 
 /**
@@ -447,17 +419,66 @@ export function TransactionsPage() {
   const [creating, setCreating] = useState(false)
   const [installmentModal, setInstallmentModal] = useState<InstallmentRow | 'new' | null>(null)
 
+  const isMobile = useIsMobile()
+  const total = query.data?.total ?? 0
+  const pendingCount = query.data?.pendingCount ?? 0
+  const shownFrom = total === 0 ? 0 : page * PAGE_SIZE + 1
+  const shownTo = page * PAGE_SIZE + rows.length
+
+  const rowActions = (row: Row) => [
+    { label: 'Editar lançamento', icon: 'pencil' as const, onSelect: () => setEditing(row) },
+    ...(row.categoryId === null && row.suggestion
+      ? [
+          {
+            label: `Usar ${row.suggestion.categoryName}`,
+            icon: 'tags' as const,
+            disabled: categorize.isPending,
+            onSelect: () => categorize.mutate({ ids: [row.id], categoryId: row.suggestion!.categoryId, saveAsRule: saveAsRulePref }),
+          },
+        ]
+      : []),
+    {
+      label: row.hidden ? 'Reexibir na lista' : 'Ocultar da lista',
+      icon: 'eyeOff' as const,
+      disabled: setHidden.isPending,
+      onSelect: () => setHidden.mutate({ ids: [row.id], hidden: !row.hidden }),
+    },
+    { label: 'Excluir lançamento', icon: 'trash' as const, danger: true, onSelect: () => requestDelete([row.id]) },
+  ]
+
+  const activeChips = (
+    <>
+      {onlyNeedsReview && (
+        <span className="pill pill--info lc-chip">
+          Entradas automáticas a conferir
+          <button type="button" onClick={() => setOnlyNeedsReview(false)} aria-label="Remover filtro de entradas automáticas">
+            <Icon name="x" size={12} />
+          </button>
+        </span>
+      )}
+      {parentCategoryId !== null && (
+        <span className="pill pill--info lc-chip">
+          {parentCategoryName ?? `TAG #${parentCategoryId}`}
+          <button type="button" onClick={() => setParentCategoryId(null)} aria-label="Remover filtro de TAG">
+            <Icon name="x" size={12} />
+          </button>
+        </span>
+      )}
+      {budgetGroup !== null && (
+        <span className="pill pill--info lc-chip">
+          {budgetGroup === 'none' ? 'Sem grupo no orçamento' : `Grupo: ${budgetGroupName ?? `#${budgetGroup}`}`}
+          <button type="button" onClick={() => setBudgetGroup(null)} aria-label="Remover filtro de grupo do orçamento">
+            <Icon name="x" size={12} />
+          </button>
+        </span>
+      )}
+    </>
+  )
+
   return (
     <>
       <PageHeader
         title="Lançamentos"
-        subtitle={
-          tab === 'ledger'
-            ? `${(query.data?.total ?? 0).toLocaleString('pt-BR')} no período e filtros atuais${
-                query.data?.pendingCount ? `, sendo ${query.data.pendingCount.toLocaleString('pt-BR')} pendentes` : ''
-              }`
-            : 'Compras e recebíveis parcelados, do total à última parcela'
-        }
         actions={
           tab === 'ledger' ? (
             <Button variant="primary" icon="plus" onClick={() => setCreating(true)}>
@@ -469,132 +490,127 @@ export function TransactionsPage() {
             </Button>
           )
         }
-        filters={
-          tab === 'ledger' ? (
-            <>
-              <RangeFilter />
-              <Button
-                variant="quiet"
-                icon="download"
-                onClick={() => exportCsv.mutate()}
-                disabled={exportCsv.isPending || (query.data?.total ?? 0) === 0}
-                loading={exportCsv.isPending}
-                title="Exportar lançamentos do período e filtros atuais para CSV"
-              >
-                Exportar CSV
-              </Button>
-            </>
-          ) : (
-            <label className="row" style={{ gap: 'var(--sp-2)', fontSize: 'var(--text-sm)' }}>
-              <input
-                type="checkbox"
-                className="checkbox"
-                checked={installmentIncludeInactive}
-                onChange={(event) => setInstallmentIncludeInactive(event.target.checked)}
-              />
-              Mostrar ocultos
-            </label>
-          )
-        }
-        tabs={{
-          ariaLabel: 'Seções de Lançamentos',
-          value: tab,
-          onChange: setTab,
-          options: [
-            { value: 'ledger', label: 'Lançamentos' },
-            { value: 'installments', label: 'Parcelamentos' },
-          ],
-        }}
       />
 
-      <div className="page">
-
+      <div className="page ac lc">
         {tab === 'installments' && (
-          <InstallmentsPanel
-            rows={installments.data?.installments ?? []}
-            isError={installments.isError}
-            status={installmentStatus}
-            onStatusChange={setInstallmentStatus}
-            onEdit={setInstallmentModal}
-          />
+          <>
+            <div className="ac-context-row">
+              <LedgerTabs value={tab} onChange={setTab} ledgerCount={null} />
+              <label className="lc-check">
+                <input
+                  type="checkbox"
+                  className="checkbox"
+                  checked={installmentIncludeInactive}
+                  onChange={(event) => setInstallmentIncludeInactive(event.target.checked)}
+                />
+                Mostrar ocultos
+              </label>
+            </div>
+            <InstallmentsPanel
+              rows={installments.data?.installments ?? []}
+              isError={installments.isError}
+              isLoading={installments.isLoading}
+              onRetry={() => installments.refetch()}
+              status={installmentStatus}
+              onStatusChange={setInstallmentStatus}
+              onEdit={setInstallmentModal}
+            />
+          </>
         )}
 
         {tab === 'ledger' && (
-        <Bento>
-          <PeriodFlowCard
-            label="Receitas do período"
-            confirmedCents={query.data?.inflowCents ?? 0}
-            pendingCents={query.data?.pendingInflowCents ?? 0}
-            pendingWord="a receber"
-          />
-          <PeriodFlowCard
-            label="Despesas do período"
-            confirmedCents={query.data?.outflowCents ?? 0}
-            pendingCents={query.data?.pendingOutflowCents ?? 0}
-            pendingWord="a pagar"
-          />
-          <Slab span={4}>
-            <StatTile
-              label="Resultado"
-              value={query.data ? money(query.data.inflowCents - query.data.outflowCents) : '-'}
-              foot="entradas menos saídas já confirmadas"
-              large
-            />
-          </Slab>
+          <>
+            {/* Contexto do Figma: período e conta, a frase do período e o Exportar CSV. */}
+            <div className="ac-context-row lc-context">
+              <RangeFilter />
+              <p className="ac-context lc-hide-mobile">
+                {query.data
+                  ? `${total.toLocaleString('pt-BR')} ${total === 1 ? 'lançamento' : 'lançamentos'} no período${
+                      pendingCount ? ` · ${pendingCount.toLocaleString('pt-BR')} ainda ${pendingCount === 1 ? 'pendente' : 'pendentes'}` : ''
+                    }`
+                  : ''}
+              </p>
+              <span className="grow lc-hide-mobile" />
+              <span className="lc-hide-mobile">
+                <Button
+                  icon="download"
+                  onClick={() => exportCsv.mutate()}
+                  disabled={exportCsv.isPending || total === 0}
+                  loading={exportCsv.isPending}
+                  title="Exportar lançamentos do período e filtros atuais para CSV"
+                >
+                    Exportar CSV
+                </Button>
+              </span>
+            </div>
 
-          <Card span={12} flush>
-            <div style={{ padding: 'var(--sp-4) var(--sp-5)' }} className="stack">
-              <div className="row row--wrap" style={{ gap: 'var(--sp-3)' }}>
-                <div style={{ minWidth: 240, flex: 1 }}>
-                  <TextInput
+            {isMobile ? <LedgerSummaryMobile totals={query.data} /> : <LedgerSummary totals={query.data} />}
+
+            {isMobile && <LedgerTabs value={tab} onChange={setTab} ledgerCount={query.data ? total : null} />}
+
+            <Card flush className="lc-list">
+              {/* Barra de filtros: abas, busca, Tipo, TAG e ordem; embaixo, as opções. */}
+              <div className="lc-filters">
+                {!isMobile && <LedgerTabs value={tab} onChange={setTab} ledgerCount={query.data ? total : null} />}
+                <label className="lc-search">
+                  <Icon name="search" size={15} />
+                  <span className="sr-only">Buscar lançamentos</span>
+                  <input
+                    type="search"
                     value={search}
-                    onChange={(value) => {
-                      setSearch(value)
+                    onChange={(event) => {
+                      setSearch(event.target.value)
                       setPage(0)
                     }}
-                    placeholder="Buscar por descrição, TAG ou data…"
+                    placeholder="Buscar por descrição, TAG ou valor"
                   />
-                </div>
-                <FilterSelect
-                  icon="filter"
-                  placeholder="Todas Transações"
-                  value={direction}
-                  onChange={(value) => {
-                    setDirection(value)
-                    setPage(0)
-                  }}
-                  options={[
-                    { value: 'in', label: 'Entradas (Receitas)' },
-                    { value: 'out', label: 'Saídas (Despesas)' },
-                    { value: 'transfer', label: 'Transferências' },
-                  ]}
-                />
-                <div style={{ minWidth: 170 }}>
-                  <CategorySelect
-                    value={categoryId}
+                </label>
+                <div className="lc-filters__selects">
+                  <FilterSelect
+                    icon="filter"
+                    placeholder="Tipo: todos"
+                    value={direction}
                     onChange={(value) => {
-                      setCategoryId(value)
-                      setPage(0)
-                    }}
-                    placeholder="Todas TAGs"
-                  />
-                </div>
-                <div style={{ minWidth: 170 }}>
-                  <Select
-                    value={sort}
-                    onChange={(value) => {
-                      setSort(value ?? 'date_desc')
+                      setDirection(value)
                       setPage(0)
                     }}
                     options={[
-                      { value: 'date_desc', label: 'Data (mais recentes)' },
-                      { value: 'date_asc', label: 'Data (mais antigas)' },
-                      { value: 'amount_desc', label: 'Valor (maior primeiro)' },
-                      { value: 'amount_asc', label: 'Valor (menor primeiro)' },
+                      { value: 'in', label: 'Entradas' },
+                      { value: 'out', label: 'Saídas' },
+                      { value: 'transfer', label: 'Transferências' },
                     ]}
                   />
+                  <div className="lc-filters__tag">
+                    <CategorySelect
+                      value={categoryId}
+                      onChange={(value) => {
+                        setCategoryId(value)
+                        setPage(0)
+                      }}
+                      placeholder="TAG: todas"
+                    />
+                  </div>
+                  <div className="lc-filters__sort">
+                    <Select
+                      value={sort}
+                      onChange={(value) => {
+                        setSort(value ?? 'date_desc')
+                        setPage(0)
+                      }}
+                      options={[
+                        { value: 'date_desc', label: 'Mais recentes' },
+                        { value: 'date_asc', label: 'Mais antigos' },
+                        { value: 'amount_desc', label: 'Maior valor' },
+                        { value: 'amount_asc', label: 'Menor valor' },
+                      ]}
+                    />
+                  </div>
                 </div>
-                <label className="row" style={{ gap: 'var(--sp-2)', fontSize: 'var(--text-sm)' }}>
+              </div>
+
+              <div className="lc-options">
+                <label className="lc-check">
                   <input
                     type="checkbox"
                     className="checkbox"
@@ -606,7 +622,7 @@ export function TransactionsPage() {
                   />
                   Só sem TAG
                 </label>
-                <label className="row" style={{ gap: 'var(--sp-2)', fontSize: 'var(--text-sm)' }}>
+                <label className="lc-check">
                   <input
                     type="checkbox"
                     className="checkbox"
@@ -616,40 +632,29 @@ export function TransactionsPage() {
                       setPage(0)
                     }}
                   />
-                  Mostrar ocultos
+                  {isMobile ? 'Ocultos' : 'Mostrar ocultos'}
                 </label>
-                <label
-                  className="row"
-                  style={{ gap: 'var(--sp-2)', fontSize: 'var(--text-sm)' }}
-                  title="Ao escolher a TAG de um lançamento, cria uma regra para o mesmo estabelecimento e aplica nos outros sem TAG"
-                >
-                  <input
-                    type="checkbox"
-                    className="checkbox"
-                    checked={saveAsRulePref}
-                    onChange={(event) => setSaveAsRulePref(event.target.checked)}
-                  />
-                  Criar regra ao dar TAG
-                </label>
+                {!isMobile && (
+                  <label
+                    className="lc-check"
+                    title="Ao escolher a TAG de um lançamento, cria uma regra para o mesmo estabelecimento e aplica nos outros sem TAG"
+                  >
+                    <input
+                      type="checkbox"
+                      className="checkbox"
+                      checked={saveAsRulePref}
+                      onChange={(event) => setSaveAsRulePref(event.target.checked)}
+                    />
+                    Criar regra ao dar TAG
+                  </label>
+                )}
+                {activeChips}
                 {hasActiveFilters && (
                   <Button variant="quiet" size="sm" icon="x" onClick={clearFilters}>
                     Limpar filtros
                   </Button>
                 )}
-                {onlyNeedsReview && (
-                  <span className="badge badge--info row" style={{ gap: 'var(--sp-2)' }}>
-                    Entradas automáticas a conferir
-                    <button
-                      type="button"
-                      onClick={() => setOnlyNeedsReview(false)}
-                      aria-label="Remover filtro de entradas automáticas"
-                      style={{ background: 'none', border: 0, cursor: 'pointer', padding: 0, display: 'flex' }}
-                    >
-                      <Icon name="x" size={12} />
-                    </button>
-                  </span>
-                )}
-                {onlyNeedsReview && (query.data?.total ?? 0) > 0 && (
+                {onlyNeedsReview && total > 0 && (
                   <Button
                     size="sm"
                     icon="check"
@@ -659,254 +664,101 @@ export function TransactionsPage() {
                     {selected.size > 0 ? `Marcar ${selected.size} como conferidas` : 'Marcar todas como conferidas'}
                   </Button>
                 )}
-                {parentCategoryId !== null && (
-                  <span className="badge badge--info row" style={{ gap: 'var(--sp-2)' }}>
-                    {parentCategoryName ?? `TAG #${parentCategoryId}`}
-                    <button
-                      type="button"
-                      onClick={() => setParentCategoryId(null)}
-                      aria-label="Remover filtro de TAG"
-                      style={{ background: 'none', border: 0, cursor: 'pointer', padding: 0, display: 'flex' }}
-                    >
-                      <Icon name="x" size={12} />
-                    </button>
-                  </span>
-                )}
-                {budgetGroup !== null && (
-                  <span className="badge badge--info row" style={{ gap: 'var(--sp-2)' }}>
-                    {budgetGroup === 'none' ? 'Sem grupo no orçamento' : `Grupo: ${budgetGroupName ?? `#${budgetGroup}`}`}
-                    <button
-                      type="button"
-                      onClick={() => setBudgetGroup(null)}
-                      aria-label="Remover filtro de grupo do orçamento"
-                      style={{ background: 'none', border: 0, cursor: 'pointer', padding: 0, display: 'flex' }}
-                    >
-                      <Icon name="x" size={12} />
-                    </button>
-                  </span>
-                )}
-                <div className="grow" />
-                <Button
-                  variant="primary"
-                  icon="tags"
-                  disabled={selected.size === 0}
-                  onClick={() => setBulkOpen(true)}
-                >
-                  Categorizar {selected.size > 0 ? `(${selected.size})` : ''}
-                </Button>
-                <Button
-                  icon="eyeOff"
-                  disabled={selected.size === 0 || setHidden.isPending}
-                  onClick={() => setHidden.mutate({ ids: [...selected], hidden: !selectionAllHidden })}
-                  title={
-                    selectionAllHidden
-                      ? 'Reexibir na lista'
-                      : 'Ocultar da lista, sem apagar nem mudar TAG'
-                  }
-                >
-                  {selectionAllHidden ? 'Reexibir' : 'Ocultar'}
-                </Button>
-                <Button
-                  variant="danger"
-                  icon="trash"
-                  disabled={selected.size === 0}
-                  onClick={() => requestDelete([...selected])}
-                >
-                  Excluir
-                </Button>
               </div>
-            </div>
 
-            {query.isError ? (
-              <EmptyState
-                icon="alert"
-                title="Falha ao carregar lançamentos"
-                body="Não foi possível carregar os lançamentos agora. Tente novamente em instantes."
-              />
-            ) : rows.length === 0 ? (
-              <EmptyState
-                icon="search"
-                title="Nenhum lançamento encontrado"
-                body="Ajuste o período, a conta ou os filtros, ou importe um extrato."
-              />
-            ) : (
-              <>
-                <div className="table-wrap">
-                  <table className="table table--stack-mobile">
-                    <thead>
-                      <tr>
-                        <th scope="col" style={{ width: 40 }}>
-                          <input
-                            type="checkbox"
-                            className="checkbox"
-                            checked={allSelected}
-                            onChange={() =>
-                              setSelected(allSelected ? new Set() : new Set(rows.map((row) => row.id)))
-                            }
-                            aria-label="Selecionar todos"
-                          />
-                        </th>
-                        <th scope="col" style={{ width: 100 }}>Data</th>
-                        <th scope="col">Descrição</th>
-                        <th scope="col" style={{ width: 190 }}>TAG</th>
-                        <th scope="col" style={{ width: 130 }}>Conta</th>
-                        <th scope="col" className="table__num" style={{ width: 128 }}>Valor</th>
-                        <th scope="col" style={{ width: 40 }} />
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {rows.map((row) => {
-                        // Uma linha MATERIALIZADA (dívida ou previsão recorrente/
-                        // parcelada — as duas únicas origens que nascem `pending`)
-                        // já confirmada fica opaca para recuar visualmente da que
-                        // ainda está pendente, com um rótulo pela direção do dinheiro
-                        // em vez de um "paga" genérico que não fazia sentido para uma
-                        // receita. Extensão de 04/09/2026 do ajuste de 03/09 (que
-                        // cobria só `debtId`) para também cobrir `forecastId` — um
-                        // "a receber" recorrente/parcelado que chegou merece o mesmo
-                        // tratamento de uma fatura que foi paga.
-                        //
-                        // Só linhas com essa origem: o resto do ledger é confirmado
-                        // por padrão (é a maioria das linhas), e apagar tudo que não
-                        // é `previsto` deixaria a tabela inteira esmaecida.
-                        const settled = (row.debtId !== null || row.forecastId !== null) && !row.pending
-                        const settledLabel = row.direction === 'in' ? 'recebido' : 'pago'
-                        return (
-                          <tr
-                            key={row.id}
-                            data-selected={selected.has(row.id)}
-                            data-settled={settled}
-                            data-hidden={row.hidden}
-                            data-ignored={row.ignored}
-                          >
-                            <td data-label="__lead">
-                              <input
-                                type="checkbox"
-                                className="checkbox"
-                                checked={selected.has(row.id)}
-                                onChange={() => toggle(row.id)}
-                                aria-label={`Selecionar ${row.description}`}
-                              />
-                            </td>
-                            <td className="tabular" data-label="Data">{fmtDate(row.postedOn)}</td>
-                            <td style={{ maxWidth: 340 }} data-label="Descrição">
-                              <div className="truncate" title={row.description}>
-                                {row.description}
-                              </div>
-                              <div className="row" style={{ gap: 'var(--sp-2)' }}>
-                                <span className="muted" style={{ fontSize: 'var(--text-2xs)' }}>
-                                  {PROVENANCE[row.categorizedBy] ?? row.categorizedBy}
-                                </span>
-                                {row.source === 'daily' && <span className="badge">diário</span>}
-                                {row.pending && <span className="badge badge--warning">previsto</span>}
-                                {settled && <span className="badge badge--good">{settledLabel}</span>}
-                                {row.duplicateAccepted && <span className="badge badge--warning">duplicata aceita</span>}
-                                {row.hidden && <span className="badge">oculto</span>}
-                                {row.ignored && <span className="badge">ignorada</span>}
-                                {row.needsReview && <span className="badge badge--info">entrou sozinha</span>}
-                              </div>
-                            </td>
-                          <td data-label="TAG">
-                            <div className="row" style={{ gap: 'var(--sp-2)' }}>
-                              {row.categoryColor && (
-                                <span className="swatch" style={{ background: row.categoryColor }} />
-                              )}
-                              <CategorySelect
-                                bare
-                                value={row.categoryId}
-                                direction={row.direction === 'in' ? 'in' : 'out'}
-                                onChange={(value) =>
-                                  categorize.mutate({
-                                    ids: [row.id],
-                                    categoryId: value,
-                                    saveAsRule: value !== null && saveAsRulePref,
-                                  })
-                                }
-                              />
-                            </div>
-                            {row.categoryId === null && row.suggestion && (
-                              <button
-                                type="button"
-                                className="badge badge--info"
-                                style={{ marginTop: 'var(--sp-1)', cursor: 'pointer', border: 0 }}
-                                disabled={categorize.isPending}
-                                title={
-                                  row.suggestion.source === 'memory'
-                                    ? 'Este estabelecimento já recebeu esta TAG antes'
-                                    : 'Uma regra sua casa com este lançamento'
-                                }
-                                onClick={() =>
-                                  categorize.mutate({
-                                    ids: [row.id],
-                                    categoryId: row.suggestion!.categoryId,
-                                    saveAsRule: saveAsRulePref,
-                                  })
-                                }
-                              >
-                                Usar {row.suggestion.categoryName}?
-                              </button>
-                            )}
-                          </td>
-                          <td className="muted" data-label="Conta">
-                            <span className="truncate" style={{ maxWidth: 130, display: 'inline-block' }}>
-                              {row.accountName}
-                            </span>
-                          </td>
-                          <td className={`table__num ${row.amountCents < 0 ? 'neg' : 'pos'}`} data-label="Valor">
-                            {money(row.amountCents)}
-                          </td>
-                          <td data-label="__trail">
-                            <div className="row" style={{ gap: 'var(--sp-1)' }}>
-                              <Button
-                                variant="quiet"
-                                size="sm"
-                                icon="pencil"
-                                onClick={() => setEditing(row)}
-                                title="Editar lançamento"
-                              />
-                              <Button
-                                variant="quiet"
-                                size="sm"
-                                icon="eyeOff"
-                                disabled={setHidden.isPending}
-                                onClick={() => setHidden.mutate({ ids: [row.id], hidden: !row.hidden })}
-                                title={row.hidden ? 'Reexibir na lista' : 'Ocultar da lista'}
-                              />
-                            </div>
-                          </td>
-                          </tr>
-                        )
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-
-                {totalPages > 1 && (
-                  <div
-                    className="row row--between"
-                    style={{ padding: 'var(--sp-3) var(--sp-5)', borderTop: '1px solid var(--line)' }}
+              {/* Seleção em lote: aparece quando há linha marcada (só no web, onde há caixa de seleção). */}
+              {!isMobile && selected.size > 0 && (
+                <div className="lc-bulk" role="region" aria-label="Ações em lote">
+                  <strong>
+                    {selected.size} {selected.size === 1 ? 'selecionado' : 'selecionados'}
+                  </strong>
+                  <Button variant="quiet" size="sm" onClick={() => setSelected(new Set())}>
+                    Limpar seleção
+                  </Button>
+                  <span className="grow" />
+                  <Button variant="primary" size="sm" icon="tags" onClick={() => setBulkOpen(true)}>
+                    Dar TAG
+                  </Button>
+                  <Button
+                    size="sm"
+                    icon="eyeOff"
+                    disabled={setHidden.isPending}
+                    onClick={() => setHidden.mutate({ ids: [...selected], hidden: !selectionAllHidden })}
+                    title={selectionAllHidden ? 'Reexibir na lista' : 'Ocultar da lista, sem apagar nem mudar TAG'}
                   >
-                    <span className="muted" style={{ fontSize: 'var(--text-xs)' }}>
-                      Página {page + 1} de {totalPages}
-                    </span>
+                    {selectionAllHidden ? 'Reexibir' : 'Ocultar'}
+                  </Button>
+                  <Button variant="danger" size="sm" icon="trash" onClick={() => requestDelete([...selected])}>
+                    Excluir
+                  </Button>
+                </div>
+              )}
+
+              {isMobile && pendingCount > 0 && (
+                <p className="lc-pending">
+                  <i aria-hidden="true" />
+                  {pendingCount.toLocaleString('pt-BR')} {pendingCount === 1 ? 'lançamento ainda pendente' : 'lançamentos ainda pendentes'}
+                </p>
+              )}
+
+              {query.isError ? (
+                <LoadError onRetry={() => query.refetch()} retrying={query.isFetching} />
+              ) : query.isLoading ? (
+                <SkeletonList rows={6} label="Carregando lançamentos" />
+              ) : rows.length === 0 ? (
+                <EmptyState
+                  icon="search"
+                  title="Nenhum lançamento encontrado"
+                  body="Ajuste o período, a conta ou os filtros, ou importe um extrato."
+                />
+              ) : isMobile ? (
+                <LedgerDayList rows={rows} groupByDay={sort.startsWith('date')} onOpen={setEditing} />
+              ) : (
+                <LedgerTable
+                  rows={rows}
+                  selected={selected}
+                  allSelected={allSelected}
+                  onToggle={toggle}
+                  onToggleAll={() => setSelected(allSelected ? new Set() : new Set(rows.map((row) => row.id)))}
+                  onOpen={setEditing}
+                  onCategorize={(row, value) =>
+                    categorize.mutate({ ids: [row.id], categoryId: value, saveAsRule: value !== null && saveAsRulePref })
+                  }
+                  categorizing={categorize.isPending}
+                  rowActions={rowActions}
+                  quickAction={(row) => (
+                    <Button
+                      variant="quiet"
+                      size="sm"
+                      icon="eyeOff"
+                      disabled={setHidden.isPending}
+                      onClick={() => setHidden.mutate({ ids: [row.id], hidden: !row.hidden })}
+                      title={row.hidden ? `Reexibir ${row.description}` : `Ocultar ${row.description}`}
+                    />
+                  )}
+                />
+              )}
+
+              {rows.length > 0 && (
+                <div className="lc-foot">
+                  <span>
+                    Mostrando {shownFrom === shownTo ? shownFrom : `${shownFrom} a ${shownTo}`} de {total.toLocaleString('pt-BR')}
+                    {!isMobile && ' · selecione linhas para dar TAG, ocultar ou excluir em lote'}
+                  </span>
+                  {totalPages > 1 && (
                     <div className="row">
                       <Button size="sm" disabled={page === 0} onClick={() => setPage((p) => p - 1)}>
                         Anterior
                       </Button>
-                      <Button
-                        size="sm"
-                        disabled={page + 1 >= totalPages}
-                        onClick={() => setPage((p) => p + 1)}
-                      >
+                      <Button size="sm" disabled={page + 1 >= totalPages} onClick={() => setPage((p) => p + 1)}>
                         Próxima
                       </Button>
                     </div>
-                  </div>
-                )}
-              </>
-            )}
-          </Card>
-        </Bento>
+                  )}
+                </div>
+              )}
+            </Card>
+          </>
         )}
       </div>
 
@@ -922,7 +774,20 @@ export function TransactionsPage() {
         />
       )}
 
-      {editing && <EditTransactionModal row={editing} onClose={() => setEditing(null)} />}
+      {editing && (
+        <EditTransactionModal
+          row={editing}
+          onClose={() => setEditing(null)}
+          deleting={remove.isPending}
+          onDelete={() => {
+            const target = editing
+            setEditing(null)
+            // Pendência ligada a template ainda pergunta o escopo (decisions/0020).
+            if (target.pending && (target.forecastId || target.debtId)) setScopePrompt([target.id])
+            else remove.mutate({ ids: [target.id] })
+          }}
+        />
+      )}
       {creating && <NewTransactionModal onClose={() => setCreating(false)} />}
       {installmentModal !== null && (
         <InstallmentModal
@@ -958,16 +823,24 @@ export function TransactionsPage() {
  * estado corrente (quanto já foi pago de um total fixo), não um recorte
  * de tempo — o mesmo motivo pelo qual a versão antiga nunca usou
  * `RangeFilter`.
+ *
+ * Layout da Etapa 10 do Figma ("Lançamentos · Parcelamentos"): quatro
+ * números (em andamento, restante a receber, já recebido, a pagar) e a
+ * lista com a barra de parcelas. Tudo somado de `/cash-flow/installments`.
  */
 function InstallmentsPanel({
   rows,
   isError,
+  isLoading,
+  onRetry,
   status,
   onStatusChange,
   onEdit,
 }: {
   rows: InstallmentRow[]
   isError: boolean
+  isLoading: boolean
+  onRetry: () => void
   status: 'ongoing' | 'finished'
   onStatusChange: (status: 'ongoing' | 'finished') => void
   onEdit: (row: InstallmentRow) => void
@@ -976,46 +849,68 @@ function InstallmentsPanel({
     () => rows.filter((row) => (status === 'ongoing' ? !row.finished : row.finished)),
     [rows, status],
   )
-  const ongoingCount = rows.filter((row) => !row.finished).length
-  const finishedCount = rows.filter((row) => row.finished).length
-  const remainingTotalCents = rows
-    .filter((row) => !row.finished)
-    .reduce((sum, row) => sum + row.remainingCents, 0)
+  const ongoing = rows.filter((row) => !row.finished)
+  const finishedCount = rows.length - ongoing.length
+  const ongoingIn = ongoing.filter((row) => row.direction === 'in')
+  const ongoingOut = ongoing.filter((row) => row.direction === 'out')
+  const sum = (list: InstallmentRow[], pick: (row: InstallmentRow) => number) => list.reduce((acc, row) => acc + pick(row), 0)
+  const receivableCents = sum(ongoingIn, (row) => row.remainingCents)
+  const payableCents = sum(ongoingOut, (row) => row.remainingCents)
+  const receivedCents = sum(
+    rows.filter((row) => row.direction === 'in'),
+    (row) => row.paidCents,
+  )
+  const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
+  const [deleting, setDeleting] = useState<InstallmentRow | null>(null)
 
   return (
-    <Bento>
-      <Slab span={4}>
-        <StatTile label="Em andamento" value={ongoingCount} large />
-      </Slab>
-      <Slab span={4}>
-        <StatTile label="Finalizadas" value={finishedCount} large />
-      </Slab>
-      <Slab span={4}>
-        <StatTile label="Restante a pagar/receber" value={money(remainingTotalCents)} large />
-      </Slab>
+    <>
+      <div className="lc-inst-stats">
+        <div className="lc-inst-stat">
+          <span className="lc-inst-stat__label">Em andamento</span>
+          <span className="ac-big-number">{isLoading ? '-' : ongoing.length}</span>
+          <span className="lc-inst-stat__meta">
+            {finishedCount === 0 ? 'nenhum finalizado ainda' : plural(finishedCount, 'finalizado', 'finalizados')}
+          </span>
+        </div>
+        <div className="lc-inst-stat">
+          <span className="lc-inst-stat__label">Restante a receber</span>
+          <Money cents={receivableCents} className="ac-money-lg" tone={receivableCents > 0 ? 'up' : undefined} />
+          <span className="lc-inst-stat__meta">em {plural(ongoingIn.length, 'parcelamento', 'parcelamentos')}</span>
+        </div>
+        <div className="lc-inst-stat">
+          <span className="lc-inst-stat__label">Já recebido</span>
+          <Money cents={receivedCents} className="ac-money-lg" />
+          <span className="lc-inst-stat__meta">das parcelas pagas</span>
+        </div>
+        <div className="lc-inst-stat">
+          <span className="lc-inst-stat__label">A pagar</span>
+          <Money cents={payableCents} className="ac-money-lg" tone={payableCents > 0 ? 'down' : undefined} />
+          <span className="lc-inst-stat__meta">
+            {ongoingOut.length === 0 ? 'nenhuma compra parcelada aberta' : `em ${plural(ongoingOut.length, 'compra', 'compras')}`}
+          </span>
+        </div>
+      </div>
 
       <Card
-        span={12}
         flush
-        title="Compras parceladas"
-        actions={
+        className="lc-list"
+        title="Parcelamentos"
+        subtitle="Compras e recebíveis parcelados, do total à última parcela"
+      >
+        <div className="lc-inst-filter">
           <Segmented
             ariaLabel="Situação"
             value={status}
             onChange={(value) => onStatusChange(value as 'ongoing' | 'finished')}
             options={[
-              { value: 'ongoing', label: 'Em andamento' },
-              { value: 'finished', label: 'Finalizadas' },
+              { value: 'ongoing', label: `Em andamento · ${ongoing.length}` },
+              { value: 'finished', label: `Finalizados · ${finishedCount}` },
             ]}
           />
-        }
-      >
+        </div>
         {isError ? (
-          <EmptyState
-            icon="alert"
-            title="Falha ao carregar parcelamentos"
-            body="Não foi possível carregar os parcelamentos agora. Tente novamente em instantes."
-          />
+          <LoadError onRetry={onRetry} />
         ) : filtered.length === 0 ? (
           <EmptyState
             icon="list"
@@ -1023,94 +918,104 @@ function InstallmentsPanel({
             body="Parcelamentos nascem de uma previsão de fluxo de caixa do tipo parcelado, criada em uma pendência do Painel."
           />
         ) : (
-          <div className="stack" style={{ padding: 'var(--sp-4) var(--sp-5)' }}>
+          <ul className="lc-inst-list">
             {filtered.map((row) => {
-              const progressBps =
-                row.installmentCount > 0
-                  ? Math.round((row.installmentsRealized / row.installmentCount) * 10_000)
-                  : 0
+              const incoming = row.direction === 'in'
+              const meta = [row.categoryName, row.accountName ?? 'sem conta'].filter(Boolean).join(' · ')
               return (
-                <div
-                  key={row.id}
-                  className="stack stack--tight"
-                  style={{
-                    padding: 'var(--sp-3) 0',
-                    borderBottom: '1px solid var(--line)',
-                    opacity: row.active ? 1 : 0.55,
-                  }}
-                >
-                  <div className="row row--between row--wrap">
-                    <span className="row" style={{ gap: 'var(--sp-2)', minWidth: 0 }}>
-                      <strong className="truncate">{row.description}</strong>
-                      {row.categoryName && <span className="badge">{row.categoryName}</span>}
-                      {!row.active && <span className="badge">oculto</span>}
-                    </span>
-                    <span className="row" style={{ gap: 'var(--sp-2)' }}>
-                      <span className="tabular" style={{ fontSize: 'var(--text-sm)' }}>
-                        {row.installmentsRealized} / {row.installmentCount}x de {money(row.installmentAmountCents)}
-                      </span>
-                      <Button variant="quiet" size="sm" icon="pencil" onClick={() => onEdit(row)} title="Editar" />
-                      <DeleteInstallmentButton installmentId={row.id} description={row.description} />
-                    </span>
-                  </div>
-                  <Meter label={`Progresso de ${row.description}`} usedBps={progressBps} state={targetProgressState(progressBps)} />
-                  <div className="kv">
-                    <span className="kv__k">Total</span>
-                    <span className="kv__v">{money(row.totalCents)}</span>
-                    <span className="kv__k">{row.direction === 'in' ? 'Recebido' : 'Pago'}</span>
-                    <span className="kv__v">{money(row.paidCents)}</span>
-                    <span className="kv__k">Restante</span>
-                    <span className="kv__v">{money(row.remainingCents)}</span>
-                  </div>
-                  <span className="muted" style={{ fontSize: 'var(--text-2xs)' }}>
-                    {row.accountName ?? 'sem conta'}
+                <li key={row.id} className="lc-inst" data-inactive={!row.active || undefined}>
+                  <span className={`lc-dir lc-dir--${incoming ? 'in' : 'out'}`} aria-hidden="true">
+                    <Icon name="banknote" size={16} />
                   </span>
-                </div>
+                  <span className="lc-inst__text">
+                    <span className="lc-inst__title">
+                      <button type="button" className="list-row__hit" onClick={() => onEdit(row)}>
+                        <span className="truncate">{row.description}</span>
+                      </button>
+                      <Pill tone={incoming ? 'good' : 'critical'}>{incoming ? 'A receber' : 'A pagar'}</Pill>
+                      {!row.active && <Pill>oculto</Pill>}
+                    </span>
+                    <span className="lc-inst__meta truncate">{meta}</span>
+                  </span>
+                  <span className="lc-inst__progress">
+                    <span className="lc-inst__segs" aria-hidden="true">
+                      {Array.from({ length: Math.min(row.installmentCount, 24) }, (_, i) => (
+                        <i key={i} data-done={i < Math.round((row.installmentsRealized / Math.max(row.installmentCount, 1)) * Math.min(row.installmentCount, 24)) || undefined} />
+                      ))}
+                    </span>
+                    <span className="lc-inst__meta">
+                      {row.installmentsRealized} de {row.installmentCount} parcelas de {money(row.installmentAmountCents)}
+                    </span>
+                  </span>
+                  <span className="lc-inst__num">
+                    <span>Total</span>
+                    <strong>{money(row.totalCents)}</strong>
+                  </span>
+                  <span className="lc-inst__num">
+                    <span>{incoming ? 'Recebido' : 'Pago'}</span>
+                    <strong className={incoming ? 'pos' : undefined}>{money(row.paidCents)}</strong>
+                  </span>
+                  <span className="lc-inst__num">
+                    <span>Restante</span>
+                    <strong>{money(row.remainingCents)}</strong>
+                  </span>
+                  <span className="lc-above">
+                    <ActionMenu
+                      itemName={row.description}
+                      items={[
+                        { label: 'Editar parcelamento', icon: 'pencil', onSelect: () => onEdit(row) },
+                        { label: 'Excluir parcelamento', icon: 'trash', danger: true, onSelect: () => setDeleting(row) },
+                      ]}
+                    />
+                  </span>
+                </li>
               )
             })}
-          </div>
+          </ul>
         )}
       </Card>
-    </Bento>
+      {deleting && (
+        <DeleteInstallmentModal
+          installmentId={deleting.id}
+          description={deleting.description}
+          onClose={() => setDeleting(null)}
+        />
+      )}
+    </>
   )
 }
 
-function DeleteInstallmentButton({ installmentId, description }: { installmentId: number; description: string }) {
+function DeleteInstallmentModal({
+  installmentId,
+  description,
+  onClose,
+}: {
+  installmentId: number
+  description: string
+  onClose: () => void
+}) {
   const toast = useToast()
   const queryClient = useQueryClient()
-  const [confirming, setConfirming] = useState(false)
 
   const remove = useMutation({
     mutationFn: () => api.del(`/cash-flow/forecasts/${installmentId}`),
     onSuccess: () => {
       toast(`${description} removido`)
       queryClient.invalidateQueries()
-      setConfirming(false)
+      onClose()
     },
     onError: (error) => toast(error instanceof Error ? error.message : 'falha ao excluir', 'error'),
   })
 
   return (
-    <>
-      <Button
-        variant="quiet"
-        size="sm"
-        icon="trash"
-        onClick={() => setConfirming(true)}
-        disabled={remove.isPending}
-        title="Excluir parcelamento"
-      />
-      {confirming && (
-        <ConfirmDeleteModal
-          title={`Excluir ${description}?`}
-          body="Parcelas já pagas continuam no histórico. Isso não pode ser desfeito."
-          confirmLabel="Excluir parcelamento"
-          pending={remove.isPending}
-          onCancel={() => setConfirming(false)}
-          onConfirm={() => remove.mutate()}
-        />
-      )}
-    </>
+    <ConfirmDeleteModal
+      title={`Excluir ${description}?`}
+      body="Parcelas já pagas continuam no histórico. Isso não pode ser desfeito."
+      confirmLabel="Excluir parcelamento"
+      pending={remove.isPending}
+      onCancel={onClose}
+      onConfirm={() => remove.mutate()}
+    />
   )
 }
 
@@ -1301,51 +1206,6 @@ function InstallmentModal({ installment, onClose }: { installment: InstallmentRo
 }
 
 /**
- * Pago e pendente do mesmo período, juntos — antes eram quatro cards
- * soltos ("Entradas", "Saídas", "Resultado", e um quarto que virava "A
- * pagar" ou "A receber" conforme o filtro de direção, nunca os dois ao
- * mesmo tempo), sem nenhuma ligação visual entre o que já aconteceu e o
- * que ainda falta da mesma conta. Pedido do usuário, 04/09/2026.
- *
- * `Meter` aqui não julga nada (por isso `state="no_target"`, o mesmo
- * neutro que a barra de progresso de uma meta sem alvo usa): não existe
- * "bom" ou "ruim" em ter pendências no período, só o fato de quanto já
- * está resolvido contra o total.
- */
-function PeriodFlowCard({
-  label,
-  confirmedCents,
-  pendingCents,
-  pendingWord,
-}: {
-  label: string
-  confirmedCents: number
-  pendingCents: number
-  pendingWord: 'a pagar' | 'a receber'
-}) {
-  const totalCents = confirmedCents + pendingCents
-  const confirmedBps = totalCents > 0 ? Math.round((confirmedCents / totalCents) * 10_000) : 0
-
-  return (
-    <Slab span={4}>
-      <div className="stack stack--tight">
-        <div className="row row--between">
-          <span className="stat__label">{label}</span>
-          <span className="muted" style={{ fontSize: 'var(--text-2xs)' }}>
-            {money(totalCents)} no total
-          </span>
-        </div>
-        <span className="stat__value">{money(confirmedCents)}</span>
-        <Meter label="Lançamentos confirmados" usedBps={confirmedBps} state="no_target" />
-        <span className="muted" style={{ fontSize: 'var(--text-2xs)' }}>
-          {pendingCents > 0 ? `${money(pendingCents)} ${pendingWord}` : `nada ${pendingWord} no período`}
-        </span>
-      </div>
-    </Slab>
-  )
-}
-
-/**
  * The one place a posting mistake gets fixed after the fact, instead of
  * delete-and-re-add. Amount, date, description and account go through
  * `PATCH /transactions/:id` (which recomputes direction and the dedupe
@@ -1356,7 +1216,17 @@ function PeriodFlowCard({
  * totals, goal progress and proventos all read from `transactions`
  * directly, so there is nothing else to recompute by hand.
  */
-function EditTransactionModal({ row, onClose }: { row: Row; onClose: () => void }) {
+function EditTransactionModal({
+  row,
+  onClose,
+  onDelete,
+  deleting,
+}: {
+  row: Row
+  onClose: () => void
+  onDelete: () => void
+  deleting: boolean
+}) {
   const toast = useToast()
   const queryClient = useQueryClient()
   // decisions/0029: só pergunta escopo quando a edição de fato muda um
@@ -1436,17 +1306,16 @@ function EditTransactionModal({ row, onClose }: { row: Row; onClose: () => void 
     <>
       <Modal
         title="Editar lançamento"
+        subtitle={`${row.description} · ${fmtDate(row.postedOn)}${row.accountName ? ` · ${row.accountName}` : ''}`}
         onClose={onClose}
-        footer={
-          <>
-            <Button variant="quiet" onClick={onClose}>
-              Cancelar
-            </Button>
-            <Button variant="primary" icon="check" onClick={requestSave} disabled={save.isPending} loading={save.isPending}>
-              Salvar
-            </Button>
-          </>
-        }
+        primary={{ label: 'Salvar', onClick: requestSave, loading: save.isPending }}
+        deleteAction={{
+          confirmTitle: `Excluir ${row.description}?`,
+          confirmBody: 'O lançamento sai da lista e de todos os totais. Isso não pode ser desfeito.',
+          confirmLabel: 'Excluir lançamento',
+          onConfirm: onDelete,
+          pending: deleting,
+        }}
       >
         <TransactionForm value={value} onChange={(patch) => setValue((current) => ({ ...current, ...patch }))} />
         {value.categoryId !== null && value.categoryId !== row.categoryId && (
@@ -1566,22 +1435,14 @@ function NewTransactionModal({ onClose }: { onClose: () => void }) {
   return (
     <Modal
       title="Novo lançamento"
+      subtitle="Entrada ou saída fora do extrato, com qualquer data"
       onClose={onClose}
-      footer={
-        <>
-          <Button variant="quiet" onClick={onClose}>
-            Cancelar
-          </Button>
-          <Button
-            variant="primary"
-            icon="check"
-            onClick={() => save.mutate()}
-            disabled={!value.description.trim() || save.isPending}
-          >
-            Salvar
-          </Button>
-        </>
-      }
+      primary={{
+        label: 'Salvar lançamento',
+        onClick: () => save.mutate(),
+        loading: save.isPending,
+        disabled: !value.description.trim(),
+      }}
     >
       <TransactionForm
         value={value}

@@ -1,21 +1,15 @@
 import { useId, useState } from 'react'
-import { Link } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../lib/api'
 import { currentPeriod } from '../lib/period'
 import { historyNote, type NetWorth } from '../lib/health'
 import { useMeta, useRange } from '../lib/store'
-import { bpsToInput, money, parsePercentInput } from '../lib/format'
+import { bpsToInput, parsePercentInput } from '../lib/format'
 import {
-  Bento,
   Button,
   Card,
   EmptyState,
-  HeroFigure,
-  Icon,
-  Slab,
   SkeletonLines,
-  StatTile,
   useToast,
   PeriodNav,
   LoadError,
@@ -27,15 +21,9 @@ import { PageHeader } from '../components/shell/Shell'
 import { ScoreHistoryChart, type ScorePoint } from '../components/charts/ScoreHistoryChart'
 import { NetWorthHistoryChart, type NetWorthPoint } from '../components/charts/NetWorthHistoryChart'
 import { MotorFinanceiroTab, ParamsEditor } from './FinancialEngine'
-import {
-  IndicatorRow,
-  RiskRow,
-  RunwayRow,
-  monthsLabel,
-  type HealthScore,
-  type RiskRadar,
-  type Runway,
-} from './health/healthParts'
+import { type HealthScore, type RiskRadar, type Runway } from './health/healthParts'
+import { RiskTile } from './health/HealthCards'
+import { ClosingCard, NetWorthCard, RunwayCard, ScoreComposition, ScoreSlab, type ClosingChecklist } from './health/SaudeParts'
 
 /**
  * Saúde financeira: Health Score, Runway, Radar de risco.
@@ -60,20 +48,6 @@ import {
  * configurado pelo usuário.
  */
 
-type ClosingChecklistItem = {
-  key: string
-  label: string
-  kind: 'auto' | 'manual'
-  done: boolean
-  detail: string
-}
-
-type ClosingChecklist = {
-  period: string
-  items: ClosingChecklistItem[]
-  reviewedAt: string | null
-}
-
 type HealthSettings = {
   weightLiquidity: number
   weightDebt: number
@@ -87,14 +61,6 @@ type HealthSettings = {
   riskSpendingCapBps: number
   riskDebtToIncomeBps: number
   riskPositiveMarginBps: number
-}
-
-/** Onde cada item do fechamento se resolve (revisão de 09/10/2026). */
-const CHECKLIST_LINK: Record<string, string> = {
-  categorization: '/lancamentos?uncategorized=1',
-  reconciliation: '/',
-  'daily-log': '/diario',
-  'dre-review': '/dre',
 }
 
 export function FinancialHealthPage() {
@@ -185,40 +151,49 @@ export function FinancialHealthPage() {
 
   return (
     <>
-      <PageHeader
-        title="Saúde financeira"
-        subtitle="Health Score, runway e radar de risco do mês"
-        filters={<PeriodNav period={resolvedPeriod ?? currentPeriod()} onChange={setPeriod} />}
-        tabs={{
-          ariaLabel: 'Seções de Saúde financeira',
-          value: tab,
-          onChange: setTab,
-          options: [
-            { value: 'geral', label: 'Visão geral' },
-            { value: 'motor', label: 'Motor financeiro' },
-          ],
-        }}
-        actions={
-          <div className="row">
+      <PageHeader title="Saúde financeira" />
+
+      <div className="page ac iv">
+        {/* Contexto da Etapa 5: abas em pílula, o mês e as ações da aba. */}
+        <div className="ac-context-row">
+          <div className="lc-tabs" role="tablist" aria-label="Seções de Saúde financeira">
+            {(
+              [
+                { value: 'geral', label: 'Visão geral' },
+                { value: 'motor', label: 'Motor financeiro' },
+              ] as const
+            ).map((option) => (
+              <button
+                key={option.value}
+                type="button"
+                role="tab"
+                aria-selected={tab === option.value}
+                className="lc-tabs__btn"
+                onClick={() => setTab(option.value)}
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
+          <PeriodNav period={resolvedPeriod ?? currentPeriod()} onChange={setPeriod} />
+          <div className="pl-context-actions">
             {tab === 'geral' ? (
               <>
                 <Button size="sm" icon="sparkle" onClick={() => setSimulating(true)}>
                   Simular
                 </Button>
-                <Button variant="primary" icon="settings" onClick={() => setTuningHealth(true)}>
+                <Button size="sm" icon="settings" onClick={() => setTuningHealth(true)}>
                   Pesos e limites
                 </Button>
               </>
             ) : (
-              <Button variant="primary" icon="settings" onClick={() => setTuningEngine(true)}>
+              <Button size="sm" icon="settings" onClick={() => setTuningEngine(true)}>
                 Parâmetros
               </Button>
             )}
           </div>
-        }
-      />
+        </div>
 
-      <div className="page">
         {tab === 'motor' ? (
           <MotorFinanceiroTab period={resolvedPeriod} />
         ) : meta.isError ? (
@@ -242,114 +217,37 @@ export function FinancialHealthPage() {
             <SkeletonLines lines={4} />
           </Card>
         ) : (
-          <Bento>
-            <Slab span={6} accent>
-              <HeroFigure
-                label="Health Score do mês"
-                value={data.scoreBps === null ? 'sem dado' : `${Math.round(data.scoreBps / 100)} de 100`}
+          <>
+            <div className="ac-row ac-row--lead">
+              <ScoreSlab data={data} />
+              <Card
+                className="iv-card"
+                title="Evolução do Health Score"
+                subtitle={`Últimos 12 meses. ${historyNote(scoreHistory.data?.history) || 'Meses sem foto mensal usam a dívida, a reserva e a alocação de hoje.'}`}
               >
-                <p style={{ color: 'var(--on-slab-2)', fontSize: 'var(--text-xs)', marginTop: 'var(--sp-3)' }}>
-                  {data.scoreBps === null
-                    ? 'Nenhum dos cinco indicadores tem dado suficiente neste período.'
-                    : `Média de ${data.indicators.filter((i) => i.scoreBps !== null).length} de ${data.indicators.length} indicadores, ponderada pelos pesos configurados. Cada um vem da tela dona do número.`}
-                </p>
-              </HeroFigure>
-            </Slab>
+                {scoreHistory.isError ? (
+                  <LoadError onRetry={() => scoreHistory.refetch()} retrying={scoreHistory.isFetching} />
+                ) : !scoreHistory.data ? (
+                  <SkeletonLines lines={4} />
+                ) : (
+                  <ScoreHistoryChart points={scoreHistory.data.history} />
+                )}
+              </Card>
+            </div>
+
+            <ScoreComposition data={data} />
+
+            {/* Runway e Patrimônio lado a lado de propósito: os dois somam
+                patrimônio com recortes diferentes, e ver os números juntos
+                deixa a diferença explícita. */}
+            <div className="ac-row ac-row--three">
+              <RunwayCard runway={runway} onRetry={() => runway.refetch()} />
+              <NetWorthCard netWorth={netWorth} onRetry={() => netWorth.refetch()} />
+              <ClosingCard checklist={closingChecklist.data} period={resolvedPeriod} toggleReview={toggleReview} />
+            </div>
 
             <Card
-              span={6}
-              title="Evolução do Health Score"
-              subtitle={`Últimos 12 meses. ${historyNote(scoreHistory.data?.history) || 'Meses sem foto mensal usam a dívida, a reserva e a alocação de hoje.'}`}
-            >
-              {scoreHistory.isError ? (
-                <LoadError onRetry={() => scoreHistory.refetch()} retrying={scoreHistory.isFetching} />
-              ) : !scoreHistory.data ? (
-                <SkeletonLines lines={4} />
-              ) : (
-                <ScoreHistoryChart points={scoreHistory.data.history} />
-              )}
-            </Card>
-
-            <Card
-              span={12}
-              title="Composição do score"
-              assumptions={data.assumptions}
-              subtitle="Cada indicador vale de 0 a 100. Um indicador sem dado sai da média, e seu peso é redistribuído entre os demais"
-            >
-              <div className="stack stack--loose">
-                {data.indicators.map((indicator) => (
-                  <IndicatorRow key={indicator.key} indicator={indicator} />
-                ))}
-              </div>
-            </Card>
-
-            <Card
-              span={6}
-              title="Runway"
-              assumptions={runway.data?.consolidated.assumptions}
-              subtitle="Hoje: quantos meses o dinheiro pessoal cobre o custo de vida pessoal (não segue o mês selecionado)"
-            >
-              {runway.isError ? (
-                <LoadError onRetry={() => runway.refetch()} retrying={runway.isFetching} />
-              ) : !runway.data ? (
-                <SkeletonLines lines={4} />
-              ) : (
-                <div className="stack stack--loose">
-                  <StatTile
-                    label="Pessoal"
-                    large
-                    value={monthsLabel(runway.data.consolidated.months)}
-                    foot={
-                      <span className="muted" style={{ fontSize: 'var(--text-xs)' }}>
-                        {money(runway.data.consolidated.netWorthCents)} considerados,{' '}
-                        {money(runway.data.consolidated.monthlyCostCents)} por mês
-                      </span>
-                    }
-                  />
-                  <hr className="divider" />
-                  <div className="kv">
-                    {runway.data.scopes
-                      .filter((scope) => scope.accountId !== null)
-                      .map((scope) => (
-                        <RunwayRow key={scope.accountId} scope={scope} />
-                      ))}
-                  </div>
-                  <p className="chart__note">
-                    O número principal é só o pessoal: a conta PJ fica fora. A linha da empresa soma o
-                    retirável que a Minha empresa calcula (caixa da PJ menos DAS, contas e colchão).
-                  </p>
-                </div>
-              )}
-            </Card>
-
-            {/*
-              Vizinho do Runway de propósito: os dois somam patrimônio, com
-              recortes diferentes, e ver os números lado a lado é o que deixa
-              a diferença explícita em vez de parecer inconsistência.
-            */}
-            {/* O patrimônio mora em /patrimonio (decisions/0045): aqui só o número, com o link. */}
-            <Card
-              span={6}
-              title="Patrimônio pessoal"
-              assumptions={netWorth.data?.assumptions}
-              subtitle="Hoje: o que é seu menos o que você deve; a empresa fica à parte"
-            >
-              {netWorth.isError ? (
-                <LoadError onRetry={() => netWorth.refetch()} retrying={netWorth.isFetching} />
-              ) : !netWorth.data ? (
-                <SkeletonLines lines={2} />
-              ) : (
-                <div className="stack">
-                  <StatTile label="Patrimônio pessoal" value={money(netWorth.data.liquidityCents)} large />
-                  <Link to="/patrimonio" className="row" style={{ gap: 'var(--sp-1)', fontSize: 'var(--text-sm)' }}>
-                    Ver a composição em Patrimônio <Icon name="arrowRight" size={14} />
-                  </Link>
-                </div>
-              )}
-            </Card>
-
-            <Card
-              span={12}
+              className="iv-card"
               title="Evolução do patrimônio líquido"
               subtitle={`Patrimônio pessoal, últimos 12 meses. ${historyNote(netWorthHistory.data?.history) || 'Reconstruído com os lançamentos e saldos registrados.'}`}
             >
@@ -363,10 +261,15 @@ export function FinancialHealthPage() {
             </Card>
 
             <Card
-              span={12}
+              className="pl-radar"
               title="Radar de risco"
               assumptions={radar.data?.assumptions}
               subtitle="Cada indicador comparado com o limite que você configurou"
+              actions={
+                <Button size="sm" onClick={() => setTuningHealth(true)}>
+                  Ajustar limites
+                </Button>
+              }
             >
               {radar.isError ? (
                 <LoadError onRetry={() => radar.refetch()} retrying={radar.isFetching} />
@@ -379,55 +282,14 @@ export function FinancialHealthPage() {
                   body="Uma regra sem dado suficiente fica de fora do radar, em vez de aparecer como se estivesse dentro da faixa."
                 />
               ) : (
-                <div className="stack stack--loose">
+                <ul className="pl-radar__grid">
                   {radar.data.rules.map((rule) => (
-                    <RiskRow key={rule.key} rule={rule} />
+                    <RiskTile key={rule.key} rule={rule} />
                   ))}
-                </div>
+                </ul>
               )}
             </Card>
-
-            <Card
-              span={12}
-              title="Checklist de fechamento mensal"
-              subtitle="O que falta olhar antes de considerar o mês fechado"
-            >
-              {!closingChecklist.data ? (
-                <SkeletonLines lines={4} />
-              ) : (
-                <div className="stack stack--tight">
-                  {closingChecklist.data.items.map((item) => (
-                    <div key={item.key} className="row row--between row--wrap" style={{ gap: 'var(--sp-3)' }}>
-                      <span className="row" style={{ gap: 'var(--sp-2)' }}>
-                        <span style={{ color: item.done ? 'var(--status-good)' : 'var(--neutral-mark)', display: 'grid' }}>
-                          <Icon name={item.done ? 'check' : 'clock'} size={14} strokeWidth={2.4} />
-                        </span>
-                        {CHECKLIST_LINK[item.key] ? (
-                          <Link to={CHECKLIST_LINK[item.key]!}>{item.label}</Link>
-                        ) : (
-                          <span>{item.label}</span>
-                        )}
-                      </span>
-                      {item.kind === 'manual' ? (
-                        <Button
-                          size="sm"
-                          variant={item.done ? 'quiet' : 'primary'}
-                          icon={item.done ? 'x' : 'check'}
-                          onClick={() => toggleReview.mutate(!item.done)}
-                        >
-                          {item.done ? 'Desmarcar revisão' : 'Marcar como revisada'}
-                        </Button>
-                      ) : (
-                        <span className="muted" style={{ fontSize: 'var(--text-xs)' }}>
-                          {item.detail}
-                        </span>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              )}
-            </Card>
-          </Bento>
+          </>
         )}
       </div>
 

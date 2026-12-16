@@ -63,6 +63,27 @@
   --line-strong: rgba(255, 255, 255, 0.24);
   color: var(--on-accent-1);
 }
+/* Bloco 5: o `.on-slab` do mesmo elemento põe `--ink-4` num cinza escuro
+   (#52525b) que some sobre o preto do destaque; aqui ele sobe para o passo
+   3 do accent. Rótulo e rodapé do herói vão no passo 2 (≥ 4,5:1), e o
+   número fica no branco cheio: a hierarquia é branco > 72% > 50%. */
+.slab.slab--accent {
+  --ink-4: var(--on-accent-3);
+}
+.slab--accent .stat__label,
+.slab--accent .stat__foot,
+.slab--accent .hero-note {
+  color: var(--on-slab-2);
+}
+.slab--accent .hero-figure__block > .stat__label {
+  font-weight: 600;
+}
+.slab--accent .hero-figure {
+  color: var(--on-slab-1);
+}
+.hero-note {
+  font-size: var(--text-xs);
+}
 
 /* ---- O que estica dentro do card ------------------------------------
    Metade do layout "linha alinhada + conteúdo elástico" (ver Bento.tsx).
@@ -468,24 +489,24 @@
   white-space: nowrap;
 }
 
-.segmented__btn[aria-pressed='true'] {
+.segmented__btn:is([aria-pressed='true'], [aria-checked='true']) {
   background: var(--surface);
   color: var(--ink-1);
   box-shadow: 0 1px 2px rgba(17, 18, 20, 0.08);
 }
 
-.on-slab .segmented__btn[aria-pressed='true'] {
+.on-slab .segmented__btn:is([aria-pressed='true'], [aria-checked='true']) {
   background: var(--slab-raised);
   color: #fff;
 }
 
 /* Compra/Venda kind of movement is legible before reading a field. */
-.segmented__btn--pos[aria-pressed='true'] {
+.segmented__btn--pos:is([aria-pressed='true'], [aria-checked='true']) {
   background: var(--delta-up);
   color: #fff;
   box-shadow: none;
 }
-.segmented__btn--neg[aria-pressed='true'] {
+.segmented__btn--neg:is([aria-pressed='true'], [aria-checked='true']) {
   background: var(--delta-down);
   color: #fff;
   box-shadow: none;
@@ -1500,36 +1521,129 @@
 }
 
 /* ---- Empty states ------------------------------------------------ */
+/* Etapa 12 › "Vazio, carregando e erro": um só padrão dentro do card.
+   Painel muted de raio 16, 36/32 de respiro, 10 entre as peças; ícone num
+   quadrado de 48 (raio 14); título 14 médio; frase 13 em --ink-3; ações
+   numa linha 6 px abaixo. */
 .empty {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: var(--sp-3);
-  padding: var(--sp-8) var(--sp-5);
+  gap: 10px;
+  padding: 36px 32px;
+  border-radius: var(--r-card);
+  background: var(--surface-muted);
   text-align: center;
   color: var(--ink-3);
   min-height: 180px;
 }
 
 .empty__glyph {
-  color: var(--ink-4);
+  display: inline-grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  background: var(--paper);
+  color: var(--ink-2);
+}
+.empty--good .empty__glyph {
+  background: color-mix(in srgb, var(--status-good) 14%, var(--paper));
+  color: var(--status-good);
+}
+.empty--critical .empty__glyph {
+  background: color-mix(in srgb, var(--status-critical) 14%, var(--paper));
+  color: #cc0000;
 }
 
 .empty__title {
   font-size: var(--text-base);
-  font-weight: 600;
+  font-weight: 500;
+  line-height: 1.5;
   color: var(--ink-1);
 }
 
 .empty__body {
   font-size: var(--text-sm);
-  max-width: 42ch;
-  line-height: 1.55;
+  max-width: 54ch;
+  line-height: 1.5;
 }
 
+.empty__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--sp-2);
+  padding-top: 6px;
+}
+
+/* Cálculo pontual: spinner + título, sem ícone em quadrado. */
+.empty--calc {
+  min-height: 0;
+  color: var(--ink-1);
+}
+
+/* No card escuro o painel muted some no fundo; o quadrado do ícone fica no tom elevado. */
+.on-slab .empty {
+  background: transparent;
+}
+.on-slab .empty__glyph {
+  background: var(--slab-raised);
+  color: var(--on-slab-2);
+}
 .on-slab .empty__title {
   color: var(--on-slab-1);
+}
+
+/* ---- Skeleton (Etapa 12 › Carregando) ---------------------------- */
+.skel {
+  background: var(--surface-muted);
+  border-radius: var(--r-sm);
+}
+.skel--block {
+  border-radius: var(--r-xl);
+}
+.on-slab .skel {
+  background: var(--slab-raised);
+}
+/* Usada em cards `flush` (Lançamentos, Open Finance): traz o respiro lateral do card. */
+.skel-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: var(--sp-4) var(--sp-5);
+}
+.skel-list__row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.skel-list .skel-list__icon {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+}
+.skel-list__text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.skel-list__line {
+  height: 10px;
+}
+.skel-list__line--sub {
+  height: 8px;
+  width: 110px;
+  max-width: 40%;
+}
+.skel-list__value {
+  flex: none;
+  width: 70px;
+  height: 12px;
 }
 
 /* ---- Chart frame ------------------------------------------------- */
@@ -1674,9 +1788,9 @@
 
 .modal {
   background: var(--surface);
-  border-radius: var(--r-xl);
+  border-radius: var(--r-modal);
   border: 1px solid var(--line);
-  box-shadow: var(--shadow-pop);
+  box-shadow: var(--shadow-modal);
   width: min(560px, 100%);
   max-height: 88vh;
   overflow: auto;
@@ -1704,21 +1818,37 @@
 
 /* Literal, not `var(--slab)`: a toast is chrome, not a card — stays
    dark regardless of the light-mode card reversal (2026-08-25). */
+/* Etapa 8 › Aviso rápido: preto, raio 14, 12/16 de respiro, texto 13
+   semibold; o sinal é um círculo cheio de 20 px (verde no sucesso,
+   vermelho no erro) e a ação fica em branco a 72%. */
 .toast {
   background: #080808;
   color: #fff;
   border: 1px solid #222222;
-  border-radius: var(--r-md);
-  padding: 10px var(--sp-4);
+  border-radius: 14px;
+  padding: 12px var(--sp-4);
   font-size: var(--text-sm);
+  font-weight: 600;
   box-shadow: var(--shadow-pop);
   display: flex;
   align-items: flex-start;
   gap: var(--sp-3);
 }
 
-.toast--error {
-  border-color: #7a2f2f;
+.toast__mark {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  background: #32d74b;
+  color: #080808;
+}
+
+.toast--error .toast__mark {
+  background: var(--status-critical);
+  color: #fff;
 }
 
 /* ---- Misc -------------------------------------------------------- */
@@ -2261,6 +2391,22 @@
   }
 }
 
+/* Editar orçamento em modal (redesign, bloco 4): 720 px; o corpo rola por
+   dentro e o cabeçalho e o rodapé (Excluir · Cancelar · Salvar) ficam fixos.
+   As margens negativas dão folga ao anel de foco e à barra de rolagem. */
+.modal:has(> .proposal-edit) {
+  width: min(720px, 100%);
+  overflow: hidden;
+}
+.proposal-edit {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  margin: -4px calc(-1 * var(--sp-3)) -4px -4px;
+  padding: 4px var(--sp-3) 4px 4px;
+}
+
 /* ---- Calculadoras de Investimentos -------------------------------- */
 /* Entrada à esquerda, resultado à direita no computador; empilha no celular. */
 .calc-layout {
@@ -2517,7 +2663,7 @@ button {
 }
 /* O controle de seção mais usado era o único sem retorno de hover. */
 @media (hover: hover) {
-  .segmented__btn:hover:not([aria-pressed='true']) {
+  .segmented__btn:hover:not([aria-pressed='true'], [aria-checked='true']) {
     background: var(--surface-hover);
     color: var(--ink-1);
   }
@@ -2530,10 +2676,11 @@ button {
     opacity: 0;
   }
 }
+/* Redesign (handoff §6): fade + subida de 8 px. */
 @keyframes modal-in {
   from {
     opacity: 0;
-    transform: translateY(12px) scale(0.98);
+    transform: translateY(8px);
   }
 }
 @keyframes pop-in {
@@ -2707,7 +2854,7 @@ button {
 .budget-card__name {
   flex: 1;
   min-width: 0;
-  font-size: var(--text-sm);
+  font-size: var(--text-base);
   font-weight: 600;
   color: var(--ink-1);
   overflow: hidden;
@@ -3755,15 +3902,14 @@ button {
   border: 0;
   border-radius: var(--r-sm);
   background: none;
-  color: #fff;
+  color: rgba(255, 255, 255, 0.72);
   font: inherit;
   font-weight: 600;
-  text-decoration: underline;
-  text-underline-offset: 3px;
   cursor: pointer;
 }
 .toast__action:hover {
   background: rgba(255, 255, 255, 0.1);
+  color: #fff;
 }
 @media (pointer: coarse) {
   .toast__action {
@@ -4466,4 +4612,524 @@ button {
   .grocery-footer {
     bottom: var(--bottom-nav-h);
   }
+}
+
+/* ==================================================================
+   Redesign, bloco 1 (15/12/2026): componentes base do handoff do Figma
+   (docs/handoff-redesign-figma.md §2, §4, §6 e §7). As telas migram
+   para eles nos blocos seguintes.
+   ================================================================== */
+
+/* ---- Modal: título + subtítulo, rodapé padrão --------------------- */
+.modal__head {
+  align-items: flex-start;
+}
+.modal__titles {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.modal__subtitle {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--ink-3);
+}
+.modal__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--sp-3);
+}
+.modal__foot-end {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  margin-left: auto;
+}
+/* Modal de edição em tela cheia no celular (bloco 2, handoff §5.1):
+   Cancelar / título / Salvar no topo, Excluir no fim da tela. Os botões do
+   topo existem no DOM sempre, mas só aparecem aqui; no desktop vale o rodapé. */
+.modal__sheet-cancel,
+.modal__sheet-primary {
+  display: none;
+}
+@media (max-width: 767px) {
+  .overlay:has(> .modal--sheet) {
+    padding: 0;
+    place-items: stretch;
+  }
+  .modal--sheet {
+    width: 100%;
+    height: 100dvh;
+    max-height: 100dvh;
+    border: 0;
+    border-radius: 0;
+    padding: 0 var(--sp-4) var(--sp-5);
+  }
+  .modal--sheet .modal__head {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    align-items: center;
+    gap: var(--sp-2);
+    margin: 0 calc(-1 * var(--sp-4));
+    padding: var(--sp-3) var(--sp-4);
+    background: var(--surface);
+    border-bottom: 1px solid var(--hairline);
+  }
+  .modal--sheet .modal__sheet-cancel,
+  .modal--sheet .modal__sheet-primary {
+    display: inline-flex;
+    flex: none;
+  }
+  .modal--sheet .modal__close,
+  .modal--sheet .modal__foot-end {
+    display: none;
+  }
+  .modal--sheet .modal__titles {
+    flex: 1 1 auto;
+    align-items: center;
+    text-align: center;
+  }
+  .modal--sheet .modal__title {
+    font-size: var(--text-base);
+  }
+  .modal--sheet .modal__foot {
+    margin-top: auto;
+  }
+  .modal--sheet .modal__foot:not(:has(> .btn)) {
+    display: none;
+  }
+}
+/* Reduzir movimento: o modal só aparece em fade, sem subir. A regra global
+   de base.css zera toda animação; esta, mais específica, devolve o fade. */
+@media (prefers-reduced-motion: reduce) {
+  .overlay,
+  .modal {
+    animation: overlay-in var(--dur-base) var(--ease-out) !important;
+  }
+}
+
+/* ---- Segmentado em largura total (campo de modal) ------------------ */
+.segmented--block {
+  display: flex;
+  width: 100%;
+}
+.segmented--block .segmented__btn {
+  flex: 1 1 0;
+}
+
+/* ---- Money: R$ e centavos menores que a parte inteira -------------- */
+.money {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+  line-height: 1.05;
+  white-space: nowrap;
+}
+.money--kpi .money__major {
+  font-size: 1.375rem; /* 22px */
+}
+.money--kpi .money__minor {
+  font-size: 1.125rem; /* 18px */
+}
+.money--hero .money__major {
+  font-size: 2.5rem; /* 40px */
+}
+.money--hero .money__minor {
+  font-size: var(--text-xl); /* 28px */
+}
+.money--up {
+  color: var(--delta-up);
+}
+.money--down {
+  color: var(--delta-down);
+}
+
+/* ---- Pill: fundo = tom a 14%, texto no passo de texto do tom ------- */
+.pill {
+  --pill-hue: var(--ink-3);
+  --pill-text: var(--ink-2);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: var(--r-pill);
+  font-size: var(--text-2xs);
+  font-weight: 600;
+  line-height: 1.45;
+  white-space: nowrap;
+  background: color-mix(in srgb, var(--pill-hue) 14%, var(--paper));
+  color: var(--pill-text);
+}
+.pill--good {
+  --pill-hue: var(--status-good);
+  --pill-text: var(--delta-up);
+}
+.pill--critical {
+  --pill-hue: var(--status-critical);
+  --pill-text: var(--delta-down);
+}
+.pill--warning {
+  --pill-hue: var(--status-warning);
+  --pill-text: #7a5b00;
+}
+.pill--info {
+  --pill-hue: #007bff;
+  --pill-text: #0056b3;
+}
+/* Escuro e card escuro: mesmo cálculo do `.badge` escuro. --delta-up e
+   --delta-down já trocam sozinhos; âmbar e azul precisam clarear. */
+:root[data-theme='dark'] .pill--warning,
+.on-slab .pill--warning {
+  --pill-text: color-mix(in srgb, var(--status-warning) 55%, var(--ink-1));
+}
+:root[data-theme='dark'] .pill--info,
+.on-slab .pill--info {
+  --pill-hue: #3b8bff;
+  --pill-text: color-mix(in srgb, #3b8bff 55%, var(--ink-1));
+}
+
+/* ---- ListRow: a linha inteira abre o item -------------------------- */
+.list-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  min-height: 56px;
+  padding: var(--sp-2) var(--sp-3);
+  border-radius: var(--r-xl);
+  transition: background var(--dur-fast) var(--ease-out);
+}
+.list-row:hover {
+  background: var(--surface-hover);
+  cursor: pointer;
+}
+.list-row__thumb {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+}
+/* Em painel estreito (ex.: lateral do negócio a ~865 px) o título nunca fica
+   abaixo de 9rem: valor e "⋯" descem para uma segunda linha, à direita. */
+.list-row--web {
+  flex-wrap: wrap;
+  row-gap: var(--sp-1);
+}
+.list-row__text {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+/* O botão da linha: texto puro, e o `::after` cobre a linha inteira. */
+.list-row__hit {
+  display: block;
+  max-width: 100%;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.list-row__hit::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: var(--r-xl);
+}
+.list-row__hit:focus-visible {
+  outline: none;
+}
+.list-row__hit:focus-visible::after {
+  box-shadow: 0 0 0 2px var(--focus);
+}
+.list-row__title {
+  display: block;
+  font-size: var(--text-sm);
+  font-weight: 500;
+  color: var(--ink-1);
+}
+.list-row__meta {
+  font-size: var(--text-2xs);
+  color: var(--ink-3);
+}
+.list-row__value-block {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  text-align: right;
+}
+.list-row__value {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-1);
+}
+.list-row__edit {
+  font-size: var(--text-2xs);
+  font-weight: 500;
+  color: var(--ink-2);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+/* Ação principal e "⋯" ficam acima do `::after` da linha. */
+.list-row__end {
+  position: relative;
+  z-index: 1;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+.list-row--web .list-row__text {
+  flex-basis: 9rem;
+}
+.list-row--web .list-row__value-block {
+  margin-left: auto;
+}
+.list-row__chevron {
+  flex: none;
+  font-size: 1.125rem;
+  line-height: 1;
+  color: var(--ink-4);
+}
+
+/* ---- Bloco 2: telas no padrão de edição ---------------------------- */
+.list-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: var(--sp-2);
+  list-style: none;
+}
+/* Card estreito (Imobilizado): nome do bem é texto livre, quebra em vez de
+   cortar (revisão de 26/09/2026); valor e "Editar" nunca encavalam o texto. */
+.list-row--card {
+  align-items: flex-start;
+}
+.list-row--card .list-row__title,
+.list-row--card .list-row__meta {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.list-row--card .list-row__value-block {
+  padding-top: 1px;
+}
+.list-row__badge {
+  margin-left: var(--sp-2);
+  vertical-align: 1px;
+}
+/* Miniatura do desejo: quadrado de 40 px com o carrinho na cor do destinatário. */
+.wish-thumb {
+  --wish-hue: var(--ink-3);
+  display: inline-grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--r-lg);
+  background: color-mix(in srgb, var(--wish-hue) 14%, var(--surface));
+  color: var(--wish-hue);
+}
+.wish-thumb--pessoal {
+  --wish-hue: var(--series-1);
+}
+.wish-thumb--casa {
+  --wish-hue: var(--series-3);
+}
+.wish-thumb--pets {
+  --wish-hue: var(--series-4);
+}
+.wish-thumb--bebe {
+  --wish-hue: var(--series-2);
+}
+.wish-thumb--rafa {
+  --wish-hue: var(--status-warning);
+}
+
+/* ---- ActionMenu: o "⋯" e o menu ----------------------------------- */
+.action-menu__btn {
+  position: relative;
+  z-index: 1;
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--r-pill);
+  background: var(--surface);
+  color: var(--ink-2);
+  cursor: pointer;
+  transition:
+    background var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
+}
+.action-menu__btn:hover,
+.action-menu__btn[aria-expanded='true'] {
+  background: var(--surface-hover);
+  color: var(--ink-1);
+}
+/* Toque: 44 px de área sem mudar o desenho de 32 px. */
+@media (pointer: coarse) {
+  .action-menu__btn::before {
+    content: '';
+    position: absolute;
+    inset: -6px;
+  }
+}
+.action-menu {
+  z-index: var(--z-floating);
+  min-width: 180px;
+  max-width: min(280px, 90vw);
+  padding: 6px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-xl);
+  box-shadow: var(--shadow-pop);
+  animation: pop-in 140ms var(--ease-out);
+  transform-origin: top right;
+}
+.action-menu[data-open-up] {
+  transform-origin: bottom right;
+}
+.action-menu__item {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  width: 100%;
+  min-height: 36px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: var(--r-md);
+  background: none;
+  font: inherit;
+  font-size: var(--text-sm);
+  text-align: left;
+  color: var(--ink-1);
+  cursor: pointer;
+}
+.action-menu__item:hover:not(:disabled),
+.action-menu__item:focus-visible {
+  background: var(--surface-hover);
+  outline: none;
+}
+.action-menu__item--danger {
+  color: var(--delta-down);
+}
+.action-menu__item:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.action-menu__sep {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--hairline);
+}
+@media (pointer: coarse) {
+  .action-menu__item {
+    min-height: 44px;
+  }
+}
+
+/* ---- OfflineBar: barra fina no topo ------------------------------- */
+.offline-bar-region {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: var(--z-floating);
+  pointer-events: none;
+}
+@keyframes offline-bar-in {
+  from {
+    transform: translateY(-100%);
+  }
+}
+/* Literal, como o toast: é chrome, fica escura nos dois temas. */
+.offline-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: calc(6px + env(safe-area-inset-top, 0px)) var(--sp-4) 6px;
+  background: #09090b;
+  color: #fff;
+  font-size: var(--text-xs);
+  font-weight: 500;
+  animation: offline-bar-in var(--dur-base) var(--ease-out);
+}
+/* Etapa 12 › Faixa global: ícone de alerta vermelho, "Sem conexão" em
+   semibold e o detalhe em branco a 72%. */
+.offline-bar__icon {
+  flex: none;
+  color: var(--status-critical);
+}
+.offline-bar__title {
+  font-weight: 600;
+}
+.offline-bar__detail {
+  color: rgba(255, 255, 255, 0.72);
+}
+/* "Conectado": faixa verde clara do Figma (verde a 14%) com texto escuro. */
+.offline-bar--back {
+  background: color-mix(in srgb, #32d74b 14%, #ffffff);
+  color: #09090b;
+}
+.offline-bar--back .offline-bar__icon {
+  color: #1e8e3c;
+}
+
+/* ---- Bloco 5: Open Finance no celular ------------------------------
+   Fila de revisão: fundo no âmbar a 18% (handoff §2.1), contagem num selo
+   amarelo cheio com texto escuro (o pill de 14% sobre o fundo tingido dava
+   4,3:1). O metadado sobe para --ink-2: o --ink-3 ficava em 3,8:1 no tingido. */
+.of-review {
+  margin: 0 var(--sp-3) var(--sp-2);
+  padding: 2px;
+  border-radius: var(--r-xl);
+  background: color-mix(in srgb, var(--status-warning) 18%, transparent);
+  gap: 0;
+}
+.of-review .list-row {
+  border-radius: 0;
+}
+.of-review .list-row__meta {
+  color: var(--ink-2);
+}
+/* Nome da conta pode ser longo ("Nubank PJ · conta corrente · final 9885"):
+   quebra em até 2 linhas em vez de cortar o final. */
+.of-review .list-row__title {
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.of-review .list-row + .list-row {
+  border-top: 1px solid color-mix(in srgb, var(--status-warning) 30%, transparent);
+}
+.of-review__count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 24px;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: var(--r-pill);
+  background: var(--brand-yellow);
+  color: #09090b;
+  font-size: var(--text-2xs);
+  font-weight: 700;
 }

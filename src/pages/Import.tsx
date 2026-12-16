@@ -6,20 +6,20 @@ import { telemetry } from '../lib/telemetry'
 import { useAccounts } from '../lib/store'
 import { date as fmtDate, money } from '../lib/format'
 import {
-  Bento,
   Button,
   Card,
   CategorySelect,
   ConfirmDeleteModal,
   EmptyState,
   Icon,
+  LoadError,
+  Modal,
+  Pill,
+  Segmented,
   Select,
   SkeletonLines,
-  StatTile,
   useToast,
 } from '../components/ui'
-import { Dialog, DialogContent, DialogFooter, DialogTitle } from '../components/ui/dialog'
-import { Tabs, TabsList, TabsTrigger } from '../components/ui/tabs'
 import { PageHeader } from '../components/shell/Shell'
 
 type Detection = {
@@ -127,6 +127,7 @@ export function ImportPage() {
           errorCount: number
           committedCount: number
           createdAt: string
+          accountId: number
           profileName: string | null
         }>
       }>('/imports'),
@@ -209,25 +210,29 @@ export function ImportPage() {
     label: profile.name,
   }))
 
+  const accountNames = new Map((accounts.data?.accounts ?? []).map((account) => [account.id, account.name]))
+  const history = batches.data?.batches ?? []
+  const awaitingReview = history.filter((batch) => batch.status === 'staged').length
+
   return (
     <>
-      <PageHeader
-        title="Importar CSV"
-        subtitle="Detecta o banco, normaliza os dados e mostra tudo antes de gravar"
-        actions={
-          <Button icon="refresh" onClick={() => batches.refetch()}>
+      <PageHeader title="Importar extratos" />
+
+      <div className="page ac">
+        <div className="ac-context-row">
+          <p className="ac-context">Lê o extrato, marca o que já existe e só grava depois da sua revisão.</p>
+          <span className="grow" />
+          <Button icon="refresh" onClick={() => batches.refetch()} loading={batches.isFetching}>
             Atualizar
           </Button>
-        }
-      />
+        </div>
 
-      <div className="page">
-        <Bento>
-          <Card span={6} title="Enviar extratos" subtitle="Vários arquivos e vários bancos de uma vez">
+        {/* Linha 1 do Figma: Enviar extratos (8) e Como funciona (4). */}
+        <div className="im-send">
+          <Card title="Enviar extratos" subtitle="Pode mandar vários arquivos e de bancos diferentes de uma vez.">
             <div
-              className="dropzone"
+              className="im-drop"
               data-over={dragging}
-              onClick={() => inputRef.current?.click()}
               onDragOver={(event) => {
                 event.preventDefault()
                 setDragging(true)
@@ -239,21 +244,21 @@ export function ImportPage() {
                 void addFiles(event.dataTransfer.files)
               }}
             >
-              <div className="stack" style={{ alignItems: 'center', gap: 'var(--sp-2)' }}>
-                <span className="muted">
-                  <Icon name="upload" size={24} strokeWidth={1.5} />
-                </span>
-                <strong>Arraste os CSVs aqui</strong>
-                <span className="muted" style={{ fontSize: 'var(--text-sm)' }}>
-                  ou clique para escolher, nada é gravado antes da sua revisão
-                </span>
-              </div>
+              <span className="im-drop__icon" aria-hidden="true">
+                <Icon name="upload" size={20} />
+              </span>
+              <strong>Arraste os arquivos CSV para cá</strong>
+              <p>ou escolha no computador. Nada é gravado antes da revisão.</p>
+              <Button variant="primary" onClick={() => inputRef.current?.click()}>
+                Escolher arquivos
+              </Button>
               <input
                 ref={inputRef}
                 type="file"
                 accept=".csv,text/csv"
                 multiple
                 className="sr-only"
+                tabIndex={-1}
                 onChange={(event) => {
                   if (event.target.files) void addFiles(event.target.files)
                   event.target.value = ''
@@ -262,225 +267,256 @@ export function ImportPage() {
             </div>
 
             {queue.length > 0 && (
-              <div className="stack">
+              <div className="im-queue" aria-label="Arquivos lidos">
                 {queue.map((item) => {
                   const profileFieldId = `${queueFieldIdBase}-${item.key}-profile`
                   const accountFieldId = `${queueFieldIdBase}-${item.key}-account`
                   return (
-                  <div key={item.key} className="card card--muted" style={{ padding: 'var(--sp-4)', gap: 'var(--sp-3)' }}>
-                    <div className="row row--between row--wrap">
-                      <span className="row">
-                        <Icon name="file" size={15} />
-                        <strong>{item.filename}</strong>
-                      </span>
-                      {item.detection && (
-                        <span className={`badge ${item.detection.profileId ? 'badge--good' : 'badge--warning'}`}>
-                          <Icon name={item.detection.profileId ? 'check' : 'alert'} size={11} strokeWidth={2.4} />
-                          {item.detection.profileId
-                            ? `${item.detection.profileName} · ${Math.round(item.detection.score * 100)}% do cabeçalho`
-                            : 'Banco não reconhecido'}
+                    <div key={item.key} className="im-queue__item">
+                      <div className="im-queue__head">
+                        <span className="row">
+                          <Icon name="file" size={15} />
+                          <strong>{item.filename}</strong>
                         </span>
+                        {item.detection && (
+                          <Pill tone={item.detection.profileId ? 'good' : 'warning'} icon={item.detection.profileId ? 'check' : 'alert'}>
+                            {item.detection.profileId
+                              ? `${item.detection.profileName} · ${Math.round(item.detection.score * 100)}% do cabeçalho`
+                              : 'Banco não reconhecido'}
+                          </Pill>
+                        )}
+                      </div>
+
+                      {item.error ? (
+                        <p className="field__error">{item.error}</p>
+                      ) : (
+                        <>
+                          <div className="row row--wrap" style={{ gap: 'var(--sp-3)' }}>
+                            <div className="field" style={{ minWidth: 220, flex: 1 }}>
+                              <label className="field__label" htmlFor={profileFieldId}>
+                                Perfil do banco
+                              </label>
+                              <Select
+                                id={profileFieldId}
+                                value={item.profileId}
+                                placeholder="Escolha o banco"
+                                options={profileOptions}
+                                onChange={(value) =>
+                                  setQueue((current) => current.map((q) => (q.key === item.key ? { ...q, profileId: value } : q)))
+                                }
+                              />
+                            </div>
+                            <div className="field" style={{ minWidth: 220, flex: 1 }}>
+                              <label className="field__label" htmlFor={accountFieldId}>
+                                Conta de destino
+                              </label>
+                              <Select
+                                id={accountFieldId}
+                                value={item.accountId}
+                                placeholder="Escolha a conta"
+                                options={accountOptions}
+                                onChange={(value) =>
+                                  setQueue((current) => current.map((q) => (q.key === item.key ? { ...q, accountId: value } : q)))
+                                }
+                              />
+                            </div>
+                          </div>
+
+                          {item.detection?.encodingMismatch && (
+                            <p className="field__hint">
+                              O arquivo parece estar em {item.detection.detectedEncoding}, diferente do que o perfil declara. A leitura usa o
+                              perfil; se acentos saírem errados, ajuste a codificação em Contas e bancos.
+                            </p>
+                          )}
+
+                          {item.detection && !item.detection.profileId && (
+                            <p className="field__hint">Cabeçalho lido: {item.detection.headers.join(' · ') || '(vazio)'}</p>
+                          )}
+
+                          {item.detection && item.detection.suggestedSkipRows > 0 && (
+                            <p className="field__hint">
+                              O cabeçalho está na linha {item.detection.headerRow + 1}, as {item.detection.suggestedSkipRows} linhas de
+                              preâmbulo antes dele são puladas pelo perfil.
+                            </p>
+                          )}
+
+                          <div className="row">
+                            <Button
+                              variant="primary"
+                              size="sm"
+                              icon="check"
+                              disabled={!item.profileId || !item.accountId || stage.isPending}
+                              onClick={() => stage.mutate(item)}
+                            >
+                              Processar e revisar
+                            </Button>
+                            <Button variant="quiet" size="sm" onClick={() => setQueue((current) => current.filter((q) => q.key !== item.key))}>
+                              Remover
+                            </Button>
+                          </div>
+                        </>
                       )}
                     </div>
-
-                    {item.error ? (
-                      <p className="field__error">{item.error}</p>
-                    ) : (
-                      <>
-                        <div className="row row--wrap" style={{ gap: 'var(--sp-3)' }}>
-                          <div style={{ minWidth: 220, flex: 1 }}>
-                            <label className="field__label" htmlFor={profileFieldId}>Perfil do banco</label>
-                            <Select
-                              id={profileFieldId}
-                              value={item.profileId}
-                              placeholder="Escolha o banco"
-                              options={profileOptions}
-                              onChange={(value) =>
-                                setQueue((current) =>
-                                  current.map((q) => (q.key === item.key ? { ...q, profileId: value } : q)),
-                                )
-                              }
-                            />
-                          </div>
-                          <div style={{ minWidth: 220, flex: 1 }}>
-                            <label className="field__label" htmlFor={accountFieldId}>Conta de destino</label>
-                            <Select
-                              id={accountFieldId}
-                              value={item.accountId}
-                              placeholder="Escolha a conta"
-                              options={accountOptions}
-                              onChange={(value) =>
-                                setQueue((current) =>
-                                  current.map((q) => (q.key === item.key ? { ...q, accountId: value } : q)),
-                                )
-                              }
-                            />
-                          </div>
-                        </div>
-
-                        {item.detection?.encodingMismatch && (
-                          <p className="field__hint">
-                            O arquivo parece estar em {item.detection.detectedEncoding}, diferente do
-                            que o perfil declara. A leitura usa o perfil; se acentos saírem
-                            errados, ajuste a codificação em Contas e bancos.
-                          </p>
-                        )}
-
-                        {item.detection && !item.detection.profileId && (
-                          <p className="field__hint">
-                            Cabeçalho lido: {item.detection.headers.join(' · ') || '(vazio)'}
-                          </p>
-                        )}
-
-                        {item.detection && item.detection.suggestedSkipRows > 0 && (
-                          <p className="field__hint">
-                            O cabeçalho está na linha {item.detection.headerRow + 1}, as{' '}
-                            {item.detection.suggestedSkipRows} linhas de preâmbulo antes dele são
-                            puladas pelo perfil.
-                          </p>
-                        )}
-
-                        <div className="row">
-                          <Button
-                            variant="primary"
-                            size="sm"
-                            icon="check"
-                            disabled={!item.profileId || !item.accountId || stage.isPending}
-                            onClick={() => stage.mutate(item)}
-                          >
-                            Processar e revisar
-                          </Button>
-                          <Button
-                            variant="quiet"
-                            size="sm"
-                            onClick={() => setQueue((current) => current.filter((q) => q.key !== item.key))}
-                          >
-                            Remover
-                          </Button>
-                        </div>
-                      </>
-                    )}
-                  </div>
                   )
                 })}
               </div>
             )}
           </Card>
 
-          <Card span={6} title="Como a importação funciona">
-            <ol className="stack" style={{ gap: 'var(--sp-4)', counterReset: 'step' }}>
+          <Card title="Como funciona">
+            <ol className="im-steps">
               {[
-                ['Detecção', 'O cabeçalho do arquivo é comparado com a assinatura de cada perfil de banco cadastrado.'],
-                ['Normalização', 'Datas viram ISO, valores viram centavos inteiros e o sinal segue a convenção do banco (valor assinado, débito/crédito ou coluna D/C).'],
-                ['Deduplicação', 'Cada linha ganha uma impressão digital de conta + data + valor + descrição. Repetições no arquivo e no que já existe são marcadas.'],
-                ['Revisão', 'Você vê tudo, ajusta TAGs na tabela e decide o que entra. Só então grava.'],
+                ['Reconhece o banco', 'Compara o cabeçalho do arquivo com o formato de cada banco cadastrado.'],
+                ['Padroniza', 'Datas, valores e sinais (débito/crédito) no mesmo formato.'],
+                ['Marca repetidos', 'Conta + data + valor + descrição. O que já existe não entra de novo.'],
+                ['Você revisa', 'Ajusta TAGs na tabela e escolhe o que gravar.'],
               ].map(([title, body], index) => (
-                <li key={title} className="row" style={{ alignItems: 'flex-start', gap: 'var(--sp-3)' }}>
-                  <span
-                    className="numeral"
-                    style={{
-                      background: 'var(--surface-muted)',
-                      borderRadius: 'var(--r-sm)',
-                      width: 24,
-                      height: 24,
-                      display: 'grid',
-                      placeItems: 'center',
-                      fontSize: 'var(--text-xs)',
-                      flex: 'none',
-                    }}
-                  >
-                    {index + 1}
-                  </span>
+                <li key={title}>
+                  <span className="im-steps__n">{index + 1}</span>
                   <span>
-                    <strong style={{ display: 'block', fontSize: 'var(--text-sm)' }}>{title}</strong>
-                    <span className="muted" style={{ fontSize: 'var(--text-xs)', lineHeight: 1.6 }}>{body}</span>
+                    <strong>{title}</strong>
+                    {body}
                   </span>
                 </li>
               ))}
             </ol>
           </Card>
+        </div>
 
-          <Card span={12} title="Importações anteriores" flush>
-            {batches.isError ? (
-              <EmptyState
-                icon="alert"
-                title="Falha ao carregar importações"
-                body="Não foi possível carregar o histórico agora. Tente novamente em instantes."
-              />
-            ) : (batches.data?.batches ?? []).length === 0 ? (
-              <EmptyState icon="clock" title="Nenhuma importação ainda" body="O histórico aparece aqui." />
-            ) : (
-              <div className="table-wrap">
-                <table className="table table--stack-mobile">
-                  <thead>
-                    <tr>
-                      <th scope="col">Arquivo</th>
-                      <th scope="col">Banco</th>
-                      <th scope="col">Status</th>
-                      <th scope="col" className="table__num">Linhas</th>
-                      <th scope="col" className="table__num">Duplicatas</th>
-                      <th scope="col" className="table__num">Erros</th>
-                      <th scope="col" className="table__num">Gravadas</th>
-                      <th scope="col" />
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {(batches.data?.batches ?? []).map((batch) => (
-                      <tr key={batch.id}>
-                        <td data-label="Arquivo">
-                          <span className="truncate" style={{ maxWidth: 280, display: 'inline-block' }}>
-                            {batch.filename}
-                          </span>
-                        </td>
-                        <td className="muted" data-label="Banco">{batch.profileName ?? '-'}</td>
-                        <td data-label="Status">
-                          <span
-                            className={`badge ${
-                              batch.status === 'committed'
-                                ? 'badge--good'
-                                : batch.status === 'staged'
-                                  ? 'badge--info'
-                                  : ''
-                            }`}
-                          >
-                            {batch.status === 'committed'
-                              ? 'Importado'
-                              : batch.status === 'staged'
-                                ? 'Aguardando revisão'
-                                : 'Descartado'}
-                          </span>
-                        </td>
-                        <td className="table__num" data-label="Linhas">{batch.rowCount}</td>
-                        <td className="table__num" data-label="Duplicatas">{batch.duplicateCount}</td>
-                        <td className="table__num" data-label="Erros">{batch.errorCount}</td>
-                        <td className="table__num" data-label="Gravadas">{batch.committedCount}</td>
-                        <td className="table__num" data-label="__trail">
-                          {batch.status === 'staged' ? (
-                            <Button size="sm" onClick={() => setActiveBatchId(batch.id)}>
-                              Revisar
-                            </Button>
-                          ) : batch.status === 'committed' ? (
-                            <RevertButton batchId={batch.id} />
-                          ) : null}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+        {/* Importações anteriores: tabela no web, lista no celular. */}
+        <Card
+          flush
+          className="im-history"
+          title="Importações anteriores"
+          subtitle={
+            history.length > 0
+              ? `últimos ${history.length} envios${awaitingReview ? ` · ${awaitingReview} ${awaitingReview === 1 ? 'aguardando revisão' : 'aguardando revisão'}` : ''}`
+              : undefined
+          }
+        >
+          {batches.isError ? (
+            <LoadError onRetry={() => batches.refetch()} retrying={batches.isFetching} />
+          ) : batches.isLoading ? (
+            <div style={{ padding: 'var(--sp-5)' }}>
+              <SkeletonLines lines={4} />
+            </div>
+          ) : history.length === 0 ? (
+            <EmptyState icon="clock" title="Nenhuma importação ainda" body="Os extratos enviados aparecem aqui, com o que entrou e o que ficou de fora." />
+          ) : (
+            <div role="table" aria-label="Importações anteriores" style={{ marginTop: 'var(--sp-4)' }}>
+              <div role="row" className="im-tr im-tr--head">
+                <span role="columnheader">Origem</span>
+                <span role="columnheader">Status</span>
+                <span role="columnheader" className="im-num">
+                  Linhas
+                </span>
+                <span role="columnheader" className="im-num">
+                  Repetidas
+                </span>
+                <span role="columnheader" className="im-num">
+                  Erros
+                </span>
+                <span role="columnheader" className="im-num">
+                  Gravadas
+                </span>
+                <span role="columnheader">
+                  <span className="sr-only">Ação</span>
+                </span>
               </div>
-            )}
-          </Card>
-        </Bento>
+              {history.map((batch) => {
+                const staged = batch.status === 'staged'
+                const described = describeBatch(batch.filename)
+                const title = described?.title ?? batch.filename
+                const origin =
+                  described?.meta ??
+                  [batch.profileName ?? accountNames.get(batch.accountId) ?? null, `enviado em ${fmtDate(batch.createdAt.slice(0, 10))}`]
+                    .filter(Boolean)
+                    .join(' · ')
+                return (
+                  <div key={batch.id} role="row" className="im-tr" data-staged={staged || undefined}>
+                    <span role="cell" className="im-origin">
+                      <span className="im-origin__icon" aria-hidden="true">
+                        <Icon name="bank" size={16} />
+                      </span>
+                      <span className="im-origin__text">
+                        {staged ? (
+                          <button type="button" className="list-row__hit im-origin__title" onClick={() => setActiveBatchId(batch.id)}>
+                            <span className="truncate" style={{ display: 'block' }}>
+                              {title}
+                            </span>
+                          </button>
+                        ) : (
+                          <span className="im-origin__title truncate">{title}</span>
+                        )}
+                        <span className="im-origin__meta truncate">
+                          {origin}
+                          <span className="im-mobile-meta">
+                            {' · '}
+                            {staged ? 'aguardando revisão' : `${batch.committedCount} de ${batch.rowCount} gravadas`}
+                          </span>
+                        </span>
+                      </span>
+                    </span>
+                    <span role="cell" className="im-status">
+                      <BatchStatus status={batch.status} />
+                    </span>
+                    <span role="cell" className="im-num">
+                      {batch.rowCount}
+                    </span>
+                    <span role="cell" className="im-num">
+                      {batch.duplicateCount}
+                    </span>
+                    <span role="cell" className="im-num">
+                      {batch.errorCount}
+                    </span>
+                    <span role="cell" className="im-num im-num--strong">
+                      {batch.committedCount}
+                    </span>
+                    <span role="cell" className="im-action lc-above">
+                      {staged ? (
+                        <Button size="sm" variant="primary" onClick={() => setActiveBatchId(batch.id)}>
+                          Revisar
+                        </Button>
+                      ) : batch.status === 'committed' ? (
+                        <RevertButton batchId={batch.id} filename={batch.filename} />
+                      ) : null}
+                    </span>
+                  </div>
+                )
+              })}
+            </div>
+          )}
+        </Card>
       </div>
 
-      {activeBatchId !== null && (
-        <ReviewModal batchId={activeBatchId} onClose={() => setActiveBatchId(null)} />
-      )}
+      {activeBatchId !== null && <ReviewModal batchId={activeBatchId} onClose={() => setActiveBatchId(null)} />}
     </>
   )
 }
 
-function RevertButton({ batchId }: { batchId: number }) {
+/**
+ * Lote do Open Finance: o nome vem como "Open Finance · Nubank PF · conta
+ * corrente · final 1198 · 11/12 a 11/12 · entrada direta" (montado na
+ * sincronização). Separa a conta (título) do período (metadado), como no
+ * Figma. Arquivo CSV comum fica com o nome do arquivo.
+ */
+function describeBatch(filename: string): { title: string; meta: string } | null {
+  const match = /^Open Finance · (.+?) · (\d{2}\/\d{2}) a (\d{2}\/\d{2})(?: · .*)?$/.exec(filename)
+  if (!match) return null
+  const [, account, from, to] = match
+  return {
+    title: account!.replace(' · final ', ' final '),
+    meta: `Open Finance · movimentos de ${from === to ? from : `${from} a ${to}`}`,
+  }
+}
+
+function BatchStatus({ status }: { status: string }) {
+  if (status === 'committed') return <Pill tone="good">Importado</Pill>
+  if (status === 'staged') return <Pill tone="warning">Aguardando revisão</Pill>
+  return <Pill>Descartado</Pill>
+}
+
+function RevertButton({ batchId, filename }: { batchId: number; filename: string }) {
   const toast = useToast()
   const queryClient = useQueryClient()
   const [confirming, setConfirming] = useState(false)
@@ -495,7 +531,7 @@ function RevertButton({ batchId }: { batchId: number }) {
   })
   return (
     <>
-      <Button variant="danger" size="sm" icon="trash" disabled={revert.isPending} onClick={() => setConfirming(true)}>
+      <Button variant="quiet" size="sm" disabled={revert.isPending} onClick={() => setConfirming(true)} title={`Desfazer a importação de ${filename}`}>
         Desfazer
       </Button>
       {confirming && (
@@ -519,7 +555,6 @@ function ReviewModal({ batchId, onClose }: { batchId: number; onClose: () => voi
   const toast = useToast()
   const queryClient = useQueryClient()
   const [filter, setFilter] = useState<'all' | 'problems' | 'uncategorized'>('all')
-  const [confirmingDiscard, setConfirmingDiscard] = useState(false)
 
   const batch = useQuery({
     queryKey: ['imports', batchId],
@@ -566,19 +601,6 @@ function ReviewModal({ batchId, onClose }: { batchId: number; onClose: () => voi
     onError: (error) => toast(error instanceof Error ? error.message : 'falha ao descartar', 'error'),
   })
 
-  if (confirmingDiscard) {
-    return (
-      <ConfirmDeleteModal
-        title="Descartar este lote de importação?"
-        body="As linhas revisadas nesta tela são perdidas. Nada foi gravado no ledger ainda."
-        confirmLabel="Descartar lote"
-        pending={discard.isPending}
-        onCancel={() => setConfirmingDiscard(false)}
-        onConfirm={() => discard.mutate()}
-      />
-    )
-  }
-
   const rows = batch.data?.rows ?? []
   const visible = useMemo(() => {
     if (filter === 'problems') return rows.filter((r) => r.parseError !== null || r.duplicateOf !== 'none')
@@ -587,91 +609,106 @@ function ReviewModal({ batchId, onClose }: { batchId: number; onClose: () => voi
   }, [rows, filter])
 
   const summary = batch.data?.summary
+  const includable = summary?.includable ?? 0
 
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-h-[88vh] overflow-y-auto sm:max-w-[880px]">
-        <DialogTitle>{`Revisar: ${batch.data?.batch.filename ?? ''}`}</DialogTitle>
-      {!batch.data ? (
+    <Modal
+      wide
+      title="Revisar importação"
+      subtitle={batch.data ? `${batch.data.batch.filename}${batch.data.batch.profileName ? ` · ${batch.data.batch.profileName}` : ''}` : undefined}
+      onClose={onClose}
+      primary={{
+        label: `Gravar ${includable} ${includable === 1 ? 'lançamento' : 'lançamentos'}`,
+        onClick: () => commit.mutate(),
+        loading: commit.isPending,
+        // Lote já gravado ou descartado (aberto por ?lote=) não grava de novo.
+        disabled: includable === 0 || (batch.data !== undefined && batch.data.batch.status !== 'staged'),
+      }}
+      deleteAction={{
+        label: 'Descartar lote',
+        confirmTitle: 'Descartar este lote de importação?',
+        confirmBody: 'As linhas revisadas nesta tela são perdidas. Nada foi gravado no ledger ainda.',
+        confirmLabel: 'Descartar lote',
+        onConfirm: () => discard.mutate(),
+        pending: discard.isPending,
+      }}
+    >
+      {batch.isError ? (
+        <LoadError onRetry={() => batch.refetch()} retrying={batch.isFetching} />
+      ) : !batch.data || !summary ? (
         <SkeletonLines lines={5} />
       ) : (
         <>
-          <div className="bento" style={{ gap: 'var(--sp-3)' }}>
-            <Card span={3} muted>
-              <StatTile label="Linhas lidas" value={summary!.total} />
-            </Card>
-            <Card span={3} muted>
-              <StatTile label="Vão entrar" value={summary!.includable} />
-            </Card>
-            <Card span={3} muted>
-              <StatTile label="Duplicatas" value={summary!.duplicates} />
-            </Card>
-            <Card span={3} muted>
-              <StatTile label="Sem TAG" value={summary!.uncategorized} />
-            </Card>
+          <div className="im-review-stats">
+            <div className="im-review-stat">
+              <span>Linhas lidas</span>
+              <strong>{summary.total}</strong>
+            </div>
+            <div className="im-review-stat">
+              <span>Vão entrar</span>
+              <strong>{summary.includable}</strong>
+            </div>
+            <div className="im-review-stat">
+              <span>Repetidas</span>
+              <strong>{summary.duplicates}</strong>
+            </div>
+            <div className="im-review-stat">
+              <span>Sem TAG</span>
+              <strong>{summary.uncategorized}</strong>
+            </div>
           </div>
 
-          <div className="row row--between row--wrap">
-            <Tabs value={filter} onValueChange={(value) => setFilter(value as typeof filter)}>
-              <TabsList aria-label="Filtrar linhas">
-                <TabsTrigger value="all">{`Todas (${rows.length})`}</TabsTrigger>
-                <TabsTrigger value="problems">{`Atenção (${summary!.duplicates + summary!.errors})`}</TabsTrigger>
-                <TabsTrigger value="uncategorized">{`Sem TAG (${summary!.uncategorized})`}</TabsTrigger>
-              </TabsList>
-            </Tabs>
+          <div className="im-review-bar">
+            <Segmented
+              ariaLabel="Filtrar linhas"
+              value={filter}
+              onChange={setFilter}
+              options={[
+                { value: 'all', label: `Todas · ${rows.length}` },
+                { value: 'problems', label: `Atenção · ${summary.duplicates + summary.errors}` },
+                { value: 'uncategorized', label: `Sem TAG · ${summary.uncategorized}` },
+              ]}
+            />
             <div className="row">
               <Button
                 size="sm"
-                onClick={() =>
-                  patch.mutate(
-                    visible
-                      .filter((r) => r.parseError === null)
-                      .map((r) => ({ id: r.id, include: true })),
-                  )
-                }
+                onClick={() => patch.mutate(visible.filter((r) => r.parseError === null).map((r) => ({ id: r.id, include: true })))}
               >
                 Marcar visíveis
               </Button>
               <Button
                 size="sm"
-                onClick={() =>
-                  patch.mutate(
-                    rows.filter((r) => r.duplicateOf !== 'none').map((r) => ({ id: r.id, include: false })),
-                  )
-                }
+                onClick={() => patch.mutate(rows.filter((r) => r.duplicateOf !== 'none').map((r) => ({ id: r.id, include: false })))}
               >
-                Desmarcar duplicatas
+                Desmarcar repetidas
               </Button>
             </div>
           </div>
 
-          <div
-            className="table-wrap"
-            style={{ maxHeight: 420, overflowY: 'auto', border: '1px solid var(--line)', borderRadius: 'var(--r-md)' }}
-          >
+          <div className="table-wrap im-review-table">
             <table className="table table--stack-mobile">
               <thead>
                 <tr>
                   <th scope="col" style={{ width: 40 }}>
                     <span className="sr-only">Incluir</span>
                   </th>
-                  <th scope="col" style={{ width: 96 }}>Data</th>
+                  <th scope="col" style={{ width: 96 }}>
+                    Data
+                  </th>
                   <th scope="col">Descrição</th>
-                  <th scope="col" className="table__num" style={{ width: 116 }}>Valor</th>
-                  <th scope="col" style={{ width: 210 }}>TAG</th>
+                  <th scope="col" className="table__num" style={{ width: 116 }}>
+                    Valor
+                  </th>
+                  <th scope="col" style={{ width: 210 }}>
+                    TAG
+                  </th>
                 </tr>
               </thead>
               <tbody>
                 {visible.map((row) => (
                   <tr
                     key={row.id}
-                    className={
-                      row.parseError
-                        ? 'table__row--error'
-                        : row.duplicateOf !== 'none'
-                          ? 'table__row--dup'
-                          : undefined
-                    }
+                    className={row.parseError ? 'table__row--error' : row.duplicateOf !== 'none' ? 'table__row--dup' : undefined}
                   >
                     <td data-label="__lead">
                       <input
@@ -683,7 +720,9 @@ function ReviewModal({ batchId, onClose }: { batchId: number; onClose: () => voi
                         aria-label={`Incluir linha ${row.rowIndex}`}
                       />
                     </td>
-                    <td className="tabular" data-label="Data">{row.postedOn ? fmtDate(row.postedOn) : '-'}</td>
+                    <td className="tabular" data-label="Data">
+                      {row.postedOn ? fmtDate(row.postedOn) : '-'}
+                    </td>
                     <td style={{ maxWidth: 300 }} data-label="Descrição">
                       <div className="truncate" title={row.description}>
                         {row.description || <span className="muted">(vazio)</span>}
@@ -694,11 +733,7 @@ function ReviewModal({ batchId, onClose }: { batchId: number; onClose: () => voi
                         </div>
                       )}
                       {row.duplicateOf !== 'none' && (
-                        <div className="field__hint">
-                          {row.duplicateOf === 'in_ledger'
-                            ? 'já existe no ledger'
-                            : 'repetida dentro deste arquivo'}
-                        </div>
+                        <div className="field__hint">{row.duplicateOf === 'in_ledger' ? 'já existe no ledger' : 'repetida dentro deste arquivo'}</div>
                       )}
                       {row.possibleManualMatchId !== null && (
                         <div className="field__hint" style={{ color: 'var(--status-warning)' }}>
@@ -707,14 +742,12 @@ function ReviewModal({ batchId, onClose }: { batchId: number; onClose: () => voi
                               type="checkbox"
                               className="checkbox"
                               checked={row.replaceManualMatch}
-                              onChange={(event) =>
-                                patch.mutate([{ id: row.id, replaceManualMatch: event.target.checked }])
-                              }
+                              onChange={(event) => patch.mutate([{ id: row.id, replaceManualMatch: event.target.checked }])}
                             />
                             <span>
                               possível mesmo evento de "{row.manualMatchDescription}"
-                              {row.manualMatchPostedOn ? `, ${fmtDate(row.manualMatchPostedOn)}` : ''}; marcar
-                              pra substituir o lançamento manual
+                              {row.manualMatchPostedOn ? `, ${fmtDate(row.manualMatchPostedOn)}` : ''}; marcar pra substituir o lançamento
+                              manual
                             </span>
                           </label>
                         </div>
@@ -729,8 +762,8 @@ function ReviewModal({ batchId, onClose }: { batchId: number; onClose: () => voi
                       )}
                       {row.pendingMatchCount > 1 && (
                         <div className="field__hint" style={{ color: 'var(--status-warning)' }}>
-                          pode pagar {row.pendingMatchCount} parcelas pendentes de mesmo valor; depois de gravar,
-                          escolha qual em Pendências e sugestões, no Painel
+                          pode pagar {row.pendingMatchCount} parcelas pendentes de mesmo valor; depois de gravar, escolha qual em Pendências e
+                          sugestões, no Painel
                         </div>
                       )}
                       {row.possiblePayoffDebtId !== null && (
@@ -742,10 +775,7 @@ function ReviewModal({ batchId, onClose }: { batchId: number; onClose: () => voi
                               checked={row.settlePayoff}
                               onChange={(event) => patch.mutate([{ id: row.id, settlePayoff: event.target.checked }])}
                             />
-                            <span>
-                              o valor é o saldo devedor de "{row.possiblePayoffDebtName}"; marcar para registrar
-                              como quitação
-                            </span>
+                            <span>o valor é o saldo devedor de "{row.possiblePayoffDebtName}"; marcar para registrar como quitação</span>
                           </label>
                         </div>
                       )}
@@ -753,10 +783,7 @@ function ReviewModal({ batchId, onClose }: { batchId: number; onClose: () => voi
                         <div className="field__hint">{row.suggestionDetail}</div>
                       )}
                     </td>
-                    <td
-                      className={`table__num ${row.amountCents !== null && row.amountCents < 0 ? 'neg' : 'pos'}`}
-                      data-label="Valor"
-                    >
+                    <td className={`table__num ${row.amountCents !== null && row.amountCents < 0 ? 'neg' : 'pos'}`} data-label="Valor">
                       {row.amountCents === null ? '-' : money(row.amountCents)}
                     </td>
                     <td data-label="TAG">
@@ -773,26 +800,12 @@ function ReviewModal({ batchId, onClose }: { batchId: number; onClose: () => voi
             </table>
           </div>
 
-          <p className="chart__note">
-            Linhas com erro de leitura nunca são gravadas, mas ficam visíveis aqui para você ver
-            exatamente o que o banco exportou fora do padrão.
+          <p className="im-review-note">
+            Linhas com erro de leitura nunca são gravadas, mas ficam visíveis aqui para você ver exatamente o que o banco exportou fora do
+            padrão.
           </p>
         </>
       )}
-        <DialogFooter>
-          <Button variant="danger" icon="trash" onClick={() => setConfirmingDiscard(true)} disabled={discard.isPending}>
-            Descartar lote
-          </Button>
-          <Button
-            variant="primary"
-            icon="check"
-            onClick={() => commit.mutate()}
-            disabled={commit.isPending || (summary?.includable ?? 0) === 0}
-          >
-            Gravar {summary?.includable ?? 0} lançamentos
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    </Modal>
   )
 }

@@ -34,11 +34,11 @@ import {
   Delta,
   EmptyState,
   Icon,
-  KpiTile,
   Modal,
   PendingEditScopeModal,
   PendingScopeModal,
   PageSkeleton,
+  Pill,
   Segmented,
   Select,
   Slab,
@@ -48,10 +48,21 @@ import {
   TextInput,
   useToast,
   type PendingDeleteScope,
+  type PillTone,
   LoadError,
 } from '../components/ui'
 import { PageHeader, RangeFilter } from '../components/shell/Shell'
-import type { IconName } from '../components/ui/Icon'
+import type { CardRow } from './CreditCards'
+import {
+  AccountsList,
+  AssistantCard,
+  CardsSummary,
+  CompanySummary,
+  FlowSummary,
+  HeroResult,
+  OvArrow,
+  SavedRing,
+} from './overview/OverviewCards'
 import { IncomeExpenseChart } from '../components/charts/IncomeExpenseChart'
 import { TransactionForm, type TransactionFormValue } from '../components/forms/TransactionForm'
 import { CategoryRing, type Slice } from '../components/charts/CategoryRing'
@@ -226,6 +237,22 @@ export function Dashboard() {
   const profile = useUserProfile()
   const accountsQuery = useAccounts()
   const [editingAccount, setEditingAccount] = useState<Account | null>(null)
+  const [showMore, setShowMore] = useState(() => {
+    try {
+      return localStorage.getItem('ov.more') === 'open'
+    } catch {
+      return false
+    }
+  })
+  const toggleMore = () => {
+    const next = !showMore
+    setShowMore(next)
+    try {
+      localStorage.setItem('ov.more', next ? 'open' : 'closed')
+    } catch {
+      /* sem localStorage: só não lembra a escolha */
+    }
+  }
   const [balanceCheckAccount, setBalanceCheckAccount] = useState<Account | null>(null)
   // Layout fixo (revisão de UX de 26/09/2026). O acordeão "Mostrar mais" saiu
   // em 11/11/2026 com o que restava nele (resultado acumulado, maiores saídas).
@@ -252,7 +279,19 @@ export function Dashboard() {
   const { pjAccountId, loading: pjLoading, error: pjError, retrying: pjRetrying, retry: retryPj } = usePjAccount()
   useOverviewPrefetch(range)
 
-  if (meta.isSuccess && !meta.data.hasData) return <FirstRun />
+  // Dados dos cards novos do redesign (todos de endpoints que o app já usa).
+  const month = singleMonthOf(range)
+  const isCurrentMonth = month !== null && month === range.anchor.slice(0, 7)
+  const forward = range.preset === 'custom' ? { from: range.from, to: range.to } : forwardBoundsFor(range.preset, range.anchor)
+  const pendingIncome = useQuery({ ...pendingQuery('income', forward.from, forward.to), enabled: range.ready, placeholderData: (previous) => previous })
+  const pendingExpense = useQuery({ ...pendingQuery('expense', forward.from, forward.to), enabled: range.ready, placeholderData: (previous) => previous })
+  const paceCurrent = useQuery({ ...dailySeriesQuery(month ?? '', null), enabled: month !== null })
+  const pacePrevious = useQuery({ ...dailySeriesQuery(month ? shiftPeriod(month, -1) : '', null), enabled: month !== null })
+  const goals = useQuery({ ...goalsQuery(month ?? ''), enabled: month !== null })
+  const cards = useQuery(creditCardsQuery())
+  const company = useQuery({ ...companyQuery(month ?? ''), enabled: month !== null && pjAccountId !== null })
+
+  if (meta.isSuccess && !meta.data.hasData) return <FirstRun today={meta.data.today} />
   if (!dashboard.data || pjLoading || pjError) {
     return (
       <>
@@ -277,137 +316,282 @@ export function Dashboard() {
   }
 
   const { totals, deltas, byCategory, byCategoryLeaf, incomeByCategory, incomeByCategoryLeaf } = dashboard.data
+  const today = meta.data?.today ?? todayIso()
+  const monthWord = month ? monthName(month) : null
+  const previousMonthWord = month ? monthName(shiftPeriod(month, -1)) : null
 
-  // Ordem fixa (revisão de UX de 26/09/2026): saudação -> ritmo do mês lado
-  // a lado com o mapa de calor -> composição por TAG -> pendências
-  // unificadas -> tudo o mais atrás do acordeão "Mostrar mais". `balance`
-  // (saldo somado das contas) e as StatTiles de Entradas/Saídas/A receber
-  // saíram daqui: o primeiro número já está narrado na saudação, o segundo
-  // é redundante com ela, e "A receber" já aparece na lista de pendências.
-
-  // Com uma conta filtrada, o saldo mostrado é o DELA — somar todas as
-  // contas ao lado de receitas/despesas de uma conta só misturaria escopos.
-  // Conta de investimento fica fora: o que ela guarda é carteira, não saldo
-  // disponível (revisão beta de 30/09/2026), e a carteira já tem tela própria.
-  // Saldo pessoal (decisions/0045): sem a conta PJ, que vai para a linha da empresa.
-  const scopedAccounts = (meta.data?.accounts ?? []).filter(
-    (account) =>
-      account.kind !== 'investment' &&
-      account.id !== pjAccountId &&
-      (range.accountId == null || account.id === range.accountId),
-  )
+  // Saldo pessoal (decisions/0045): sem a conta PJ e sem as de investimento
+  // (carteira não é saldo disponível, revisão beta de 30/09/2026).
+  const allAccounts = meta.data?.accounts ?? []
+  const scopedAccounts = allAccounts.filter((account) => account.kind !== 'investment' && account.id !== pjAccountId)
   const scopedBalance = scopedAccounts.reduce((sum, account) => sum + account.balanceCents, 0)
+  const negativeAccount = [...scopedAccounts].sort((a, b) => a.balanceCents - b.balanceCents).find((a) => a.balanceCents < 0) ?? null
+
+  // Pendências: o que ainda vai entrar e sair. A PJ fica de fora do fluxo pessoal.
+  const pendingReady = pendingIncome.data !== undefined && pendingExpense.data !== undefined
+  const pendingRows = [
+    ...(pendingIncome.data?.pending ?? []).map((r) => ({ ...r, amountCents: Math.abs(r.amountCents) })),
+    ...(pendingExpense.data?.pending ?? []).map((r) => ({ ...r, amountCents: -Math.abs(r.amountCents) })),
+  ]
+  const personalPending = pendingRows.filter((r) => r.accountId !== pjAccountId)
+  const companyPending = pendingRows.filter((r) => r.accountId === pjAccountId && r.amountCents > 0)
+  const pendingNetCents = personalPending.reduce((sum, r) => sum + r.amountCents, 0)
+  const monthEnd = month ? periodBounds(month).to : forward.to
+  const forecast =
+    isCurrentMonth && range.preset === 'mtd' && pendingReady
+      ? { label: `Previsto em ${fmtDate(monthEnd).slice(0, 5)}`, cents: totals.netCents + pendingNetCents }
+      : null
+
+  // Ritmo do mês contra o mesmo ponto do mês passado (o mesmo cálculo do card de ritmo).
+  const pace = month && paceCurrent.data && pacePrevious.data ? paceOf(paceCurrent.data.days, pacePrevious.data.days, isCurrentMonth ? Number(range.anchor.slice(8, 10)) : 31) : null
+
+  // Cartões: a fatura que vence primeiro avisa a conta negativa.
+  const cardRows = cards.data?.cards ?? []
+  const nextDue = cardRows.map((c) => c.nextDueOn).filter((d) => d >= today).sort()[0] ?? null
+
+  const heroLabel = month ? (isCurrentMonth && range.preset === 'mtd' ? `Resultado de ${monthWord}, até hoje` : `Resultado de ${monthWord}`) : 'Resultado do período'
+  const chips: Array<{ tone: PillTone; text: string }> = []
+  if (totals.incomeCents > 0) {
+    chips.push(
+      totals.netCents >= 0
+        ? { tone: 'neutral', text: `sobrou ${Math.round((totals.netCents / totals.incomeCents) * 100)}% do que entrou` }
+        : { tone: 'critical', text: `saiu ${money(-totals.netCents)} a mais do que entrou` },
+    )
+  }
+  if (deltas.expenseBps !== null && deltas.expenseBps !== 0) {
+    chips.push({
+      tone: deltas.expenseBps > 0 ? 'warning' : 'good',
+      text: `gasto ${bps(Math.abs(deltas.expenseBps))} ${deltas.expenseBps > 0 ? 'acima' : 'abaixo'} ${previousMonthWord ? `de ${previousMonthWord}` : 'do período anterior'}`,
+    })
+  }
+
+  // O resumo do card escuro: frases montadas dos mesmos números da tela, nada inventado.
+  const summary: string[] = []
+  if (pace && monthWord && previousMonthWord && pace.deltaCents !== 0) {
+    const pulled = pace.deltaCents > 0 && pace.topDays.length > 0 ? `, puxado ${pace.topDays.length === 1 ? 'pelo dia' : 'pelos dias'} ${joinPt(pace.topDays.map(String))}` : ''
+    summary.push(`${capitalize(monthWord)} está ${money(Math.abs(pace.deltaCents))} ${pace.deltaCents > 0 ? 'acima' : 'abaixo'} de ${previousMonthWord} no mesmo ponto do mês${pulled}.`)
+  } else {
+    summary.push(`No período entrou ${money(totals.incomeCents)} e saiu ${money(totals.expenseCents)}.`)
+  }
+  if (negativeAccount) {
+    summary.push(
+      `A ${negativeAccount.name} está negativa em ${money(-negativeAccount.balanceCents)}: se faltou lançar alguma entrada, vale conferir${nextDue ? ` antes da fatura de ${fmtDate(nextDue).slice(0, 5)}` : ''}.`,
+    )
+  }
+  if (totals.uncategorizedCount > 0) {
+    summary.push(`${totals.uncategorizedCount.toLocaleString('pt-BR')} ${totals.uncategorizedCount === 1 ? 'lançamento está' : 'lançamentos estão'} sem TAG.`)
+  }
+
+  const scopeNote = 'contas pessoais (a conta PJ fica no card da empresa)'
+  const companyData = company.data
+  const showCompany = month !== null && pjAccountId !== null
 
   return (
     <>
-      <PageHeader
-        title={`${greetingWord(profile.data?.profile.displayName)}!`}
-        subtitle="O que está acontecendo no período"
-        filters={<RangeFilter hideAccountFilter />}
-      />
+      <PageHeader title={`${greetingWord(profile.data?.profile.displayName)}!`} filters={<RangeFilter hideAccountFilter />} />
 
       {/* Enquanto o período novo carrega, os números ainda são do anterior:
           esmaecidos para quem vê e `aria-busy` para quem usa leitor de tela. */}
       <div
-        className="page stack stack--loose"
+        className="page ov"
         aria-busy={dashboard.isFetching || undefined}
         style={{ opacity: dashboard.isFetching ? 0.72 : 1, transition: 'opacity 120ms' }}
       >
-        {/* Revisão de 30/09/2026: a saudação em prosa (receita, meta, gasto,
-            teto, resultado, destinos e radar num só parágrafo) virou quatro
-            números lado a lado. Os destinos foram para "Mostrar mais" e o
-            radar já vive no sino de notificações. */}
-        <PeriodKpis range={range} totals={totals} deltas={deltas} balanceCents={scopedBalance} accounts={scopedAccounts.length} />
-
-        <CompanyLine range={range} />
-
-        <Bento>
-          <SpendingHeatmapCard span={6} range={range} />
-          <TagsCard
-            span={6}
-            expense={{ slices: byCategory, leaf: byCategoryLeaf }}
-            income={{ slices: incomeByCategory, leaf: incomeByCategoryLeaf }}
-            uncategorizedCount={totals.uncategorizedCount}
-            onSliceClick={(categoryId) => navigate(`/lancamentos?parentCategoryId=${categoryId}`)}
+        <OpenFinanceAlert />
+        <div className="ov-hero">
+          <HeroResult
+            label={heroLabel}
+            netCents={totals.netCents}
+            incomeCents={totals.incomeCents}
+            expenseCents={totals.expenseCents}
+            balanceCents={scopedBalance}
+            forecast={forecast}
+            chips={chips}
+            assumptions={{
+              formula:
+                'Receitas menos despesas confirmadas no período, nas contas pessoais. Investimentos e transferências entre contas não entram; as retiradas da PJ contam como receita, como no Orçamento. Saldo em conta é o de hoje, sem a PJ e sem investimentos. O previsto soma ao resultado o que ainda está pendente até o fim do mês.',
+              receitaDoPeriodoCents: totals.incomeCents,
+              gastoCents: totals.expenseCents,
+              ...(totals.withdrawalsCents ? { retiradasDaPjCents: totals.withdrawalsCents } : {}),
+              saldoPessoalCents: scopedBalance,
+              contasSomadas: scopedAccounts.length,
+              escopo: scopeNote,
+            }}
           />
-        </Bento>
+          <AssistantCard
+            subtitle={month ? (isCurrentMonth ? 'Resumo do mês até hoje' : `Resumo de ${monthWord}`) : 'Resumo do período'}
+            text={summary.join(' ')}
+            askLabel={deltas.expenseBps !== null && deltas.expenseBps > 0 ? 'Por que gastei mais?' : 'O que mudou no mês?'}
+          />
+        </div>
 
-        <Bento>
-          <SpendingPaceCard span={6} range={range} />
-          <HistoryCard span={6} range={range} />
-        </Bento>
+        <div className="ov-grid">
+          {/* Ordem pedida em 16/12/2026: Ritmo, Gasto por dia, Para onde foi, Sobrou, Cartões, Entradas e saídas, Contas, Minha empresa. Fluxo fica ao lado da empresa. */}
+          <div className="ov-cell ov-span-2">
+            <SpendingPaceCard range={range} />
+          </div>
+          <div className="ov-cell">
+            <SpendingHeatmapCard range={range} />
+          </div>
+          <div className="ov-cell">
+            <TagsCard
+              expense={{ slices: byCategory, leaf: byCategoryLeaf }}
+              income={{ slices: incomeByCategory, leaf: incomeByCategoryLeaf }}
+              uncategorizedCount={totals.uncategorizedCount}
+              onSliceClick={(categoryId) => navigate(`/lancamentos?parentCategoryId=${categoryId}`)}
+            />
+          </div>
+          {/* Visão enxuta (16/12/2026): só os três primeiros gráficos; o resto aparece com "Exibir mais". */}
+          {showMore && (
+            <>
+            <div className="ov-cell">
+              <Card title="Sobrou do que entrou" subtitle={`Receitas menos gastos ${monthWord ? `de ${monthWord}` : 'do período'}`} actions={<OvArrow to="/metas" label="Abrir Orçamento" />}>
+                <SavedRing
+                  incomeCents={totals.incomeCents}
+                  netCents={totals.netCents}
+                  periodWord={monthWord ?? 'o período'}
+                  targetBps={goals.data?.goal.savingsRateTargetBps ?? null}
+                />
+              </Card>
+            </div>
+            <div className="ov-cell">
+              <Card
+                title="Cartões de crédito"
+                subtitle={
+                  cardRows.length > 0
+                    ? `${money(cardRows.reduce((s, c) => s + c.availableLimitCents, 0))} disponíveis de ${money(cardRows.reduce((s, c) => s + c.creditLimitCents, 0))}`
+                    : 'Limite e fatura de cada cartão'
+                }
+                actions={<OvArrow to="/cartoes" label="Abrir Cartões" />}
+              >
+                {cards.isError ? (
+                  <LoadError onRetry={() => cards.refetch()} retrying={cards.isFetching} />
+                ) : !cards.data ? (
+                  <SkeletonBlock height={260} />
+                ) : cardRows.length === 0 ? (
+                  <EmptyState icon="wallet" title="Nenhum cartão cadastrado" body="Cadastre os cartões para ver limite, fatura e o melhor dia de compra aqui." />
+                ) : (
+                  <CardsSummary cards={cardRows} />
+                )}
+              </Card>
+            </div>
 
-        {/* Contas e atalhos no lugar de Tarefas e Saúde, que saíram do Painel (11/11/2026). */}
-        <Bento>
-          <Card
-            span={6}
-            title="Contas"
-            subtitle="Saldo derivado dos lançamentos, nunca armazenado"
-            actions={
-              <Link to="/ajustes" className="btn btn--ghost btn--sm">
-                Gerenciar
-              </Link>
-            }
-          >
-            <div className="kv">
-              {(meta.data?.accounts ?? []).map((account) => (
-                <span key={account.id} style={{ display: 'contents' }}>
-                  <span className="kv__k truncate">
-                    {account.name}
-                    <span className="muted" style={{ fontSize: 'var(--text-2xs)' }}>
-                      {' '}
-                      · {account.institution}
-                    </span>
-                  </span>
-                  <span className="row" style={{ gap: 4, justifyContent: 'flex-end' }}>
-                    <span className={`kv__v ${account.balanceCents < 0 ? 'neg' : ''}`}>
-                      {money(account.balanceCents)}
-                    </span>
-                    <Button
-                      variant="quiet"
-                      size="sm"
-                      icon="scale"
-                      title="Conferir saldo"
-                      onClick={() => {
-                        const full = accountsQuery.data?.accounts.find((a) => a.id === account.id)
-                        if (full) setBalanceCheckAccount(full)
-                      }}
+            <div className="ov-cell ov-hide-mobile ov-span-2">
+              <HistoryCard range={range} />
+            </div>
+            <div className="ov-cell">
+              <Card
+                title="Contas"
+                subtitle="Saldo de hoje em cada conta"
+                actions={
+                  <Link to="/ajustes" className="btn btn--ghost btn--sm">
+                    Gerenciar
+                  </Link>
+                }
+              >
+                <AccountsList
+                  accounts={allAccounts}
+                  pjAccountId={pjAccountId}
+                  totalCents={scopedBalance}
+                  note={
+                    negativeAccount
+                      ? `Cubra os ${money(-negativeAccount.balanceCents)} da ${negativeAccount.name}${nextDue ? ` antes da fatura de ${fmtDate(nextDue).slice(0, 5)}` : ''}.`
+                      : null
+                  }
+                  onEdit={(id) => {
+                    const full = accountsQuery.data?.accounts.find((a) => a.id === id)
+                    if (full) setEditingAccount(full)
+                  }}
+                  onCheck={(id) => {
+                    const full = accountsQuery.data?.accounts.find((a) => a.id === id)
+                    if (full) setBalanceCheckAccount(full)
+                  }}
+                />
+              </Card>
+            </div>
+
+            {showCompany && (
+              <div className="ov-cell">
+                <Card
+                  title="Minha empresa"
+                  subtitle={`${companyData?.pjAccount?.name ?? 'Conta PJ'} · ${monthWord}`}
+                  actions={<OvArrow to="/dre" label="Abrir Minha empresa" />}
+                >
+                  {company.isError ? (
+                    <LoadError onRetry={() => company.refetch()} retrying={company.isFetching} />
+                  ) : !companyData ? (
+                    <SkeletonLines lines={3} />
+                  ) : (
+                    <CompanySummary
+                      withdrawableCents={companyData.withdrawable?.withdrawableCents ?? null}
+                      revenueCents={companyData.cascade.revenueCents}
+                      withdrawalsCents={companyData.cascade.withdrawalsCents}
                     />
-                    <Button
-                      variant="quiet"
-                      size="sm"
-                      icon="pencil"
-                      title="Editar conta"
-                      onClick={() => {
-                        const full = accountsQuery.data?.accounts.find((a) => a.id === account.id)
-                        if (full) setEditingAccount(full)
-                      }}
-                    />
-                  </span>
-                </span>
-              ))}
+                  )}
+                </Card>
+              </div>
+            )}
+            <div className="ov-cell ov-span-2">
+              <Card
+                title={isCurrentMonth && range.preset === 'mtd' ? 'Fluxo até o fim do mês' : 'O que ainda vai entrar e sair'}
+                subtitle={
+                  isCurrentMonth && range.preset === 'mtd'
+                    ? `O que já aconteceu e o que ainda está previsto para ${monthWord}`
+                    : `Pendências de ${fmtDate(forward.from)} a ${fmtDate(forward.to)}`
+                }
+                actions={<OvArrow to="/lancamentos" label="Abrir Lançamentos" />}
+              >
+                {pendingIncome.isError || pendingExpense.isError ? (
+                  <LoadError
+                    onRetry={() => {
+                      void pendingIncome.refetch()
+                      void pendingExpense.refetch()
+                    }}
+                    retrying={pendingIncome.isFetching || pendingExpense.isFetching}
+                  />
+                ) : !pendingReady ? (
+                  <SkeletonBlock height={320} />
+                ) : (
+                  <FlowSummary
+                    totals={isCurrentMonth && range.preset === 'mtd' ? { incomeCents: totals.incomeCents, expenseCents: totals.expenseCents } : null}
+                    items={personalPending}
+                    companyCents={companyPending.reduce((s, r) => s + r.amountCents, 0)}
+                    companyCount={companyPending.length}
+                    today={today}
+                    endDate={forward.to}
+                  />
+                )}
+              </Card>
             </div>
-          </Card>
-          <DetailLinks span={6} />
-        </Bento>
 
-        <Card title="Pendências e sugestões">
-          <Bento>
-            <AutoEntriesSection />
-            <div className="col-6">
-              <ReconciliationSection />
+            {/* Fora do Figma, mas é onde se confere o que entrou sozinho e se lança o pendente: fica no fim. */}
+            <div className="ov-cell ov-span-3">
+              <Card title="Pendências e sugestões">
+                <Bento>
+                  <AutoEntriesSection />
+                  <div className="col-6">
+                    <ReconciliationSection />
+                  </div>
+                  <div className="col-6">
+                    <SubscriptionsSection />
+                  </div>
+                  <div className="col-6">
+                    <PendingSection flow="income" title="Receitas pendentes" />
+                  </div>
+                  <div className="col-6">
+                    <PendingSection flow="expense" title="Despesas pendentes" />
+                  </div>
+                </Bento>
+              </Card>
             </div>
-            <div className="col-6">
-              <SubscriptionsSection />
-            </div>
-            <div className="col-6">
-              <PendingSection flow="income" title="Receitas pendentes" />
-            </div>
-            <div className="col-6">
-              <PendingSection flow="expense" title="Despesas pendentes" />
-            </div>
-          </Bento>
-        </Card>
+            </>
+          )}
+          <div className="ov-cell ov-span-3 ov-more-toggle">
+            <button type="button" className="btn btn--ghost" aria-expanded={showMore} onClick={toggleMore}>
+              {showMore ? 'Exibir menos' : 'Exibir mais'}
+            </button>
+          </div>
+        </div>
       </div>
 
       {editingAccount && <AccountModal account={editingAccount} onClose={() => setEditingAccount(null)} />}
@@ -417,6 +601,38 @@ export function Dashboard() {
     </>
   )
 }
+
+const monthName = (period: string) => fmtPeriodLong(period).split(' de ')[0]!
+const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
+const joinPt = (items: string[]) => (items.length <= 1 ? items.join('') : `${items.slice(0, -1).join(', ')} e ${items[items.length - 1]}`)
+
+/** Acumulado do mês até `cutoffDay` contra o mesmo ponto do mês anterior, e os dois dias que mais pesaram. */
+function paceOf(
+  current: DailySeriesResponse['days'],
+  previous: DailySeriesResponse['days'],
+  cutoffDay: number,
+): { deltaCents: number; topDays: number[] } {
+  const upTo = (days: DailySeriesResponse['days']) => days.filter((d) => Number(d.day.slice(8, 10)) <= cutoffDay)
+  const sum = (days: DailySeriesResponse['days']) => days.reduce((s, d) => s + d.expenseCents, 0)
+  const now = upTo(current)
+  const topDays = [...now]
+    .filter((d) => d.expenseCents > 0)
+    .sort((a, b) => b.expenseCents - a.expenseCents)
+    .slice(0, 2)
+    .map((d) => Number(d.day.slice(8, 10)))
+    .sort((a, b) => a - b)
+  return { deltaCents: sum(now) - sum(upTo(previous)), topDays }
+}
+
+type GoalsLite = { goal: { savingsRateTargetBps: number | null } }
+const goalsQuery = (month: string) => ({
+  queryKey: ['goals', month],
+  queryFn: () => api.get<GoalsLite>(`/goals/${month}`),
+})
+const creditCardsQuery = () => ({
+  queryKey: ['credit-cards'],
+  queryFn: () => api.get<{ cards: CardRow[] }>('/credit-cards'),
+})
 
 /* ================================================================== *
  * Números do período
@@ -459,113 +675,6 @@ function greetingWord(displayName: string | null | undefined): string {
   return displayName ? `${word}, ${displayName}` : word
 }
 
-function PeriodKpis({
-  range,
-  totals,
-  deltas,
-  balanceCents,
-  accounts,
-}: {
-  range: RangeSubset
-  totals: DashboardResponse['totals']
-  deltas: DashboardResponse['deltas']
-  balanceCents: number
-  accounts: number
-}) {
-  // Meta e teto só existem por mês — num intervalo de vários meses eles não
-  // têm um número único para comparar, então simplesmente não aparecem.
-  // Teto e renda típica vêm do Orçamento (decisions/0045), só num mês fechado de período.
-  const month = singleMonthOf(range)
-  const budget = useQuery({ ...budgetQuery(month ?? ''), enabled: month !== null })
-  const cap = budget.data
-    ? budget.data.groups.filter((g) => g.source === 'categories').reduce((sum, g) => sum + g.plannedCents, 0)
-    : 0
-  const spendCap = month && budget.data?.plan && cap > 0 ? cap : null
-  const budgetSpent = budget.data?.totals.spentCents ?? null
-  const typicalIncome = month ? budget.data?.income.typicalCents ?? null : null
-  const scope = range.accountId == null ? 'contas pessoais (a conta PJ fica na linha da empresa)' : 'a conta filtrada'
-  // Mês corrente até hoje compara com o mesmo recorte do mês anterior (analytics.dashboard).
-  const monthToDate = month !== null && range.from === `${month}-01` && range.to.slice(0, 7) === month && range.to !== periodBounds(month).to
-  const deltaLabel = monthToDate ? `vs. 1 a ${Number(range.to.slice(8, 10))} de ${MONTHS_SHORT[Number(shiftPeriod(month!, -1).slice(5, 7)) - 1]}` : 'vs. período anterior'
-
-  return (
-    <div className="kpi-row">
-      <KpiTile
-        accent
-        label="Resultado do período"
-        value={money(totals.netCents)}
-        delta={deltas.netBps}
-        deltaLabel={deltaLabel}
-        assumptions={{
-          formula: 'Receitas menos despesas confirmadas no período, nas contas pessoais. Investimentos e transferências entre contas não entram; as retiradas da PJ contam como receita, como no Orçamento.',
-          receitaDoPeriodoCents: totals.incomeCents,
-          gastoCents: totals.expenseCents,
-          escopo: scope,
-        }}
-      />
-      <KpiTile
-        label="Receitas"
-        value={money(totals.incomeCents)}
-        tone="up"
-        delta={deltas.incomeBps}
-        deltaLabel={deltaLabel}
-        foot={typicalIncome ? <span>renda típica {money(typicalIncome)}</span> : undefined}
-        assumptions={{
-          formula: 'Receitas confirmadas das contas pessoais mais as retiradas da PJ para a PF no período (a renda pessoal do Orçamento).',
-          ...(totals.withdrawalsCents ? { retiradasDaPjCents: totals.withdrawalsCents } : {}),
-          ...(typicalIncome ? { rendaTipicaPessoalCents: typicalIncome } : {}),
-          escopo: scope,
-        }}
-      />
-      <KpiTile
-        label="Despesas"
-        value={money(totals.expenseCents)}
-        tone="down"
-        delta={deltas.expenseBps}
-        deltaLabel={deltaLabel}
-        deltaInvert
-        foot={
-          spendCap != null && budgetSpent !== null ? (
-            <Link to="/metas">
-              Orçamento: {bps(Math.round((budgetSpent / spendCap) * 10_000), 0)} do teto de {money(spendCap)}
-            </Link>
-          ) : month && budget.data && !budget.data.plan ? (
-            <Link to="/metas/ajustar">sem plano no Orçamento</Link>
-          ) : undefined
-        }
-        assumptions={{
-          formula: 'Despesas confirmadas das contas pessoais no período. Pagamento de fatura e transferências não contam em dobro.',
-          ...(spendCap != null ? { tetoDoOrcamentoCents: spendCap, gastoNoOrcamentoCents: budgetSpent } : {}),
-          diferencaParaOOrcamento: 'o Orçamento não conta as TAGs marcadas fora do orçamento',
-          escopo: scope,
-        }}
-      />
-      <KpiTile
-        label="Saldo em conta"
-        value={money(balanceCents)}
-        foot={
-          <>
-            <span>hoje, {accounts === 1 ? '1 conta pessoal' : `${accounts} contas pessoais`}</span>
-            {/* Saldo negativo numa conta corrente quase sempre é saldo inicial
-                ou lançamento faltando, não dívida: o atalho leva a conferir. */}
-            {balanceCents < 0 && (
-              <Link to="/ajustes" className="neg">
-                negativo, conferir saldos
-              </Link>
-            )}
-          </>
-        }
-        assumptions={{
-          formula:
-            'Saldo atual derivado dos lançamentos de cada conta pessoal, a partir do saldo inicial cadastrado. A conta PJ (linha da empresa) e as de investimento ficam de fora. É um retrato de hoje, não do fim do período.',
-          saldoPessoalCents: balanceCents,
-          contasSomadas: accounts,
-        }}
-      />
-    </div>
-  )
-}
-
 /**
  * Um card só para a quebra por TAG, com Despesas/Receitas num alternador —
  * antes eram dois anéis lado a lado mais uma faixa solta avisando dos
@@ -590,9 +699,11 @@ function TagsCard({
   return (
     <Card
       span={span}
-      title="Por tag"
-      subtitle="Agrupado por TAG-mãe"
-      actions={
+      title="Para onde foi o dinheiro"
+      actions={<OvArrow to="/categorias" label="Abrir TAGs" />}
+    >
+      <div className="ov-card-bar">
+        <span className="card__sub" style={{ margin: 0 }}>Agrupado por TAG-mãe</span>
         <Segmented
           ariaLabel="Fluxo da quebra por TAG"
           value={flow}
@@ -602,8 +713,7 @@ function TagsCard({
           ]}
           onChange={setFlow}
         />
-      }
-    >
+      </div>
       <CategoryRing
         key={flow}
         slices={data.slices}
@@ -650,9 +760,11 @@ function HistoryCard({ span, range }: { span?: 6 | 12; range: RangeSubset }) {
   return (
     <Card
       span={span}
-      title="Histórico financeiro"
-      subtitle={`Entradas e saídas mês a mês, até ${fmtPeriodLong(endPeriod)}`}
-      actions={
+      title="Entradas e saídas"
+      actions={<OvArrow to="/lancamentos" label="Abrir Lançamentos" />}
+    >
+      <div className="ov-card-bar">
+        <span className="card__sub" style={{ margin: 0 }}>Entradas e saídas mês a mês, até {fmtPeriodLong(endPeriod)}</span>
         <Segmented
           ariaLabel="Janela do histórico"
           value={months}
@@ -663,8 +775,7 @@ function HistoryCard({ span, range }: { span?: 6 | 12; range: RangeSubset }) {
           ]}
           onChange={setMonths}
         />
-      }
-    >
+      </div>
       {from > todayIso() ? (
         <EmptyState
           icon="calendar"
@@ -672,10 +783,11 @@ function HistoryCard({ span, range }: { span?: 6 | 12; range: RangeSubset }) {
           body="O histórico mostra o que já aconteceu. Escolha um mês até hoje no seletor do topo."
         />
       ) : history.isError ? (
-        <EmptyState
-          icon="alert"
+        <LoadError
           title="Falha ao carregar"
           body="Não foi possível carregar o histórico agora. Tente novamente em instantes."
+          onRetry={() => history.refetch()}
+          retrying={history.isFetching}
         />
       ) : !history.data ? (
         <SkeletonBlock height={260} />
@@ -763,19 +875,18 @@ function MonthlyPaceCard({
       span={span}
       title="Ritmo de gastos"
       subtitle="Gasto acumulado do mês, dia a dia, contra o mesmo ponto do mês passado"
-      actions={
-        currentDeltaCents !== null ? (
-          <div className="stack" style={{ gap: 0, alignItems: 'flex-end' }}>
-            <span className="tabular" style={{ fontSize: 'var(--text-sm)' }}>
-              {currentDeltaCents >= 0 ? '+' : ''}
-              {money(currentDeltaCents)}
-              <span className="muted"> {currentDeltaCents >= 0 ? 'acima' : 'abaixo'}</span>
-            </span>
-            <Delta bps={currentDeltaBps} label="vs mês passado" invert />
-          </div>
-        ) : undefined
-      }
+      actions={<OvArrow to="/diario" label="Abrir Diário" />}
     >
+      {currentDeltaCents !== null && (
+        <div className="ov-pace-delta">
+              <span className="tabular" style={{ fontSize: 'var(--text-sm)' }}>
+                {currentDeltaCents >= 0 ? '+' : ''}
+                {money(currentDeltaCents)}
+                <span className="muted"> {currentDeltaCents >= 0 ? 'acima' : 'abaixo'}</span>
+              </span>
+              <Delta bps={currentDeltaBps} label="vs mês passado" invert />
+        </div>
+      )}
       {!current.data || !previous.data ? (
         <SkeletonBlock height={220} />
       ) : (
@@ -863,19 +974,18 @@ function AnnualPaceCard({
       span={span}
       title="Ritmo de gastos"
       subtitle="Gasto por mês, este ano contra o mesmo mês do ano passado"
-      actions={
-        currentDeltaCents !== null ? (
-          <div className="stack" style={{ gap: 0, alignItems: 'flex-end' }}>
-            <span className="tabular" style={{ fontSize: 'var(--text-sm)' }}>
-              {currentDeltaCents >= 0 ? '+' : ''}
-              {money(currentDeltaCents)}
-              <span className="muted"> {currentDeltaCents >= 0 ? 'acima' : 'abaixo'}</span>
-            </span>
-            <Delta bps={currentDeltaBps} label="vs ano passado até aqui" invert />
-          </div>
-        ) : undefined
-      }
+      actions={<OvArrow to="/diario" label="Abrir Diário" />}
     >
+      {currentDeltaCents !== null && (
+        <div className="ov-pace-delta">
+              <span className="tabular" style={{ fontSize: 'var(--text-sm)' }}>
+                {currentDeltaCents >= 0 ? '+' : ''}
+                {money(currentDeltaCents)}
+                <span className="muted"> {currentDeltaCents >= 0 ? 'acima' : 'abaixo'}</span>
+              </span>
+              <Delta bps={currentDeltaBps} label="vs ano passado até aqui" invert />
+        </div>
+      )}
       {!current.data || !previous.data ? (
         <SkeletonBlock height={220} />
       ) : (
@@ -911,7 +1021,7 @@ function MonthlyHeatmapCard({
   const current = useQuery(dailySeriesQuery(period, accountId))
 
   return (
-    <Card span={span} title="Mapa de calor" subtitle="Gasto confirmado das contas pessoais por dia do mês">
+    <Card span={span} title="Gasto por dia" subtitle="Gasto confirmado das contas pessoais, dia a dia" actions={<OvArrow to="/diario" label="Abrir Diário" />}>
       {!current.data ? <SkeletonBlock height={220} /> : <SpendingHeatmap days={current.data.days} surface="paper" />}
     </Card>
   )
@@ -939,7 +1049,7 @@ function AnnualHeatmapCard({
   })
 
   return (
-    <Card span={span} title="Mapa de calor" subtitle="Gasto confirmado por mês do ano">
+    <Card span={span} title="Gasto por mês" subtitle="Gasto confirmado das contas pessoais, mês a mês do ano" actions={<OvArrow to="/diario" label="Abrir Diário" />}>
       {!current.data ? <SkeletonBlock height={220} /> : <AnnualSpendingHeatmap months={current.data.series} surface="paper" />}
     </Card>
   )
@@ -1868,67 +1978,223 @@ function SubscriptionsSection() {
   )
 }
 
-/** The zero-data state for the whole product, not just one chart. */
-function FirstRun() {
+/**
+ * Open Finance parado (Etapa 12 › "Aviso na Visão geral"): enquanto uma
+ * conexão do Meu Pluggy estiver com erro, o aviso sobe para o topo do painel
+ * e leva para Contas e bancos, onde fica o Sincronizar e o motivo completo.
+ */
+function OpenFinanceAlert() {
+  const connections = useQuery({
+    queryKey: ['bank-connections'],
+    queryFn: () => api.get<{ connections: Array<{ id: number; accountName: string; lastError: string | null }> }>('/bank-connections'),
+  })
+  const broken = (connections.data?.connections ?? []).filter((c) => c.lastError)
+  if (broken.length === 0) return null
+  const names = joinPt(broken.map((c) => c.accountName))
+  return (
+    <div className="ov-of-alert" role="alert">
+      <span className="ov-of-alert__icon" aria-hidden="true">
+        <Icon name="bank" size={18} strokeWidth={2} />
+      </span>
+      <span className="ov-of-alert__text">
+        <strong>{broken.length === 1 ? `${names} parou de sincronizar` : `${names} pararam de sincronizar`}</strong>
+        <span>O saldo e os lançamentos {broken.length === 1 ? 'dessa conta' : 'dessas contas'} podem estar desatualizados. Reconecte no Meu Pluggy e sincronize de novo.</span>
+      </span>
+      <Link to="/ajustes" className="btn btn--primary btn--sm">
+        Reconectar
+      </Link>
+    </div>
+  )
+}
+
+/**
+ * Primeiro acesso (Etapa 8 › "Visão geral · primeiro acesso"): aparece
+ * enquanto o ledger está vazio (`meta.hasData === false`). À esquerda, o
+ * card escuro com o progresso e o que cada passo desbloqueia; à direita,
+ * os cinco passos na ordem que dá resultado mais rápido. Embaixo, os
+ * números e gráficos da Visão geral no estado vazio, com o porquê.
+ *
+ * O que já está feito vem de dados que o app já tem: o perfil (tipo de uso)
+ * e as conexões do Open Finance. Trazer o histórico, conferir as TAGs e o
+ * orçamento só fazem sentido com lançamentos, que é justamente o que falta
+ * enquanto esta tela aparece.
+ */
+type FirstRunStep = { key: string; title: string; detail: string; to: string; action: string; done: boolean }
+
+function FirstRun({ today }: { today: string }) {
+  const profile = useUserProfile()
+  const connections = useQuery({
+    queryKey: ['bank-connections'],
+    queryFn: () => api.get<{ connections: Array<{ id: number }> }>('/bank-connections'),
+  })
+  const connected = (connections.data?.connections.length ?? 0) > 0
+  const month = today.slice(0, 7)
+  const monthWord = monthName(month)
+
+  const steps: FirstRunStep[] = [
+    {
+      key: 'perfil',
+      title: 'Escolher o tipo de uso',
+      detail: 'Pessoal ou Freelancer. Decide quais telas aparecem.',
+      to: '/perfil',
+      action: 'Ver perfil',
+      done: profile.data !== undefined,
+    },
+    {
+      key: 'banco',
+      title: 'Conectar uma conta pelo Open Finance',
+      detail: 'Os lançamentos chegam sozinhos, todo dia.',
+      to: '/ajustes',
+      action: 'Conectar banco',
+      done: connected,
+    },
+    {
+      key: 'historico',
+      title: 'Trazer o histórico',
+      detail: 'Importe extratos em CSV dos meses anteriores.',
+      to: '/importar',
+      action: 'Importar extratos',
+      done: false,
+    },
+    { key: 'tags', title: 'Conferir as TAGs', detail: 'As regras categorizam sozinhas; você só corrige.', to: '/categorias', action: 'Ver TAGs', done: false },
+    {
+      key: 'orcamento',
+      title: 'Definir o orçamento do mês',
+      detail: 'Quanto da renda vai para cada grupo.',
+      to: '/metas/ajustar',
+      action: 'Montar orçamento',
+      done: false,
+    },
+  ]
+  const doneCount = steps.filter((s) => s.done).length
+  const next = steps.find((s) => !s.done) ?? steps[0]!
+
+  const unlocks = [
+    { icon: 'arrowDownLeft' as const, tone: 'in', title: 'O que entrou e saiu', detail: 'Resultado, receitas e despesas do mês', step: 2 },
+    { icon: 'tags' as const, tone: 'out', title: 'Para onde foi o dinheiro', detail: 'Gasto por TAG e mapa de calor por dia', step: 4 },
+    { icon: 'target' as const, tone: 'plan', title: 'Quanto sobra no fim do mês', detail: 'Ritmo de gastos e fluxo até o dia 31', step: 5 },
+  ]
+
+  const numbers = [
+    { label: 'Resultado do mês', hint: 'aparece com o primeiro lançamento' },
+    { label: 'Receitas', hint: `nenhuma receita em ${monthWord} ainda` },
+    { label: 'Despesas', hint: `nenhuma despesa em ${monthWord} ainda` },
+    { label: 'Saldo em conta', hint: 'conecte uma conta para ver o saldo' },
+  ]
+  const lastSix = Array.from({ length: 6 }, (_, i) => shiftPeriod(month, i - 5))
+
   return (
     <>
-      <PageHeader title="Visão geral" subtitle="Nenhum dado importado ainda" />
-      <div className="page">
-        <Bento>
-          <Slab span={12} accent>
-            <div className="stack" style={{ maxWidth: '62ch' }}>
-              <span className="stat__label">Primeiro passo</span>
-              <h2 className="display" style={{ fontSize: 'var(--text-2xl)' }}>
-                Conecte um banco ou importe um extrato para começar
-              </h2>
-              <p style={{ color: 'var(--on-slab-2)', fontSize: 'var(--text-base)' }}>
-                Pelo Open Finance (Ajustes) as contas e os cartões sincronizam sozinhos. Também
-                dá para importar o CSV do Itaú, Nubank (conta e cartão), Bradesco, Santander e
-                Inter: o app detecta o banco pelo cabeçalho, marca duplicatas e sugere TAGs
-                antes de gravar qualquer coisa.
-              </p>
-              <div className="row" style={{ marginTop: 'var(--sp-2)' }}>
-                {/* Link com cara de botão, não um <button> dentro de um <a>: dois controles aninhados confundem teclado e leitor de tela. */}
-                <Link to="/importar" className="btn btn--primary">
-                  <Icon name="upload" size={15} />
-                  Importar CSV
-                </Link>
-                <Link to="/diario" className="btn btn--slab">
-                  <Icon name="plus" size={15} />
-                  Ou lançar um gasto à mão
-                </Link>
-              </div>
-            </div>
-          </Slab>
+      <PageHeader title="Visão geral" />
+      <div className="page fr">
+        <div className="fr-hello">
+          <h2 className="fr-hello__title">{greetingWord(profile.data?.profile.displayName)}</h2>
+          <p className="fr-hello__sub">Vamos montar o seu mês. Leva uns 10 minutos, e dá para parar e voltar.</p>
+        </div>
 
-          {[
-            {
-              icon: 'upload' as const,
-              title: 'Importação por perfil de banco',
-              body: 'Cada banco é uma linha de configuração (delimitador, formato de data, convenção de sinal), não um caso especial no código.',
-            },
-            {
-              icon: 'tags' as const,
-              title: 'Categorização que aprende',
-              body: 'Regras determinísticas primeiro; suas correções viram regra depois de três confirmações.',
-            },
-            {
-              icon: 'target' as const,
-              title: 'Metas, dívida e carteira',
-              body: 'Tudo derivado da mesma tabela de lançamentos, então nenhum painel discorda do outro.',
-            },
-          ].map((item) => (
-            <Card key={item.title} span={4}>
-              <span className="muted">
-                <Icon name={item.icon} size={20} strokeWidth={1.5} />
-              </span>
-              <h3 className="h3">{item.title}</h3>
-              <p className="muted" style={{ fontSize: 'var(--text-sm)', lineHeight: 1.55 }}>
-                {item.body}
-              </p>
-            </Card>
+        <div className="fr-start">
+          <section className="fr-guide" aria-labelledby="fr-guide-title">
+            <span className="fr-guide__eyebrow" id="fr-guide-title">
+              Comece por aqui
+            </span>
+            <span className="fr-guide__count">
+              {doneCount} de {steps.length}
+            </span>
+            <div className="fr-guide__bar" role="progressbar" aria-valuemin={0} aria-valuemax={steps.length} aria-valuenow={doneCount} aria-label="Passos concluídos">
+              {steps.map((s) => (
+                <span key={s.key} className={s.done ? 'is-done' : undefined} />
+              ))}
+            </div>
+            <p className="fr-guide__text">Com uma conta conectada, a Visão geral já mostra o mês: o que entrou, o que saiu e para onde foi.</p>
+            <hr className="fr-guide__rule" />
+            <span className="fr-guide__eyebrow">O que cada passo desbloqueia</span>
+            <ul className="fr-unlocks">
+              {unlocks.map((u) => (
+                <li key={u.title} className="fr-unlock">
+                  <span className={`fr-unlock__icon fr-unlock__icon--${u.tone}`} aria-hidden="true">
+                    <Icon name={u.icon} size={18} strokeWidth={2} />
+                  </span>
+                  <span className="fr-unlock__text">
+                    <strong>{u.title}</strong>
+                    <span>{u.detail}</span>
+                  </span>
+                  <span className="fr-unlock__step">passo {u.step}</span>
+                </li>
+              ))}
+            </ul>
+            <div className="fr-guide__next">
+              <span>Próximo passo · leva uns 2 minutos</span>
+              <Link to={next.to} className="btn btn--primary fr-guide__cta">
+                {next.action}
+              </Link>
+            </div>
+          </section>
+
+          <section className="card fr-steps" aria-labelledby="fr-steps-title">
+            <div className="fr-steps__head">
+              <h3 className="h3" id="fr-steps-title">
+                Seus primeiros passos
+              </h3>
+              <p className="fr-steps__sub">Na ordem que dá resultado mais rápido</p>
+            </div>
+            <ol className="fr-steps__list">
+              {steps.map((s, i) => (
+                <li key={s.key} className={['fr-step', s.done && 'is-done', s === next && 'is-next'].filter(Boolean).join(' ')}>
+                  <span className="fr-step__n" aria-hidden="true">
+                    {s.done ? <Icon name="check" size={14} strokeWidth={2.6} /> : i + 1}
+                  </span>
+                  <span className="fr-step__text">
+                    <strong>{s.title}</strong>
+                    <span>{s.detail}</span>
+                  </span>
+                  {s.done ? (
+                    <Pill tone="good">feito</Pill>
+                  ) : (
+                    <Link to={s.to} className={`btn btn--sm ${s === next ? 'btn--primary' : 'btn--ghost'}`}>
+                      {s.action}
+                    </Link>
+                  )}
+                </li>
+              ))}
+            </ol>
+          </section>
+        </div>
+
+        <div className="fr-numbers">
+          {numbers.map((n) => (
+            <div key={n.label} className="card fr-number">
+              <span className="fr-number__label">{n.label}</span>
+              <span className="fr-number__value" role="img" aria-label="sem dados" />
+              <span className="fr-number__hint">{n.hint}</span>
+            </div>
           ))}
-        </Bento>
+        </div>
+
+        <div className="fr-charts">
+          <Card title="Para onde foi" subtitle="Despesas por TAG">
+            <div className="fr-ring" aria-hidden="true" />
+            <p className="fr-chart-note">As despesas aparecem aqui, agrupadas pela TAG-mãe, assim que chegarem.</p>
+          </Card>
+          <Card title="Entradas e saídas" subtitle="Últimos 6 meses">
+            <div className="fr-bars" aria-hidden="true">
+              {lastSix.map((p) => (
+                <span key={p} className="fr-bars__month">
+                  <span className="fr-bars__pair">
+                    <i />
+                    <i />
+                  </span>
+                  {MONTHS_SHORT[Number(p.slice(5, 7)) - 1]}/{p.slice(2, 4)}
+                </span>
+              ))}
+            </div>
+            <div className="fr-chart-foot">
+              <span>Traga o histórico para comparar os meses desde o primeiro dia.</span>
+              <Link to="/importar" className="btn btn--ghost btn--sm">
+                Importar extratos
+              </Link>
+            </div>
+          </Card>
+        </div>
       </div>
     </>
   )
@@ -1943,71 +2209,4 @@ type CompanyLite = {
   pjAccount: { name: string } | null
   cascade: { revenueCents: number; withdrawalsCents: number }
   withdrawable: { withdrawableCents: number } | null
-}
-
-function CompanyLine({ range }: { range: RangeSubset }) {
-  const month = singleMonthOf(range)
-  const { pjAccountId } = usePjAccount()
-  const company = useQuery({ ...companyQuery(month ?? ''), enabled: month !== null && pjAccountId !== null })
-  if (pjAccountId === null) return null
-  const c = company.data
-  return (
-    <Card muted>
-      <div className="row row--between row--wrap" style={{ gap: 'var(--sp-3)' }}>
-        <span className="row row--wrap" style={{ gap: 'var(--sp-2)' }}>
-          <Icon name="bank" size={16} />
-          <strong>Empresa{c?.pjAccount?.name ? ` (${c.pjAccount.name})` : ''}</strong>
-          {month === null ? (
-            <span className="muted">os números da PJ ficam fora do topo, que é pessoal</span>
-          ) : company.isError ? (
-            <span className="muted">
-              não foi possível carregar a empresa agora{' '}
-              <button type="button" className="link-button" onClick={() => company.refetch()}>
-                tentar de novo
-              </button>
-            </span>
-          ) : !c ? (
-            <span className="muted">carregando…</span>
-          ) : (
-            <span className="tabular">
-              faturou {money(c.cascade.revenueCents)} · repassou {money(c.cascade.withdrawalsCents)}
-              {c.withdrawable ? ` · retirável hoje ${money(c.withdrawable.withdrawableCents)}` : ''}
-            </span>
-          )}
-        </span>
-        <Link to="/dre" className="row" style={{ gap: 'var(--sp-1)' }}>
-          Minha empresa <Icon name="arrowRight" size={14} />
-        </Link>
-      </div>
-    </Card>
-  )
-}
-
-/** Um de cada (revisão de 09/10/2026): cada número tem uma tela dona, e aqui fica o atalho para ela. */
-function DetailLinks({ span }: { span?: 6 | 12 }) {
-  const items: Array<{ to: string; title: string; body: string; icon: IconName }> = [
-    { to: '/dividas', title: 'Cartões e dívidas', body: 'Quanto você deve, faturas que vencem e o que sai nos próximos meses', icon: 'wallet' },
-    { to: '/saude', title: 'Destino do dinheiro e saúde', body: 'Score, runway, radar de risco e o Motor financeiro', icon: 'gauge' },
-    { to: '/dre', title: 'Fluxo da empresa', body: 'Faturamento, repasse para a PF e quanto dá para retirar', icon: 'bank' },
-  ]
-  return (
-    <Card span={span} title="Em outras telas" subtitle="Cada número mora numa tela só; daqui você chega nela">
-      <div className="stack stack--tight">
-        {items.map((item) => (
-          <Link key={item.to} to={item.to} className="asset-row" style={{ alignItems: 'flex-start' }}>
-            <span className="row" style={{ gap: 'var(--sp-3)', minWidth: 0, alignItems: 'flex-start' }}>
-              <span className="icon-chip">
-                <Icon name={item.icon} size={16} />
-              </span>
-              <span className="stack" style={{ gap: 0, minWidth: 0 }}>
-                <span style={{ fontWeight: 600 }}>{item.title}</span>
-                <span className="muted" style={{ fontSize: 'var(--text-xs)' }}>{item.body}</span>
-              </span>
-            </span>
-            <Icon name="chevronRight" size={14} />
-          </Link>
-        ))}
-      </div>
-    </Card>
-  )
 }

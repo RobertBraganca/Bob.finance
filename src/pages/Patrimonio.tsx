@@ -5,19 +5,18 @@ import { invalidateInvestmentData } from '../lib/invalidate'
 import { historyNote, type NetWorth } from '../lib/health'
 import { todayIso } from '../lib/period'
 import { useMeta } from '../lib/store'
-import type { IconName } from '../components/ui/Icon'
-import { bps, centsToInput, date as fmtDate, money, parseMoneyInput, period as fmtPeriod } from '../lib/format'
+import { centsToInput, date as fmtDate, money, parseMoneyInput, period as fmtPeriod } from '../lib/format'
 import { DateRangePopover } from '../components/ui/DateRangePopover'
 import { RANGE_PRESET_MONTHS, RANGE_PRESET_OPTIONS, type RangePreset } from '../lib/rangePresets'
 import {
-  Bento,
   Button,
   Card,
   EmptyState,
   FilterSelect,
-  HeroFigure,
   Icon,
-
+  ListRow,
+  Modal,
+  TextInput,
   Slab,
   SkeletonLines,
   useToast,
@@ -27,7 +26,8 @@ import {
 import { Dialog, DialogContent, DialogFooter, DialogTitle } from '../components/ui/dialog'
 import { Input } from '../components/ui/input'
 import { PageHeader } from '../components/shell/Shell'
-import { fmtGrowth, netWorthGrowth, NetWorthHistoryChart, type NetWorthPoint } from '../components/charts/NetWorthHistoryChart'
+import { NetWorthHistoryChart, type NetWorthPoint } from '../components/charts/NetWorthHistoryChart'
+import { CompositionRow, ExistsVsOwes, GrowthRow, PatrimonioHero } from './patrimonio/PatrimonioCards'
 
 /**
  * Patrimônio: a tela que separa "de quanto eu disponho" (Financeiro) de
@@ -92,191 +92,47 @@ export function PatrimonioPage() {
   })
 
   const nw = netWorth.data
-  // Uma fonte só: o servidor já entrega o patrimônio pessoal.
-  const netWorthCents = nw?.liquidityCents ?? 0
+
+  const illiquidItems = illiquid.data?.items ?? []
+  const company = nw?.company ?? null
 
   return (
     <>
-      <PageHeader
-        title="Patrimônio"
-        subtitle="O seu patrimônio pessoal: o que você tem e o que você deve, com a empresa à parte"
-        actions={
-          <Button variant="primary" icon="plus" onClick={() => setAdding(true)}>
-            Adicionar bem
-          </Button>
-        }
-      />
+      <PageHeader title="Patrimônio" />
 
-      <div className="page">
+      <div className="page ac">
+        <p className="ac-context">O que você tem e o que deve. A empresa fica à parte.</p>
         {netWorth.isError && !nw && (
           <Card>
             <LoadError onRetry={() => netWorth.refetch()} retrying={netWorth.isFetching} />
           </Card>
         )}
-        <Bento>
-          <Slab span={6} accent assumptions={nw?.assumptions}>
-            <HeroFigure label="Patrimônio pessoal hoje" value={nw ? money(netWorthCents) : '-'}>
-              <div className="stack stack--tight" style={{ marginTop: 'var(--sp-4)' }}>
-                <HeroLine label="Financeiro" value={nw ? money(nw.financialCents) : '-'} />
-                <HeroLine label="Imobilizado" value={nw ? money(nw.illiquidCents) : '-'} />
-                <HeroLine label="Dívida" value={nw ? `- ${money(nw.debtCents)}` : '-'} />
-              </div>
-              <p style={{ color: 'var(--on-slab-2)', fontSize: 'var(--text-xs)', marginTop: 'var(--sp-3)' }}>
-                A dívida é a mesma do Endividamento, sem os cartões da empresa; a conta PJ fica à parte.
-              </p>
-            </HeroFigure>
+
+        {/* Linha 1 do Figma: o card escuro (4) e a evolução (8). */}
+        <div className="ac-row ac-row--lead">
+          <Slab accent className="ac-hero-slab" title="Patrimônio pessoal hoje" assumptions={nw?.assumptions}>
+            <PatrimonioHero nw={nw} />
           </Slab>
 
           <Card
-            span={6}
-            title="Composição"
-            subtitle="De onde vem cada parte do patrimônio"
-            assumptions={nw?.assumptions}
-          >
-            {!nw ? (
-              <SkeletonLines lines={4} />
-            ) : (
-              <div className="card__fill card__fill--spread">
-                {/*
-                  Linha compacta, o MESMO padrão do card Imobilizado logo
-                  abaixo. Antes eram quatro `StatTile` com número em tamanho
-                  hero, o que deixava este card cinco vezes mais alto que o
-                  hero ao lado e impedia o par — e era a inconsistência de
-                  `list_pattern` que o próprio usuário apontou: duas listas
-                  de valores na mesma página com tratamentos diferentes
-                  (02/09/2026).
-                */}
-                <CompositionRow icon="wallet" label="Saldo das contas pessoais" value={money(nw.balanceCents)} />
-                <CompositionRow
-                  icon="trending"
-                  label="Investimentos negociáveis"
-                  value={money(nw.financialCents - nw.balanceCents)}
-                />
-                <CompositionRow icon="landmark" label="Imobilizado" value={money(nw.illiquidCents)} />
-                <CompositionRow icon="alert" label="Dívidas e acordos" value={`- ${money(nw.debtBreakdown.debtsCents)}`} negative />
-                <CompositionRow icon="wallet" label="Cartões pessoais (limite usado)" value={`- ${money(nw.debtBreakdown.cardsCents)}`} negative />
-                <p className="chart__note">
-                  Financeiro e Imobilizado somam o que existe; dívidas e cartões são subtraídos no
-                  patrimônio ao lado. Um bem imobilizado conta como patrimônio, mas não paga uma conta.
-                </p>
-              </div>
-            )}
-          </Card>
-
-          {nw?.company && (
-            <Card
-              span={12}
-              title={`Empresa${nw.company.accountName ? ` (${nw.company.accountName})` : ''}`}
-              subtitle="Fora do patrimônio pessoal: o dinheiro da PJ tem DAS, contas e colchão antes de ser seu"
-            >
-              <div className="card__fill card__fill--spread">
-                <CompositionRow icon="bank" label="Saldo da conta PJ" value={money(nw.company.balanceCents)} />
-                {nw.company.cardsCents > 0 && (
-                  <CompositionRow icon="wallet" label="Cartão da empresa (limite usado)" value={`- ${money(nw.company.cardsCents)}`} negative />
-                )}
-                <CompositionRow
-                  icon="trending"
-                  label="Retirável hoje (Minha empresa)"
-                  value={nw.company.withdrawableCents === null ? '-' : money(nw.company.withdrawableCents)}
-                />
-              </div>
-            </Card>
-          )}
-
-          <Card
-            span={12}
-            title="Imobilizado"
-            assumptions={illiquid.data?.assumptions}
-            subtitle="Bens que entram no patrimônio mas não se rebalanceiam: imóvel, veículo, joia"
-          >
-            {illiquid.isError ? (
-              <LoadError onRetry={() => illiquid.refetch()} retrying={illiquid.isFetching} />
-            ) : !illiquid.data ? (
-              <SkeletonLines lines={4} />
-            ) : illiquid.data.items.length === 0 ? (
-              <EmptyState
-                icon="sparkle"
-                title="Nenhum bem cadastrado"
-                body="Cadastre imóveis, veículos ou outros bens para que entrem no seu patrimônio líquido."
-                action={
-                  <Button variant="primary" icon="plus" onClick={() => setAdding(true)}>
-                    Adicionar bem
-                  </Button>
-                }
-              />
-            ) : (
-              <>
-                <div className="stack stack--tight">
-                  {illiquid.data.items.map((item) => (
-                    <div key={item.assetId} className="asset-row" style={{ alignItems: 'flex-start' }}>
-                      <span className="row" style={{ gap: 'var(--sp-3)', minWidth: 0, alignItems: 'flex-start' }}>
-                        <span className="icon-chip">
-                          <Icon name="landmark" size={16} />
-                        </span>
-                        <span className="stack" style={{ gap: 0, minWidth: 0 }}>
-                          {/* Sem truncate (revisão de responsividade de 26/09/2026):
-                              nome do bem é texto livre do usuário, cortado virava
-                              "Celular de tr…" num telefone. */}
-                          <span style={{ fontWeight: 600 }}>
-                            {item.name}
-                          </span>
-                          <span className="muted" style={{ fontSize: 'var(--text-2xs)' }}>
-                            {item.lastPricedOn
-                              ? `valor de ${fmtDate(item.lastPricedOn)}`
-                              : 'valor do cadastro, nunca reavaliado'}
-                            {' · '}
-                            {bps(item.shareBps, 0)} do imobilizado
-                          </span>
-                        </span>
-                      </span>
-                      <span className="row" style={{ gap: 'var(--sp-2)', flex: 'none' }}>
-                        <span className="tabular" style={{ fontWeight: 600 }}>
-                          {money(item.valueCents)}
-                        </span>
-                        <Button
-                          variant="quiet"
-                          size="sm"
-                          icon="pencil"
-                          title="Atualizar o valor deste bem"
-                          aria-label={`Atualizar o valor de ${item.name}`}
-                          onClick={() => setRevaluing(item)}
-                        />
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </>
-            )}
-          </Card>
-
-
-          <Card
-            span={12}
             title="Evolução do patrimônio"
             subtitle={`Patrimônio pessoal${historyWindow ? `, ${historyWindow}` : ''}. ${historyNote(history.data?.history) || 'Reconstruído com os lançamentos e saldos registrados.'} Um bem entra na data de aquisição.`}
-            actions={
-              <div className="row row--wrap" style={{ gap: 'var(--sp-2)' }}>
-                <FilterSelect
-                  icon="calendar"
-                  value={rangePreset}
-                  options={RANGE_PRESET_OPTIONS}
-                  onChange={(value) => setRangePreset(value ?? '12m')}
-                />
-                {rangePreset === 'custom' && (
-                  <DateRangePopover
-                    icon="calendar"
-                    label={customFrom && customTo ? `${fmtPeriod(customFrom.slice(0, 7))} a ${fmtPeriod(customTo.slice(0, 7))}` : 'Escolher datas'}
-                    from={customFrom || customTo}
-                    to={customTo}
-                    onApply={(from, to) => {
-                      setCustomFrom(from)
-                      setCustomTo(to)
-                    }}
-                  />
-                )}
-              </div>
-            }
           >
+            <div className="row row--wrap" style={{ gap: 'var(--sp-2)', marginTop: 'calc(-1 * var(--sp-2))' }}>
+              <FilterSelect icon="calendar" value={rangePreset} options={RANGE_PRESET_OPTIONS} onChange={(value) => setRangePreset(value ?? '12m')} />
+              {rangePreset === 'custom' && (
+                <DateRangePopover
+                  icon="calendar"
+                  label={customFrom && customTo ? `${fmtPeriod(customFrom.slice(0, 7))} a ${fmtPeriod(customTo.slice(0, 7))}` : 'Escolher datas'}
+                  from={customFrom || customTo}
+                  to={customTo}
+                  onApply={(from, to) => {
+                    setCustomFrom(from)
+                    setCustomTo(to)
+                  }}
+                />
+              )}
+            </div>
             {history.isError ? (
               <LoadError onRetry={() => history.refetch()} retrying={history.isFetching} />
             ) : !history.data ? (
@@ -292,92 +148,107 @@ export function PatrimonioPage() {
               </div>
             )}
           </Card>
-        </Bento>
+        </div>
+
+        {/* Linha 2 do Figma: Composição, Imobilizado e Empresa, lado a lado. */}
+        <div className={company ? 'ac-row ac-row--three' : 'ac-row ac-row--two'}>
+          <Card title="Composição" subtitle="De onde vem cada parte do patrimônio" assumptions={nw?.assumptions}>
+            {!nw ? (
+              <SkeletonLines lines={4} />
+            ) : (
+              <>
+                <div className="ac-rows">
+                  <CompositionRow icon="wallet" label="Saldo das contas pessoais" value={money(nw.balanceCents)} />
+                  <CompositionRow icon="trending" label="Investimentos negociáveis" value={money(nw.financialCents - nw.balanceCents)} />
+                  <CompositionRow icon="landmark" label="Imobilizado" value={money(nw.illiquidCents)} />
+                  <CompositionRow icon="alert" label="Dívidas e acordos" value={`- ${money(nw.debtBreakdown.debtsCents)}`} negative />
+                  <CompositionRow icon="wallet" label="Cartões pessoais (limite usado)" value={`- ${money(nw.debtBreakdown.cardsCents)}`} negative />
+                </div>
+                <p className="chart__note" style={{ margin: 0 }}>
+                  Financeiro e Imobilizado somam o que existe; dívidas e cartões são subtraídos no patrimônio ao lado. Um bem imobilizado conta como
+                  patrimônio, mas não paga uma conta.
+                </p>
+                <ExistsVsOwes nw={nw} />
+              </>
+            )}
+          </Card>
+
+          <Card title="Imobilizado" assumptions={illiquid.data?.assumptions} subtitle="Bens que entram no patrimônio mas não se rebalanceiam: imóvel, veículo, joia">
+            {illiquid.isError ? (
+              <LoadError onRetry={() => illiquid.refetch()} retrying={illiquid.isFetching} />
+            ) : !illiquid.data ? (
+              <SkeletonLines lines={4} />
+            ) : illiquidItems.length === 0 ? (
+              <EmptyState
+                icon="sparkle"
+                title="Nenhum bem cadastrado"
+                body="Cadastre imóveis, veículos ou outros bens para que entrem no seu patrimônio líquido."
+                action={
+                  <Button variant="primary" icon="plus" onClick={() => setAdding(true)}>
+                    Adicionar bem
+                  </Button>
+                }
+              />
+            ) : (
+              <>
+                {/* Variante `card` do padrão de edição (handoff §5.1): a linha
+                    inteira abre a edição e "Editar" vem escrito sob o valor. */}
+                <div className="list-rows" style={{ padding: 0 }}>
+                  {illiquidItems.map((item) => {
+                    const total = illiquid.data.totalCents
+                    const share = total > 0 ? Math.round((item.valueCents / total) * 100) : 0
+                    const when = item.lastPricedOn ? fmtDate(item.lastPricedOn) : 'sem reavaliação'
+                    return (
+                      <ListRow
+                        key={item.assetId}
+                        variant="card"
+                        thumb={
+                          <span className="icon-chip">
+                            <Icon name="landmark" size={16} />
+                          </span>
+                        }
+                        title={item.name}
+                        meta={`${when} · ${item.valueCents > 0 ? `${share}%` : 'sem valor'}`}
+                        value={money(item.valueCents)}
+                        openLabel={`Editar ${item.name}, ${share}% do imobilizado`}
+                        onOpen={() => setRevaluing(item)}
+                      />
+                    )
+                  })}
+                </div>
+                <div className="ac-full-btn">
+                  <Button icon="plus" onClick={() => setAdding(true)}>
+                    Adicionar bem
+                  </Button>
+                </div>
+              </>
+            )}
+          </Card>
+
+          {company && (
+            <Card
+              title={`Empresa${company.accountName ? ` (${company.accountName})` : ''}`}
+              subtitle="Fora do patrimônio pessoal: o dinheiro da PJ tem DAS, contas e colchão antes de ser seu"
+            >
+              <div className="ac-rows">
+                <CompositionRow icon="bank" label="Saldo da conta PJ" value={money(company.balanceCents)} />
+                {company.cardsCents > 0 && (
+                  <CompositionRow icon="wallet" label="Cartão da empresa (limite usado)" value={`- ${money(company.cardsCents)}`} negative />
+                )}
+                <CompositionRow
+                  icon="trending"
+                  label="Retirável hoje (Minha empresa)"
+                  value={company.withdrawableCents === null ? '-' : money(company.withdrawableCents)}
+                />
+              </div>
+            </Card>
+          )}
+        </div>
       </div>
 
       {adding && <AddAssetModal onClose={() => setAdding(false)} />}
       {revaluing && <RevalueModal item={revaluing} onClose={() => setRevaluing(null)} />}
     </>
-  )
-}
-
-/**
- * Quanto o patrimônio cresce: o último mês contra o anterior, a média mensal
- * da janela (composta) e o acumulado. Sem dois meses comparáveis, não aparece.
- */
-function GrowthRow({ points }: { points: NetWorthPoint[] }) {
-  const g = netWorthGrowth(points)
-  if (g.comparable === 0) return null
-  const tone = (v: number | null) => (v === null || v === 0 ? '' : v > 0 ? 'pos' : 'neg')
-  const last = points.at(-1)
-  const items = [
-    { label: last ? `${fmtPeriod(last.period)} x mês anterior` : 'Último mês', value: g.lastMonth, digits: 1, foot: `${g.upMonths} de ${g.comparable} meses cresceram` },
-    { label: 'Média por mês', value: g.monthlyAverage, digits: 2, foot: 'composta' },
-    { label: `Em ${g.months} meses`, value: g.total, digits: 1, foot: 'do primeiro ao último' },
-  ]
-  return (
-    <dl
-      className="growth-strip"
-      title="Média composta = (patrimônio do último mês ÷ do primeiro)^(1 ÷ meses) − 1. +10% e depois −10% dá −0,5% por mês, não zero."
-    >
-      {items.map((item) => (
-        <div key={item.label} className="growth-strip__item">
-          <dt>{item.label}</dt>
-          <dd className={`tabular ${tone(item.value)}`}>{fmtGrowth(item.value, item.digits)}</dd>
-          <dd className="growth-strip__foot">{item.foot}</dd>
-        </div>
-      ))}
-    </dl>
-  )
-}
-
-/**
- * Uma linha da Composição: ícone, rótulo, valor. Mesmo desenho das linhas
- * do card Imobilizado (`.asset-row` + `.icon-chip`), para a página ter UM
- * padrão de lista de valores e não dois.
- */
-function CompositionRow({
-  icon,
-  label,
-  value,
-  negative,
-}: {
-  icon: IconName
-  label: string
-  value: string
-  negative?: boolean
-}) {
-  return (
-    <div className="asset-row" style={{ alignItems: 'flex-start' }}>
-      <span className="row" style={{ gap: 'var(--sp-3)', minWidth: 0, alignItems: 'flex-start' }}>
-        <span className="icon-chip icon-chip--sm">
-          <Icon name={icon} size={14} />
-        </span>
-        {/* Sem truncate (revisão de responsividade de 26/09/2026): "Investimentos
-            negociáveis" cortava pra "Investimentos neg…" num telefone — quebrar
-            em duas linhas custa altura, que sobra, nunca legibilidade.
-            `minWidth: 0` sozinho (sem overflow:hidden do truncate) é o que
-            deixa o item de flex encolher e quebrar linha em vez de estourar. */}
-        <span style={{ minWidth: 0 }}>{label}</span>
-      </span>
-      <span
-        className="tabular"
-        style={{ fontWeight: 600, flex: 'none', color: negative ? 'var(--delta-down)' : undefined }}
-      >
-        {value}
-      </span>
-    </div>
-  )
-}
-
-function HeroLine({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="row row--between" style={{ gap: 'var(--sp-3)' }}>
-      <span style={{ fontSize: 'var(--text-xs)', color: 'var(--on-slab-2)' }}>{label}</span>
-      <span className="tabular" style={{ fontSize: 'var(--text-sm)', color: 'var(--on-slab-1)' }}>
-        {value}
-      </span>
-    </div>
   )
 }
 
@@ -494,35 +365,26 @@ function RevalueModal({ item, onClose }: { item: IlliquidItem; onClose: () => vo
   })
 
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="sm:max-w-[440px]">
-        <DialogTitle>Atualizar valor de {item.name}</DialogTitle>
-        <div className="stack stack--loose">
-          <div className="field">
-            <label className="field__label" htmlFor={valueFieldId}>Valor atual</label>
-            <Input
-              id={valueFieldId}
-              value={value}
-              onChange={(e) => setValue(e.target.value)}
-              placeholder="0,00"
-              className="text-right tabular-nums"
-            />
-            <span className="field__hint">
-              O valor anterior fica no histórico do bem, esta reavaliação não apaga nada.
-            </span>
-          </div>
+    <Modal
+      title="Editar bem"
+      subtitle={`${item.name} · ${money(item.valueCents)}${item.lastPricedOn ? ` em ${fmtDate(item.lastPricedOn)}` : ''}`}
+      onClose={onClose}
+      primary={{
+        label: 'Salvar',
+        onClick: () => save.mutate(),
+        loading: save.isPending,
+        disabled: (parseMoneyInput(value) ?? 0) <= 0,
+      }}
+    >
+      <div className="stack stack--loose">
+        <div className="field">
+          <label className="field__label" htmlFor={valueFieldId}>Valor atual (R$)</label>
+          <TextInput id={valueFieldId} value={value} onChange={setValue} placeholder="0,00" numeral />
+          <span className="field__hint">
+            O valor anterior fica no histórico do bem, esta reavaliação não apaga nada.
+          </span>
         </div>
-        <DialogFooter>
-          <Button onClick={onClose}>Cancelar</Button>
-          <Button
-            variant="primary"
-            disabled={(parseMoneyInput(value) ?? 0) <= 0 || save.isPending}
-            onClick={() => save.mutate()}
-          >
-            Salvar
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+      </div>
+    </Modal>
   )
 }

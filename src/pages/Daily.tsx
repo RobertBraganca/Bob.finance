@@ -11,15 +11,14 @@ import {
   periodLong,
 } from '../lib/format'
 import {
-  Bento,
   Button,
   Card,
   CategorySelect,
   EmptyState,
-  HeroFigure,
   Icon,
   LoadError,
   Meter,
+  Money,
   Select,
   SkeletonLines,
   Slab,
@@ -96,12 +95,98 @@ export function DailyPage() {
     null,
   )
 
+  const upcoming = daily.data?.upcoming ?? null
+  const weeks = useMemo(
+    () => weeklySpend(period, daily.data?.days ?? [], pace?.daysElapsed ?? 0, pace?.daysTotal ?? 0),
+    [period, daily.data?.days, pace?.daysElapsed, pace?.daysTotal],
+  )
+  const overCap = pace?.capCents ? pace.spentCents - pace.capCents : null
+
+  const intensityCard = (
+    <Card title="Intensidade por dia" subtitle="Gasto das contas pessoais em cada dia do mês selecionado; clique num dia para ver os lançamentos">
+      <SpendAreaChart days={daily.data?.days ?? []} surface="paper" onDayClick={setOpenDay} />
+    </Card>
+  )
+
+  const statCards = (
+    <>
+      <Card>
+        <StatTile
+          label="A receber"
+          value={daily.data ? money(daily.data.receivableCents) : '-'}
+          foot="entradas pendentes no mês, em todas as contas (a PJ inclusa)"
+        />
+      </Card>
+      <Card
+        assumptions={{
+          formula: daily.data?.assumptions.projecao ?? '',
+          pendenciasDoMes: pace ? money(pace.pendingRestOfMonthCents) : '-',
+          ritmoPorDia: pace ? money(pace.dailyMedianCents) : '-',
+          cuidado: 'a mediana por dia não repete um gasto único grande, como o aluguel',
+        }}
+      >
+        <StatTile
+          label="Ritmo projetado para o mês"
+          value={pace ? money(pace.projectedMonthCents) : '-'}
+          foot={
+            pace?.capCents
+              ? pace.projectedMonthCents > pace.capCents
+                ? `${money(pace.projectedMonthCents - pace.capCents)} acima do teto`
+                : `${money(pace.capCents - pace.projectedMonthCents)} de folga`
+              : 'sem teto definido'
+          }
+        />
+      </Card>
+      <Card>
+        <StatTile
+          label="Sobra por dia até o teto"
+          value={pace?.dailyAllowanceCents !== null && pace?.dailyAllowanceCents !== undefined ? money(pace.dailyAllowanceCents) : '-'}
+          foot={
+            pace && pace.daysTotal - pace.daysElapsed > 0
+              ? `nos ${pace.daysTotal - pace.daysElapsed} dias restantes, já tirando ${money(pace.pendingRestOfMonthCents)} que vence no mês`
+              : 'mês encerrado'
+          }
+        />
+      </Card>
+    </>
+  )
+
+  const busiestCard = (
+    <Card>
+      <StatTile
+        label="Maior dia"
+        value={busiest ? money(busiest.expenseCents) : '-'}
+        foot={
+          busiest ? (
+            <button type="button" className="link-button" onClick={() => setOpenDay(busiest.day)}>
+              {fmtDate(busiest.day)} · ver lançamentos
+            </button>
+          ) : (
+            'sem gastos'
+          )
+        }
+      />
+      {/* Mesmo atalho do clique no gráfico, para quem usa teclado ou leitor de tela. */}
+      <div className="field" style={{ width: 170, marginTop: 'var(--sp-3)' }}>
+        <label className="field__label" htmlFor={openDayFieldId}>Ver lançamentos de um dia</label>
+        <Input
+          id={openDayFieldId}
+          type="date"
+          value={openDay ?? ''}
+          min={periodBounds(period).from}
+          max={periodBounds(period).to < today ? periodBounds(period).to : today}
+          onChange={(e) => setOpenDay(e.target.value || null)}
+        />
+      </div>
+    </Card>
+  )
+
   return (
     <>
-      <PageHeader
-        title="Diário"
-        subtitle="O que vence nos próximos dias, o gasto do mês contra o Orçamento e o lançamento rápido"
-        filters={
+      <PageHeader title="Diário" />
+
+      <div className="page ac">
+        <div className="ac-context-row">
           <PeriodNav
             period={period}
             onChange={(next) => {
@@ -110,177 +195,130 @@ export function DailyPage() {
             }}
             max={today.slice(0, 7)}
           />
-        }
-      />
+          <p className="ac-context">Lance o gasto do dia e veja o que vence até o próximo recebimento.</p>
+        </div>
 
-      <div className="page">
-        <Bento>
-          {daily.data?.upcoming && <UpcomingCard upcoming={daily.data.upcoming} assumptions={daily.data.assumptions} />}
+        <QuickAdd today={today} streak={daily.data?.streak ?? null} />
 
-          {daily.isError && (
-            <Card span={12}>
-              <LoadError onRetry={() => daily.refetch()} retrying={daily.isFetching} />
-            </Card>
-          )}
+        {daily.isError && (
+          <Card>
+            <LoadError onRetry={() => daily.refetch()} retrying={daily.isFetching} />
+          </Card>
+        )}
 
+        {/* Linha 2 do Figma: o card escuro (4) e o que vence até o próximo recebimento (8).
+            Fora do mês corrente não há "próximos dias": o gráfico do mês sobe para o lado do card. */}
+        <div className="ac-row ac-row--lead">
           <Slab
-            span={6}
             accent
+            className="ac-hero ac-hero-slab"
+            title={`Gasto pessoal em ${periodLong(period)}`}
             assumptions={daily.data ? { gasto: daily.data.assumptions.gasto ?? '', teto: daily.data.assumptions.teto ?? '' } : undefined}
           >
-            <HeroFigure
-              label={`Gasto pessoal em ${periodLong(period)}`}
-              value={pace ? money(pace.spentCents) : '-'}
-            >
-              <div className="stack stack--tight" style={{ marginTop: 'var(--sp-3)' }}>
-                <div className="row row--between">
-                  <span style={{ fontSize: 'var(--text-xs)', color: 'var(--on-slab-2)' }}>
-                    {pace ? `dia ${pace.daysElapsed} de ${pace.daysTotal}` : ''}
-                  </span>
-                  <StatusBadge state={paceState} />
-                </div>
-                <Meter
-                  label="Gasto do mês contra o teto"
-                  usedBps={
-                    pace?.capCents ? Math.round((pace.spentCents / pace.capCents) * 10_000) : 0
-                  }
-                  paceBps={
-                    pace?.capCents && pace.paceCents !== null
-                      ? Math.round((pace.paceCents / pace.capCents) * 10_000)
-                      : null
-                  }
-                  state={paceState}
-                />
-                {pace?.capCents ? (
-                  <span style={{ fontSize: 'var(--text-xs)', color: 'var(--on-slab-2)' }}>
-                    Teto do Orçamento {money(pace.capCents)} · marca branca = ritmo esperado hoje
-                  </span>
-                ) : (
-                  <span style={{ fontSize: 'var(--text-xs)', color: 'var(--on-slab-3)' }}>
-                    Sem plano no Orçamento para este mês. <Link to="/metas/ajustar">Definir o plano</Link>
-                  </span>
-                )}
+            <span className="hero-figure">{pace ? <Money cents={pace.spentCents} size="hero" /> : '-'}</span>
+            <div className="stack stack--tight">
+              <div className="row row--between">
+                <span className="hero-note tabular">{pace ? `dia ${pace.daysElapsed} de ${pace.daysTotal}` : ''}</span>
+                <StatusBadge state={paceState} />
               </div>
-            </HeroFigure>
-          </Slab>
-
-          {/* Largura inteira: com span 8 a linha fechava em 11 (8 + o
-              primeiro tile de 3) e sobrava 1 coluna morta, e os outros 3
-              tiles caíam numa linha de 9 com 3 colunas vazias. Agora o
-              gráfico ocupa uma linha e os 4 tiles fecham a seguinte em
-              3+3+3+3 (auditoria de layout de 01/09/2026). */}
-          {/*
-            Meia largura, ao lado do hero: e UM numero, e ocupava 1105px
-            sozinho enquanto os quatro KPI de ritmo logo abaixo tinham 545
-            cada — a mesma informacao com dois pesos (02/09/2026).
-          */}
-          <Card span={6}>
-            <StatTile
-              label="A receber"
-              value={daily.data ? money(daily.data.receivableCents) : '-'}
-              foot="entradas pendentes no mês, em todas as contas (a PJ inclusa)"
-            />
-          </Card>
-
-          <Slab span={12} title="Intensidade por dia" subtitle="Gasto das contas pessoais em cada dia do mês selecionado; clique num dia para ver os lançamentos">
-            <SpendAreaChart days={daily.data?.days ?? []} surface="paper" onDayClick={setOpenDay} />
-          </Slab>
-
-          {openDay && <DayEntries day={openDay} onClose={() => setOpenDay(null)} />}
-
-          <Card
-            span={6}
-            assumptions={{
-              formula: daily.data?.assumptions.projecao ?? '',
-              pendenciasDoMes: pace ? money(pace.pendingRestOfMonthCents) : '-',
-              ritmoPorDia: pace ? money(pace.dailyMedianCents) : '-',
-              cuidado: 'a mediana por dia não repete um gasto único grande, como o aluguel',
-            }}
-          >
-            <StatTile
-              label="Ritmo projetado para o mês"
-              value={pace ? money(pace.projectedMonthCents) : '-'}
-              foot={
-                pace?.capCents
-                  ? pace.projectedMonthCents > pace.capCents
-                    ? `${money(pace.projectedMonthCents - pace.capCents)} acima do teto`
-                    : `${money(pace.capCents - pace.projectedMonthCents)} de folga`
-                  : 'sem teto definido'
-              }
-            />
-          </Card>
-          <Card span={6}>
-            <StatTile
-              label="Sobra por dia até o teto"
-              value={pace?.dailyAllowanceCents !== null && pace?.dailyAllowanceCents !== undefined ? money(pace.dailyAllowanceCents) : '-'}
-              foot={
-                pace && pace.daysTotal - pace.daysElapsed > 0
-                  ? `nos ${pace.daysTotal - pace.daysElapsed} dias restantes, já tirando ${money(pace.pendingRestOfMonthCents)} que vence no mês`
-                  : 'mês encerrado'
-              }
-            />
-          </Card>
-          <Card span={12}>
-            <StatTile
-              label="Maior dia"
-              value={busiest ? money(busiest.expenseCents) : '-'}
-              foot={
-                busiest ? (
-                  <button type="button" className="link-button" onClick={() => setOpenDay(busiest.day)}>
-                    {fmtDate(busiest.day)} · ver lançamentos
-                  </button>
-                ) : (
-                  'sem gastos'
-                )
-              }
-            />
-            {/* Mesmo atalho do clique no gráfico, para quem usa teclado ou leitor de tela. */}
-            <div className="field" style={{ width: 170, marginTop: 'var(--sp-3)' }}>
-              <label className="field__label" htmlFor={openDayFieldId}>Ver lançamentos de um dia</label>
-              <Input
-                id={openDayFieldId}
-                type="date"
-                value={openDay ?? ''}
-                min={periodBounds(period).from}
-                max={periodBounds(period).to < today ? periodBounds(period).to : today}
-                onChange={(e) => setOpenDay(e.target.value || null)}
+              <Meter
+                label="Gasto do mês contra o teto"
+                usedBps={pace?.capCents ? Math.round((pace.spentCents / pace.capCents) * 10_000) : 0}
+                paceBps={pace?.capCents && pace.paceCents !== null ? Math.round((pace.paceCents / pace.capCents) * 10_000) : null}
+                state={paceState}
               />
-            </div>
-          </Card>
-          <Card span={12}>
-            <div className="row row--between" style={{ alignItems: 'center' }}>
-              <span className="row" style={{ gap: 'var(--sp-2)', alignItems: 'center' }}>
-                <span className="icon-chip icon-chip--sm">
-                  <Icon name="check" size={14} />
+              {pace?.capCents ? (
+                <span className="hero-note">
+                  Teto do Orçamento{' '}
+                  <strong className="tabular" style={{ color: 'var(--on-slab-1)' }}>
+                    {money(pace.capCents)}
+                  </strong>{' '}
+                  · marca branca = ritmo esperado hoje
                 </span>
-                <span style={{ fontSize: 'var(--text-sm)' }}>
-                  {daily.data?.streak.days
-                    ? `${daily.data.streak.days} dia${daily.data.streak.days > 1 ? 's' : ''} seguido${daily.data.streak.days > 1 ? 's' : ''} com lançamento no Diário`
-                    : 'Nenhum lançamento no Diário hoje ainda'}
-                </span>
-              </span>
-              {daily.data?.streak.lastEntryOn && (
-                <span className="muted" style={{ fontSize: 'var(--text-xs)' }}>
-                  Último em {fmtDate(daily.data.streak.lastEntryOn)}
+              ) : (
+                <span className="hero-note">
+                  Sem plano no Orçamento para este mês. <Link to="/metas/ajustar">Definir o plano</Link>
                 </span>
               )}
             </div>
-          </Card>
+            {weeks.length > 0 && (
+              <div className="ac-block">
+                <p className="ac-eyebrow">Por semana</p>
+                {weeks.map((week) => (
+                  <div key={week.label} className="ac-meter">
+                    <div className="ac-kv">
+                      <span>{week.label}</span>
+                      <span>{money(week.cents)}</span>
+                    </div>
+                    <div className="ac-meter__track ac-meter__track--debt">
+                      <span style={{ width: `${(week.cents / Math.max(...weeks.map((w) => w.cents), 1)) * 100}%` }} />
+                    </div>
+                  </div>
+                ))}
+                {pace && weeks.reduce((sum, w) => sum + w.cents, 0) !== pace.spentCents && (
+                  // O gasto do card segue o Orçamento; a série por dia (a do gráfico) traz todas as TAGs.
+                  <span className="hero-note">Soma por dia das contas pessoais, com as TAGs fora do Orçamento, como no gráfico de intensidade.</span>
+                )}
+                {overCap !== null && overCap > 0 && <p className="ac-note">{money(overCap)} acima do teto do Orçamento.</p>}
+              </div>
+            )}
+          </Slab>
 
-          <QuickAdd today={today} />
+          {upcoming ? <UpcomingCard upcoming={upcoming} assumptions={daily.data!.assumptions} /> : intensityCard}
+        </div>
 
-          <RecentDaily period={period} />
-        </Bento>
+        {/* Linha 3: os três números do ritmo (no mês passado, o maior dia entra junto). */}
+        <div className={`ac-row ac-row--stats ${upcoming ? 'ac-row--three' : 'ac-row--four'}`}>
+          {statCards}
+          {!upcoming && busiestCard}
+        </div>
+
+        {/* Linha 4: intensidade por dia (8) e o maior dia (4). */}
+        {upcoming && (
+          <div className="ac-row ac-row--wide">
+            {intensityCard}
+            {busiestCard}
+          </div>
+        )}
+
+        {openDay && <DayEntries day={openDay} onClose={() => setOpenDay(null)} />}
+
+        <RecentDaily period={period} />
       </div>
     </>
   )
 }
 
 /**
+ * Gasto por semana do mês (domingo a sábado), só até o dia de hoje no mês
+ * corrente. Soma de `days`, a mesma série do gráfico de intensidade.
+ */
+function weeklySpend(period: string, days: DailyResponse['days'], daysElapsed: number, daysTotal: number): Array<{ label: string; cents: number }> {
+  if (daysTotal === 0) return []
+  const byDay = new Map(days.map((d) => [Number(d.day.slice(8, 10)), d.expenseCents]))
+  const [year, month] = period.split('-').map(Number) as [number, number]
+  const last = daysElapsed > 0 ? Math.min(daysElapsed, daysTotal) : daysTotal
+  const mm = String(month).padStart(2, '0')
+  const weeks: Array<{ label: string; cents: number }> = []
+  let start = 1
+  let cents = 0
+  for (let day = 1; day <= last; day++) {
+    cents += byDay.get(day) ?? 0
+    const saturday = new Date(year, month - 1, day).getDay() === 6
+    if (saturday || day === last) {
+      weeks.push({ label: start === day ? `${day}/${mm}` : `${start} a ${day}/${mm}`, cents })
+      start = day + 1
+      cents = 0
+    }
+  }
+  return weeks
+}
+
+/**
  * Quick-add is deliberately NOT the full transaction form: amount,
  * category, note. Everything else is inferred, so repeated entry is fast.
  */
-function QuickAdd({ today }: { today: string }) {
+function QuickAdd({ today, streak }: { today: string; streak: DailyResponse['streak'] | null }) {
   const toast = useToast()
   const queryClient = useQueryClient()
   const accounts = useAccounts()
@@ -343,9 +381,22 @@ function QuickAdd({ today }: { today: string }) {
   })
 
   return (
-    <Card span={12} title="Lançamento rápido" subtitle="Para o gasto do dia, sem abrir formulário completo">
+    <Card
+      title="Lançamento rápido"
+      subtitle="Para o gasto do dia, sem abrir formulário completo"
+      actions={
+        streak ? (
+          <span className="ov-meta" style={{ textAlign: 'right' }}>
+            {streak.days
+              ? `${streak.days} dia${streak.days > 1 ? 's' : ''} seguido${streak.days > 1 ? 's' : ''} com lançamento`
+              : 'Nenhum lançamento no Diário hoje ainda'}
+            {streak.lastEntryOn && ` · último em ${fmtDate(streak.lastEntryOn)}`}
+          </span>
+        ) : undefined
+      }
+    >
       <form
-        className="row row--wrap"
+        className="row row--wrap ac-quick"
         style={{ gap: 'var(--sp-3)', alignItems: 'flex-end' }}
         onSubmit={(event) => {
           event.preventDefault()
@@ -418,12 +469,13 @@ function RecentDaily({ period }: { period: string }) {
   const rows = query.data?.rows ?? []
 
   return (
-    <Card span={12} flush title="Lançamentos do diário neste mês">
+    <Card flush title="Lançamentos do diário neste mês">
       {query.isError ? (
-        <EmptyState
-          icon="alert"
+        <LoadError
           title="Falha ao carregar lançamentos"
           body="Não foi possível carregar os lançamentos do diário agora. Tente novamente em instantes."
+          onRetry={() => query.refetch()}
+          retrying={query.isFetching}
         />
       ) : rows.length === 0 ? (
         <EmptyState
@@ -475,7 +527,6 @@ function UpcomingCard({ upcoming, assumptions }: { upcoming: NonNullable<DailyRe
   const negativeNow = upcoming.startBalanceCents < 0
   return (
     <Card
-      span={12}
       title={upcoming.nextIncome ? `Até o próximo recebimento (${fmtDate(upcoming.nextIncome.day)})` : 'Próximos 7 dias'}
       subtitle="O que vence nas contas pessoais e nos cartões pessoais, e o saldo pessoal depois de cada dia"
       assumptions={{ proximosDias: assumptions.proximosDias ?? '', saldoProjetado: assumptions.saldoProjetado ?? '' }}
@@ -562,7 +613,6 @@ function DayEntries({ day, onClose }: { day: string; onClose: () => void }) {
   const rows = query.data?.rows ?? []
   return (
     <Card
-      span={12}
       flush
       title={`Lançamentos de ${fmtDate(day)} (todas as contas)`}
       actions={

@@ -1,41 +1,36 @@
 import { useState } from 'react'
-import { date as fmtDate, money, moneyCompactPlain } from '../../lib/format'
-import { textOnFill, themeFor, type Surface } from '../../lib/chartTheme'
-import { useEffectiveSurface } from '../../lib/theme'
-import { EmptyState } from '../ui'
+import { money, moneyCompactPlain } from '../../lib/format'
+import type { Surface } from '../../lib/chartTheme'
+import { EmptyState, Money, Pill } from '../ui'
 
 export type HeatmapDay = { day: string; expenseCents: number; transactionCount: number }
 
-// Abreviação de 3 letras em vez de uma só (ajuste de 25/09/2026, a pedido do
-// usuário) — mais legível que "D S T Q Q S S", que exige já saber a ordem
-// dos dias da semana de cor pra decifrar.
+// Abreviação de 3 letras (ajuste de 25/09/2026): mais legível que "D S T Q Q S S".
 const WEEKDAY_LABELS = ['DOM', 'SEG', 'TER', 'QUA', 'QUI', 'SEX', 'SÁB']
+const WEEKDAY_LONG = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado']
 
 /**
- * Item 8 do backlog de 07/09/2026: mapa de calor por dia do mês, gasto
- * confirmado sombreado pela intensidade. Mesmo dado de
- * `analytics.ts#dailySeries` que já alimenta o Diário e o Ritmo de gastos
- * (item 7) -- nenhum endpoint novo.
- *
- * Nenhum gráfico do projeto usa Recharts para uma grade de calendário
- * (não existe primitivo pronto pra isso na biblioteca) -- é uma grade
- * HTML simples, na mesma linha de `Sparkline` em `components/ui/index.tsx`
- * (SVG à mão porque não há tooltip/eixo/legenda de Recharts a reaproveitar
- * aqui, só que esta usa `<div>`s por ser uma grade, não um traçado).
- *
- * A paleta é a sequencial que o projeto já valida
- * (`chartTheme.ts#sequential`, mesma escala de `--seq-*`): índice 0 já
- * nasce "quase a cor da superfície" tanto no claro quanto no escuro, então
- * usar o MESMO índice pro dia de menor gasto em qualquer tema não pede
- * nenhuma lógica extra de inversão aqui.
+ * Faixas fixas em reais, não proporcionais ao maior dia (redesign v5.1): a
+ * legenda diz "R$ 0 … R$ 1 mil+", e a mesma cor quer dizer o mesmo valor em
+ * qualquer mês. A cor é o vermelho de saída em opacidades crescentes.
  */
-export function SpendingHeatmap({ days, surface = 'paper' }: { days: HeatmapDay[]; surface?: Surface }) {
-  const theme = themeFor(useEffectiveSurface(surface))
+const BANDS_CENTS = [1, 10_000, 25_000, 50_000, 100_000]
+const levelOf = (cents: number) => (cents <= 0 ? 0 : BANDS_CENTS.filter((b) => cents >= b).length)
+
+const cellAmount = (cents: number) => (cents >= 100_000 ? moneyCompactPlain(cents) : String(Math.round(cents / 100)))
+const weekdayOf = (iso: string) => new Date(`${iso}T00:00:00Z`).getUTCDay()
+const ddmm = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`
+
+/**
+ * Gasto por dia do mês (item 8 do backlog de 07/09/2026, redesenhado no
+ * redesign v5.1): total do mês, força de cada dia da semana, calendário em
+ * faixas de vermelho, o dia em foco num bloco escuro e três números. Mesmo
+ * dado de `analytics.ts#dailySeries`, nenhum endpoint novo.
+ */
+export function SpendingHeatmap({ days }: { days: HeatmapDay[]; surface?: Surface }) {
   const [hovered, setHovered] = useState<HeatmapDay | null>(null)
-  // Toque fixa o detalhe (mouse não existe em touch, então só `hovered`
-  // nunca mostrava nada no celular) — clicar de novo no mesmo dia desmarca.
+  // Toque fixa o detalhe (no celular não há hover); clicar de novo desmarca.
   const [selected, setSelected] = useState<HeatmapDay | null>(null)
-  const shown = hovered ?? selected
 
   const confirmedDays = days.filter((d) => d.transactionCount > 0)
   if (confirmedDays.length === 0) {
@@ -43,194 +38,124 @@ export function SpendingHeatmap({ days, surface = 'paper' }: { days: HeatmapDay[
       <EmptyState
         icon="calendar"
         title="Sem gasto confirmado ainda"
-        body="O mapa de calor aparece aqui assim que houver pelo menos uma saída confirmada no mês."
+        body="O calendário aparece aqui assim que houver pelo menos uma saída confirmada no mês."
       />
     )
   }
 
   const totalCents = confirmedDays.reduce((sum, d) => sum + d.expenseCents, 0)
-  const maxCents = Math.max(...days.map((d) => d.expenseCents))
   const busiestDay = days.reduce((max, d) => (d.expenseCents > max.expenseCents ? d : max), days[0]!)
   const noSpendDays = days.length - confirmedDays.length
   const avgPerActiveDayCents = Math.round(totalCents / confirmedDays.length)
+  const shown = hovered ?? selected ?? busiestDay
 
-  // Índice 0-7 na escala sequencial, proporcional ao maior gasto do mês --
-  // nunca ao maior gasto HISTÓRICO, porque um mês de referência diferente
-  // mudaria a cor de um dia que não mudou de valor nenhum.
-  const colorFor = (cents: number): string => {
-    if (cents <= 0 || maxCents <= 0) return theme.sequential[0]!
-    const step = Math.min(theme.sequential.length - 1, Math.round((cents / maxCents) * (theme.sequential.length - 1)))
-    return theme.sequential[step]!
-  }
+  // Força de cada dia da semana: soma do mês, para as barrinhas do cabeçalho.
+  const byWeekday = Array.from({ length: 7 }, () => 0)
+  for (const d of confirmedDays) byWeekday[weekdayOf(d.day)]! += d.expenseCents
+  const maxWeekday = Math.max(...byWeekday)
+  const topWeekdays = new Set(
+    byWeekday
+      .map((cents, i) => ({ cents, i }))
+      .filter((w) => w.cents > 0)
+      .sort((a, b) => b.cents - a.cents)
+      .slice(0, 3)
+      .map((w) => w.i),
+  )
+  const weekendCents = byWeekday[5]! + byWeekday[6]! + byWeekday[0]!
+  const weekendBps = totalCents > 0 ? Math.round((weekendCents / totalCents) * 10_000) : 0
 
-  const firstWeekday = new Date(`${days[0]!.day}T00:00:00Z`).getUTCDay()
-  const leadingBlanks = Array.from({ length: firstWeekday }, () => null)
-  const cells: Array<HeatmapDay | null> = [...leadingBlanks, ...days]
+  const firstWeekday = weekdayOf(days[0]!.day)
+  const cells: Array<HeatmapDay | null> = [...Array.from({ length: firstWeekday }, () => null), ...days]
+  const toggle = (cell: HeatmapDay) => setSelected((current) => (current?.day === cell.day ? null : cell))
+
+  const shownShareBps = totalCents > 0 ? Math.round((shown.expenseCents / totalCents) * 10_000) : 0
+  const shownTimesAvg = avgPerActiveDayCents > 0 ? shown.expenseCents / avgPerActiveDayCents : 0
 
   return (
-    <div className="stack">
-      <div className="row row--between row--wrap">
-        <div>
-          <span className="stat__label">Mapa de calor</span>
-          <div className="stat__value">{money(totalCents)}</div>
-        </div>
+    <div className="heat">
+      <div className="heat__top">
+        <Money cents={totalCents} size="kpi" />
+        {weekendBps > 0 && <Pill tone="warning">{Math.round(weekendBps / 100)}% de sexta a domingo</Pill>}
       </div>
 
-      {/* Célula com altura FIXA, não aspect-ratio -- a largura continua
-          esticando (`1fr`) até preencher o card (era isso que já estava
-          certo), só a ALTURA que precisava encolher (ajuste de 08/09/2026:
-          uma tentativa anterior travou largura E altura, deixando um bloco
-          pequeno colado à esquerda em vez de ocupar a linha inteira). */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 3 }}>
-        {WEEKDAY_LABELS.map((label, i) => (
-          <div
-            key={i}
-            className="muted"
-            style={{ textAlign: 'center', fontSize: 'var(--text-2xs)', fontWeight: 600 }}
-          >
-            {label}
-          </div>
-        ))}
+      <div className="heat__grid" role="group" aria-label="Gasto por dia do mês">
+        {WEEKDAY_LABELS.map((label, i) => {
+          const strong = topWeekdays.has(i)
+          const h = maxWeekday > 0 ? Math.max(4, Math.round((byWeekday[i]! / maxWeekday) * 22)) : 4
+          return (
+            <div key={label} className={`heat__wd${strong ? ' heat__wd--strong' : ''}`}>
+              <span className="heat__wd-bar" style={{ height: h }} aria-hidden="true" />
+              <span>{label}</span>
+            </div>
+          )
+        })}
         {cells.map((cell, i) => {
           if (cell === null) return <div key={`blank-${i}`} />
-
           const hasSpend = cell.transactionCount > 0
-          const fill = hasSpend ? colorFor(cell.expenseCents) : 'var(--surface-muted)'
-          // A cor do texto segue a cor de FUNDO real da célula, nunca um
-          // token fixo do tema: só a célula com gasto tem um fundo
-          // arbitrário vindo de dado (`textOnFill`); a célula sem gasto
-          // fica na leitura padrão do app (`--ink-3`, discreta de propósito).
-          const textColor = hasSpend ? textOnFill(fill) : 'var(--ink-3)'
-          const dayNumber = Number(cell.day.slice(-2))
-
+          const level = hasSpend ? levelOf(cell.expenseCents) : 0
+          const isShown = shown.day === cell.day
           return (
             <div
               key={cell.day}
+              className={`heat__cell heat__cell--${level}${isShown && hasSpend ? ' heat__cell--on' : ''}`}
               role={hasSpend ? 'button' : undefined}
               tabIndex={hasSpend ? 0 : undefined}
-              onMouseEnter={() => setHovered(cell)}
+              aria-pressed={hasSpend ? selected?.day === cell.day : undefined}
+              aria-label={hasSpend ? `${ddmm(cell.day)}: ${money(cell.expenseCents)} de gasto` : undefined}
+              title={hasSpend ? `${ddmm(cell.day)}: ${money(cell.expenseCents)}` : undefined}
+              onMouseEnter={() => hasSpend && setHovered(cell)}
               onMouseLeave={() => setHovered((current) => (current?.day === cell.day ? null : current))}
-              onClick={() => {
-                if (!hasSpend) return
-                setSelected((current) => (current?.day === cell.day ? null : cell))
-              }}
+              onClick={() => hasSpend && toggle(cell)}
               onKeyDown={(e) => {
                 if (!hasSpend) return
                 if (e.key === 'Enter' || e.key === ' ') {
                   e.preventDefault()
-                  setSelected((current) => (current?.day === cell.day ? null : cell))
+                  toggle(cell)
                 }
               }}
-              title={`${fmtDate(cell.day)}: ${money(cell.expenseCents)}`}
-              aria-label={hasSpend ? `${fmtDate(cell.day)}: ${money(cell.expenseCents)} de gasto` : undefined}
-              style={{
-                height: 44,
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: 1,
-                borderRadius: 'var(--r-sm)',
-                background: fill,
-                color: textColor,
-                cursor: hasSpend ? 'pointer' : 'default',
-                border: shown?.day === cell.day ? `2px solid ${theme.axisText}` : '2px solid transparent',
-              }}
             >
-              <span style={{ fontSize: 'var(--text-2xs)', lineHeight: 1, opacity: hasSpend ? 0.85 : 1 }}>
-                {dayNumber}
-              </span>
-              {hasSpend && (
-                <span className="tabular" style={{ fontSize: 'var(--text-2xs)', lineHeight: 1, fontWeight: 700 }}>
-                  {moneyCompactPlain(cell.expenseCents)}
-                </span>
-              )}
+              <span className="heat__day">{Number(cell.day.slice(-2))}</span>
+              {hasSpend && <span className="heat__amount tabular">{cellAmount(cell.expenseCents)}</span>}
             </div>
           )
         })}
       </div>
 
-      {/*
-        Sempre montado (nunca `{hovered && ...}`) — bug corrigido em
-        07/09/2026: o painel só existia no DOM enquanto `hovered` não era
-        nulo, então mover o mouse por células vizinhas (mouseleave da
-        célula antiga, mouseenter da nova) piscava esse bloco inteiro
-        entrando e saindo do layout, empurrando o que vem depois pra cima
-        e pra baixo a cada troca de célula. Mantendo o container fixo e
-        só trocando o CONTEÚDO de dentro, a altura nunca muda.
-      */}
-      <div style={{ padding: 'var(--sp-2) var(--sp-3)', borderRadius: 'var(--r-card)', background: 'var(--surface-muted)', minHeight: 44 }}>
-        {shown ? (
-          <span className="row row--wrap" style={{ gap: 'var(--sp-2)', alignItems: 'baseline' }}>
-            <strong style={{ fontSize: 'var(--text-sm)' }}>
-              {new Date(`${shown.day}T00:00:00Z`).toLocaleDateString('pt-BR', {
-                weekday: 'long',
-                day: 'numeric',
-                month: 'long',
-                // Sem isto, `toLocaleDateString` converte pro fuso LOCAL do
-                // navegador antes de formatar — em UTC-3 (America/Sao_Paulo),
-                // meia-noite UTC vira 21h do dia ANTERIOR, e a legenda mostrava
-                // um dia (e um dia-da-semana) inteiro errado, sempre um a
-                // menos (achado de 07/09/2026). O grid acima já usa
-                // `getUTCDay()` para posicionar as células — este `timeZone`
-                // faz a legenda concordar com a mesma leitura UTC.
-                timeZone: 'UTC',
-              })}
-            </strong>
-            <span className="tabular">{money(shown.expenseCents)}</span>
-            <span className="muted" style={{ fontSize: 'var(--text-xs)' }}>
-              {shown.transactionCount} transação(ões)
-            </span>
-          </span>
-        ) : (
-          <span className="muted" style={{ fontSize: 'var(--text-xs)' }}>
-            Toque ou passe o mouse sobre um dia para ver o detalhe
-          </span>
-        )}
+      {/* Sempre montado, com altura fixa: trocar de dia só troca o conteúdo (bug de 07/09/2026). */}
+      <div className="heat__focus" aria-live="polite">
+        <span className="heat__focus-day">
+          {WEEKDAY_LONG[weekdayOf(shown.day)]}, {ddmm(shown.day)}
+        </span>
+        <Money cents={shown.expenseCents} size="kpi" />
+        <span className="heat__focus-meta">
+          {Math.round(shownShareBps / 100)}% do gasto do mês
+          {shownTimesAvg > 0 && ` · ${shownTimesAvg.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}× a média por dia`}
+        </span>
       </div>
 
-      {/* 3 estatísticas fixas (ajuste de 25/09/2026, a pedido do usuário) —
-          antes só "maior gasto" aparecia, e enfiado dentro da legenda de
-          cores. Mesmo grid de 3 colunas usado em outros cards de resumo do
-          projeto. */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 'var(--sp-3)' }}>
-        <div className="stack" style={{ gap: 2 }}>
-          <span className="muted" style={{ fontSize: 'var(--text-2xs)', fontWeight: 600 }}>
-            Média por dia
-          </span>
-          <span className="tabular" style={{ fontSize: 'var(--text-sm)', fontWeight: 600 }}>
-            {money(avgPerActiveDayCents)}
-          </span>
+      <dl className="heat__stats">
+        <div>
+          <dt>Média por dia</dt>
+          <dd className="tabular">{money(avgPerActiveDayCents)}</dd>
         </div>
-        <div className="stack" style={{ gap: 2 }}>
-          <span className="muted" style={{ fontSize: 'var(--text-2xs)', fontWeight: 600 }}>
-            Maior dia
-          </span>
-          <span className="tabular" style={{ fontSize: 'var(--text-sm)', fontWeight: 600 }}>
-            {new Date(`${busiestDay.day}T00:00:00Z`).toLocaleDateString('pt-BR', {
-              day: '2-digit',
-              month: '2-digit',
-              timeZone: 'UTC',
-            })}{' '}
-            · {money(busiestDay.expenseCents)}
-          </span>
+        <div>
+          <dt>Maior dia</dt>
+          <dd className="tabular">{ddmm(busiestDay.day)}</dd>
         </div>
-        <div className="stack" style={{ gap: 2 }}>
-          <span className="muted" style={{ fontSize: 'var(--text-2xs)', fontWeight: 600 }}>
-            Dias sem saída
-          </span>
-          <span className="tabular" style={{ fontSize: 'var(--text-sm)', fontWeight: 600 }}>
-            {noSpendDays}
-          </span>
+        <div>
+          <dt>Dias sem saída</dt>
+          <dd className="tabular">
+            {noSpendDays} de {days.length}
+          </dd>
         </div>
-      </div>
+      </dl>
 
-      <div className="row" style={{ fontSize: 'var(--text-2xs)', gap: 4 }}>
-        <span className="muted">Menos</span>
-        {theme.sequential.map((color, i) => (
-          <span key={i} style={{ width: 12, height: 12, borderRadius: 3, background: color, display: 'inline-block' }} />
+      <div className="heat__legend" aria-hidden="true">
+        <span>R$ 0</span>
+        {[0, 1, 2, 3, 4, 5].map((level) => (
+          <span key={level} className={`heat__swatch heat__cell--${level}`} />
         ))}
-        <span className="muted">Mais</span>
+        <span>R$ 1 mil+</span>
       </div>
     </div>
   )

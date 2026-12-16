@@ -1,11 +1,14 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { LIFECYCLE_LABEL, STAGE_LABEL, type Lifecycle } from '@shared/comercial'
-import { Card, EmptyState, Icon, SkeletonLines, TextInput } from '../../components/ui'
+import { LIFECYCLE_LABEL, ORIGIN_LABEL, STAGE_LABEL, type Lifecycle } from '@shared/comercial'
+import { Button, EmptyState, LoadError, Icon, ListRow, Money, Pill, Segmented, SkeletonLines, TextInput, type PillTone } from '../../components/ui'
+import { useIsMobile } from '../../hooks/use-mobile'
+import { IvKpi } from '../debt/EndividamentoParts'
+import { CmFigure } from './painel/PainelParts'
 import { date as fmtDate, money } from '../../lib/format'
 import { todayIso } from '../../lib/period'
 import { useCompanies, useDeals, usePeople } from './useComercial'
-import { OriginTag, Panel, Tag } from './ui'
+import { Tag } from './ui'
 import type { CompanyRow } from './types'
 
 /**
@@ -18,19 +21,20 @@ import type { CompanyRow } from './types'
 type Slice = 'all' | 'recurring' | 'open_deals' | 'no_touch_30' | 'no_company'
 const SLICES: Array<{ value: Slice; label: string }> = [
   { value: 'all', label: 'Tudo' },
-  { value: 'recurring', label: 'Clientes recorrentes' },
+  { value: 'recurring', label: 'Recorrentes' },
   { value: 'open_deals', label: 'Com negócio aberto' },
   { value: 'no_touch_30', label: 'Sem conversa há 30 dias' },
   { value: 'no_company', label: 'Negócios sem empresa' },
 ]
 const LIFECYCLES: Lifecycle[] = ['lead', 'qualified', 'client', 'recurring_client', 'former']
 
-const LIFECYCLE_TONE: Record<Lifecycle, 'good' | 'dark' | undefined> = {
-  lead: undefined,
-  qualified: 'dark',
+/** Tom do selo de ciclo (Figma, Etapa 10 › Clientes): lead em âmbar, cliente em verde, recorrente em azul. */
+const LIFECYCLE_TONE: Record<Lifecycle, PillTone> = {
+  lead: 'warning',
+  qualified: 'neutral',
   client: 'good',
-  recurring_client: 'good',
-  former: undefined,
+  recurring_client: 'info',
+  former: 'neutral',
 }
 
 function relativeTouch(on: string | null) {
@@ -40,8 +44,9 @@ function relativeTouch(on: string | null) {
   return fmtDate(on).slice(0, 5)
 }
 
-export function BaseTab() {
+export function BaseTab({ onNewCompany }: { onNewCompany: () => void }) {
   const navigate = useNavigate()
+  const mobile = useIsMobile()
   const [params, setParams] = useSearchParams()
   const view = params.get('ver') === 'pessoas' ? 'pessoas' : 'empresas'
   const slice = (SLICES.find((s) => s.value === params.get('recorte'))?.value ?? 'all') as Slice
@@ -91,93 +96,150 @@ export function BaseTab() {
     setParam('ciclo', next.size ? [...next].join(',') : null)
   }
 
+  const allCount = (l: Lifecycle) => all.filter((c) => c.lifecycle === l).length
+  const clientsCount = allCount('client') + allCount('recurring_client')
+  const revenueYear = all.reduce((t, c) => t + (c.revenueYearCents ?? 0), 0)
+  const withOpen = all.filter((c) => c.openDeals > 0).length
+  const peopleCount = people.data?.people.length ?? null
+  const noTouchAtAll = all.length > 0 && all.every((c) => !c.lastTouchOn)
+  const orphanCount = companies.data?.counts.no_company ?? 0
+  const sliceOptions = SLICES.filter((s) => s.value !== 'no_company' || orphanCount > 0 || slice === 'no_company').map((s) =>
+    s.value === 'no_company' ? { value: s.value, label: `${s.label} · ${orphanCount}` } : s,
+  )
+
   return (
-    <div className="stack stack--loose">
-      <div className="cx-tabs" role="tablist" aria-label="Base comercial">
-        <button type="button" role="tab" aria-selected={view === 'empresas'} className={`cx-tabs__tab${view === 'empresas' ? ' is-active' : ''}`} onClick={() => setParam('ver', null)}>
-          Empresas <span className="cx-tabs__count tabular">{companies.data?.counts.all ?? '…'}</span>
-        </button>
-        <button type="button" role="tab" aria-selected={view === 'pessoas'} className={`cx-tabs__tab${view === 'pessoas' ? ' is-active' : ''}`} onClick={() => setParam('ver', 'pessoas')}>
-          Pessoas <span className="cx-tabs__count tabular">{people.data ? people.data.people.length : '…'}</span>
-        </button>
-        <button type="button" role="tab" aria-selected={false} className="cx-tabs__tab" onClick={() => navigate('/comercial/negocios')}>
-          Negócios <span className="cx-tabs__count tabular">{openDeals === 1 ? '1 aberto' : `${openDeals} abertos`}</span>
-        </button>
-        <div className="search-field cx-tabs__search">
-          <Icon name="search" size={15} />
-          <TextInput value={search} onChange={setSearch} placeholder={view === 'empresas' ? 'Nome ou setor' : 'Nome, e-mail ou cargo'} ariaLabel="Buscar na base" />
-        </div>
+    <div className="ac cm-base">
+      {/* Linha de números (Figma, Etapa 10 › Comercial · Clientes). */}
+      <div className="ac-row ac-row--four ac-row--stats">
+        <IvKpi
+          label="Empresas"
+          value={<CmFigure>{companies.data ? companies.data.counts.all : '-'}</CmFigure>}
+          foot={
+            companies.data
+              ? [
+                  `${clientsCount} ${clientsCount === 1 ? 'cliente' : 'clientes'}`,
+                  `${allCount('recurring_client')} ${allCount('recurring_client') === 1 ? 'recorrente' : 'recorrentes'}`,
+                  `${allCount('lead')} ${allCount('lead') === 1 ? 'lead' : 'leads'}`,
+                ].join(' · ')
+              : undefined
+          }
+        />
+        <IvKpi label="Pessoas" value={<CmFigure>{peopleCount ?? '-'}</CmFigure>} foot="contatos nas empresas" />
+        <IvKpi
+          label="Negócios abertos"
+          value={<CmFigure>{deals.data ? openDeals : '-'}</CmFigure>}
+          foot={companies.data ? (withOpen === 0 ? 'nenhuma empresa com negócio aberto' : `em ${withOpen} ${withOpen === 1 ? 'empresa' : 'empresas'}`) : undefined}
+        />
+        <IvKpi
+          label="Receita no ano"
+          value={companies.data ? <Money cents={revenueYear} size="hero" tone={revenueYear > 0 ? 'up' : undefined} /> : '-'}
+          foot={companies.data ? `soma das ${all.length} ${all.length === 1 ? 'empresa' : 'empresas'}` : undefined}
+        />
       </div>
 
-      {view === 'pessoas' ? (
-        <PeopleTable q={debounced} />
-      ) : (
-        <>
-          <div className="cx-slices" role="group" aria-label="Recortes">
-            <span className="cx-eyebrow">Recortes</span>
-            {SLICES.map((s) => (
-              <button
-                key={s.value}
-                type="button"
-                className={`cx-slice${slice === s.value ? ' is-active' : ''}`}
-                aria-pressed={slice === s.value}
-                onClick={() => setParam('recorte', s.value === 'all' ? null : s.value)}
-              >
-                {s.label}
-                {s.value === 'no_company' && companies.data ? <span className="tabular"> {companies.data.counts.no_company}</span> : null}
-              </button>
-            ))}
+      <section className="card cm-base-card">
+        <header className="card__head">
+          <div>
+            <h2 className="card__title">Empresas e pessoas</h2>
+            <p className="card__sub">Em que pé está cada uma e a última conversa</p>
           </div>
-
-          {slice === 'no_company' ? (
-            <OrphanDeals data={companies.data} loading={!companies.data} />
-          ) : (
-            <div className="cx-base">
-              <aside className="cx-base__filters" aria-label="Filtros">
-                <Panel label="Ciclo de vida">
-                  <ul className="cx-checks">
-                    {LIFECYCLES.map((l) => (
-                      <li key={l}>
-                        <label className="cx-check">
-                          <input type="checkbox" className="checkbox" checked={cycles.has(l)} onChange={() => toggleCycle(l)} />
-                          <span>{LIFECYCLE_LABEL[l]}</span>
-                          <span className="cx-check__count tabular">{countBy(l)}</span>
-                        </label>
-                      </li>
-                    ))}
-                  </ul>
-                </Panel>
-              </aside>
-              <div className="cx-base__table">
-                {companies.isError ? (
-                  <Card>
-                    <EmptyState icon="alert" title="Falha ao carregar" body="Não foi possível carregar a base agora." />
-                  </Card>
-                ) : !companies.data ? (
-                  <Card>
-                    <SkeletonLines lines={6} />
-                  </Card>
-                ) : rows.length === 0 ? (
-                  <Card>
-                    <EmptyState icon="search" title="Nenhuma empresa aqui" body={debounced ? 'Nada combina com a busca.' : 'Nenhuma empresa neste recorte.'} />
-                  </Card>
-                ) : (
-                  <CompaniesTable rows={rows} total={all.length} onOpen={(c) => navigate(`/comercial/empresas/${c.id}`)} />
-                )}
-              </div>
-            </div>
+        </header>
+        <div className="cm-toolbar">
+          <Segmented
+            ariaLabel="Ver empresas ou pessoas"
+            value={view}
+            onChange={(next) => setParam('ver', next === 'empresas' ? null : next)}
+            options={[
+              { value: 'empresas', label: `Empresas${companies.data ? ` · ${companies.data.counts.all}` : ''}` },
+              { value: 'pessoas', label: `Pessoas${peopleCount !== null ? ` · ${peopleCount}` : ''}` },
+            ]}
+          />
+          {view === 'empresas' && (
+            <Segmented ariaLabel="Recortes" value={slice} onChange={(next) => setParam('recorte', next === 'all' ? null : next)} options={sliceOptions} />
           )}
-        </>
-      )}
+          <div className="cm-toolbar__end">
+            <div className="search-field cm-toolbar__search">
+              <Icon name="search" size={15} />
+              <TextInput value={search} onChange={setSearch} placeholder={view === 'empresas' ? 'Nome ou setor' : 'Nome, e-mail ou cargo'} ariaLabel="Buscar nos clientes" />
+            </div>
+            <Button variant="primary" icon="plus" onClick={onNewCompany}>
+              Nova empresa
+            </Button>
+          </div>
+        </div>
+
+        {view === 'pessoas' ? (
+          <PeopleTable q={debounced} mobile={mobile} />
+        ) : slice === 'no_company' ? (
+          <OrphanDeals data={companies.data} loading={!companies.data} />
+        ) : (
+          <>
+            <div className="cm-chips" role="group" aria-label="Ciclo de vida">
+              {LIFECYCLES.map((l) => (
+                <button
+                  key={l}
+                  type="button"
+                  className={`cm-chip cm-chip--${LIFECYCLE_TONE[l]}${cycles.has(l) ? ' is-active' : ''}`}
+                  aria-pressed={cycles.has(l)}
+                  onClick={() => toggleCycle(l)}
+                >
+                  {LIFECYCLE_LABEL[l]} · <span className="tabular">{countBy(l)}</span>
+                </button>
+              ))}
+            </div>
+            {companies.isError ? (
+              <LoadError title="Falha ao carregar" body="Não foi possível carregar os clientes agora." onRetry={() => companies.refetch()} retrying={companies.isFetching} />
+            ) : !companies.data ? (
+              <SkeletonLines lines={6} />
+            ) : rows.length === 0 ? (
+              <EmptyState icon="search" title="Nenhuma empresa aqui" body={debounced ? 'Nada combina com a busca.' : 'Nenhuma empresa neste recorte.'} />
+            ) : (
+              <CompaniesTable rows={rows} total={all.length} mobile={mobile} onOpen={(c) => navigate(`/comercial/empresas/${c.id}`)} />
+            )}
+            {noTouchAtAll && (
+              <p className="pl-alert cm-alert">
+                <Icon name="info" size={15} />
+                <span>Nenhuma empresa tem conversa registrada ("nunca"). Registrar o último toque é o que faz o recorte "Sem conversa há 30 dias" funcionar.</span>
+              </p>
+            )}
+          </>
+        )}
+      </section>
     </div>
   )
 }
 
-function CompaniesTable({ rows, total, onOpen }: { rows: CompanyRow[]; total: number; onOpen: (c: CompanyRow) => void }) {
+function CompaniesTable({ rows, total, mobile, onOpen }: { rows: CompanyRow[]; total: number; mobile: boolean; onOpen: (c: CompanyRow) => void }) {
+  const foot = (
+    <p className="cm-foot">
+      Mostrando {rows.length} de {total} {total === 1 ? 'empresa' : 'empresas'}
+    </p>
+  )
+  if (mobile) {
+    return (
+      <>
+        <ul className="cm-list">
+          {rows.map((c) => (
+            <ListRow
+              key={c.id}
+              as="li"
+              variant="mobile"
+              title={c.name}
+              meta={`${LIFECYCLE_LABEL[c.lifecycle]} · ${c.segment ?? 'sem setor'}`}
+              value={c.revenueYearCents ? money(c.revenueYearCents) : '-'}
+              valueMeta={relativeTouch(c.lastTouchOn) ? `toque ${relativeTouch(c.lastTouchOn)}` : 'nunca'}
+              onOpen={() => onOpen(c)}
+            />
+          ))}
+        </ul>
+        {foot}
+      </>
+    )
+  }
   return (
-    <Panel flush>
+    <>
       <div className="table-wrap">
-        <table className="table table--stack-mobile table--stack-compact table--clickable cx-table">
+        <table className="table table--clickable cx-table cm-table">
           <thead>
             <tr>
               <th scope="col">Empresa</th>
@@ -200,7 +262,7 @@ function CompaniesTable({ rows, total, onOpen }: { rows: CompanyRow[]; total: nu
                   <span className="cx-row__sub">{c.segment ?? 'sem setor'}</span>
                 </td>
                 <td data-label="Ciclo">
-                  <Tag tone={LIFECYCLE_TONE[c.lifecycle]}>{LIFECYCLE_LABEL[c.lifecycle]}</Tag>
+                  <Pill tone={LIFECYCLE_TONE[c.lifecycle]}>{LIFECYCLE_LABEL[c.lifecycle]}</Pill>
                 </td>
                 <td data-label="Último toque" className="tabular">
                   {relativeTouch(c.lastTouchOn) ?? <span className="cx-warn">nunca</span>}
@@ -211,37 +273,23 @@ function CompaniesTable({ rows, total, onOpen }: { rows: CompanyRow[]; total: nu
                 <td className="table__num" data-label="Receita no ano">
                   {c.revenueYearCents ? <span className="tabular">{money(c.revenueYearCents)}</span> : <span className="muted">-</span>}
                 </td>
-                <td data-label="Procedência">{c.origin ? <OriginTag origin={c.origin} /> : c.originLabel ? <Tag>{c.originLabel}</Tag> : <span className="muted">-</span>}</td>
+                <td data-label="Procedência">{c.origin ? ORIGIN_LABEL[c.origin] : (c.originLabel ?? <span className="muted">-</span>)}</td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
-      <div className="cx-panel__foot">
-        <span>
-          Mostrando {rows.length} de {total} {total === 1 ? 'empresa' : 'empresas'}
-        </span>
-      </div>
-    </Panel>
+      {foot}
+    </>
   )
 }
 
 function OrphanDeals({ data, loading }: { data: ReturnType<typeof useCompanies>['data']; loading: boolean }) {
   const navigate = useNavigate()
-  if (loading || !data)
-    return (
-      <Card>
-        <SkeletonLines lines={4} />
-      </Card>
-    )
-  if (data.orphanDeals.length === 0)
-    return (
-      <Card>
-        <EmptyState icon="check" title="Todo negócio tem empresa" />
-      </Card>
-    )
+  if (loading || !data) return <SkeletonLines lines={4} />
+  if (data.orphanDeals.length === 0) return <EmptyState icon="check" title="Todo negócio tem empresa" />
   return (
-    <Panel label="Negócios sem empresa" count={data.orphanDeals.length}>
+    <div className="cm-orphans">
       <p className="cx-note">Abra o negócio e ligue a uma empresa em "O que foi combinado".</p>
       {data.orphanDeals.map((d) => (
         <button key={d.id} type="button" className="cx-row cx-row--button" onClick={() => navigate(`/comercial/negocios/${d.id}`)}>
@@ -255,36 +303,38 @@ function OrphanDeals({ data, loading }: { data: ReturnType<typeof useCompanies>[
           </span>
         </button>
       ))}
-    </Panel>
+    </div>
   )
 }
 
-function PeopleTable({ q }: { q: string }) {
+function PeopleTable({ q, mobile }: { q: string; mobile: boolean }) {
   const navigate = useNavigate()
   const list = usePeople(q)
   const rows = list.data?.people ?? []
-  if (list.isError)
+  if (list.isError) return <LoadError title="Falha ao carregar" body="Não foi possível carregar as pessoas agora." onRetry={() => list.refetch()} retrying={list.isFetching} />
+  if (!list.data) return <SkeletonLines lines={5} />
+  if (rows.length === 0) return <EmptyState icon="user" title="Nenhuma pessoa" body={q ? 'Nada combina com a busca.' : 'Cadastre as pessoas na ficha de cada empresa.'} />
+  if (mobile) {
     return (
-      <Card>
-        <EmptyState icon="alert" title="Falha ao carregar" body="Não foi possível carregar as pessoas agora." />
-      </Card>
+      <ul className="cm-list">
+        {rows.map((p) => (
+          <ListRow
+            key={p.id}
+            as="li"
+            variant="mobile"
+            title={p.isPrimary ? `${p.name} · principal` : p.name}
+            meta={[p.role ?? 'sem cargo', p.clientName ?? 'sem empresa'].join(' · ')}
+            valueMeta={relativeTouch(p.lastTouchOn) ? `toque ${relativeTouch(p.lastTouchOn)}` : 'nunca'}
+            onOpen={() => navigate(`/comercial/pessoas/${p.id}`)}
+          />
+        ))}
+      </ul>
     )
-  if (!list.data)
-    return (
-      <Card>
-        <SkeletonLines lines={5} />
-      </Card>
-    )
-  if (rows.length === 0)
-    return (
-      <Card>
-        <EmptyState icon="user" title="Nenhuma pessoa" body={q ? 'Nada combina com a busca.' : 'Cadastre as pessoas na ficha de cada empresa.'} />
-      </Card>
-    )
+  }
   return (
-    <Panel flush>
+    <>
       <div className="table-wrap">
-        <table className="table table--stack-mobile table--stack-compact table--clickable cx-table">
+        <table className="table table--clickable cx-table cm-table">
           <thead>
             <tr>
               <th scope="col">Pessoa</th>
@@ -298,7 +348,7 @@ function PeopleTable({ q }: { q: string }) {
               <tr key={p.id} tabIndex={0} onClick={() => navigate(`/comercial/pessoas/${p.id}`)} onKeyDown={(event) => event.key === 'Enter' && navigate(`/comercial/pessoas/${p.id}`)}>
                 <td data-label="__lead">
                   <span className="cx-row__title">
-                    {p.name} {p.isPrimary && <Tag tone="dark">Principal</Tag>}
+                    {p.name} {p.isPrimary && <Pill>Principal</Pill>}
                   </span>
                   <span className="cx-row__sub">{p.role ?? 'sem cargo'}</span>
                 </td>
@@ -312,6 +362,6 @@ function PeopleTable({ q }: { q: string }) {
           </tbody>
         </table>
       </div>
-    </Panel>
+    </>
   )
 }

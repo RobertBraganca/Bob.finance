@@ -1,0 +1,977 @@
+/* ==================================================================
+   Etapa 3 (Lançamentos e Importar).
+   Figma: "Redesign · Etapa 3" em 1440, "Etapa 9" em 390 (Lançamentos) e
+   "Etapa 10" (Lançamentos · Parcelamentos). Usa as peças da Etapa 2
+   (`.ac`, `.ac-context-row`, `.ac-eyebrow`) e os componentes do bloco 1.
+   ================================================================== */
+
+/* ---- Abas da tela: pílula escura com a contagem --------------------- */
+.lc-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  flex: none;
+}
+.lc-tabs__btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  height: 34px;
+  padding: 0 var(--sp-3);
+  border: 0;
+  border-radius: var(--r-pill);
+  background: none;
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: 500;
+  color: var(--ink-2);
+  cursor: pointer;
+  transition: background var(--dur-fast) var(--ease-out);
+}
+.lc-tabs__btn:hover {
+  background: var(--surface-hover);
+}
+.lc-tabs__btn[aria-selected='true'] {
+  background: var(--ink-1);
+  color: var(--surface);
+}
+.lc-tabs__btn:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.lc-tabs__count {
+  font-size: var(--text-2xs);
+  font-variant-numeric: tabular-nums;
+  opacity: 0.75;
+}
+
+/* ---- Linha de resumo: Entrou (4), Saiu (4), card escuro (4) --------- */
+.lc-summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--sp-6);
+}
+@media (min-width: 1024px) {
+  .lc-summary {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+.lc-flow,
+.lc-result {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  padding: var(--sp-5);
+  border-radius: 20px;
+}
+.lc-flow__value .money--hero .money__major {
+  font-size: 2.25rem;
+}
+.lc-flow__value .money--hero .money__minor {
+  font-size: 1.375rem;
+}
+.lc-flow__bar {
+  height: 6px;
+  border-radius: var(--r-pill);
+  background: color-mix(in srgb, var(--series-1) 18%, var(--surface-muted));
+  overflow: hidden;
+}
+.lc-flow__bar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+}
+.lc-flow__bar--in > span {
+  background: var(--status-good);
+}
+.lc-flow__bar--out > span {
+  background: var(--delta-down);
+}
+.lc-flow__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+  font-size: var(--text-xs);
+  color: var(--ink-3);
+}
+.lc-result .ac-eyebrow {
+  color: var(--on-slab-2);
+}
+.lc-result__note {
+  margin: 0;
+}
+
+/* Celular: um card só (Etapa 9). */
+.lc-msum {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  padding: var(--sp-5);
+}
+.lc-msum__top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--sp-3);
+}
+.lc-msum__top .money--hero .money__major {
+  font-size: 2rem;
+}
+.lc-msum__top .money--hero .money__minor {
+  font-size: 1.25rem;
+}
+.lc-msum__split {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-3);
+  padding-top: var(--sp-4);
+  border-top: 1px solid var(--hairline);
+}
+.lc-msum__col {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.lc-msum__label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--text-xs);
+  color: var(--ink-2);
+}
+.lc-msum__meta {
+  font-size: var(--text-2xs);
+  color: var(--ink-3);
+}
+.lc-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+.lc-dot--in {
+  background: var(--status-good);
+}
+.lc-dot--out {
+  background: var(--delta-down);
+}
+
+/* ---- Card da lista: filtros, opções, lote, tabela, rodapé ----------- */
+.lc-list {
+  border-radius: 20px;
+  overflow: visible;
+}
+.lc-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-3);
+  padding: var(--sp-5) var(--sp-5) var(--sp-2);
+}
+.lc-search {
+  flex: 1 1 260px;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  height: 36px;
+  padding: 0 var(--sp-4);
+  border-radius: var(--r-pill);
+  background: var(--surface-muted);
+  color: var(--ink-3);
+}
+.lc-search:focus-within {
+  box-shadow: 0 0 0 2px var(--focus);
+}
+.lc-search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: var(--text-sm);
+  color: var(--ink-1);
+  outline: none;
+}
+.lc-search input::placeholder {
+  color: var(--ink-4);
+}
+.lc-filters__selects {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+}
+.lc-filters__tag,
+.lc-filters__sort {
+  min-width: 150px;
+}
+.lc-filters__tag .select,
+.lc-filters__sort .select {
+  height: 36px;
+  min-height: 36px;
+  border-radius: var(--r-pill);
+  background-color: var(--surface-muted);
+  border-color: transparent;
+  font-size: var(--text-sm);
+  font-weight: 500;
+}
+.lc-filters .filter-select {
+  border-color: transparent;
+  background: var(--surface-muted);
+  font-weight: 500;
+}
+
+.lc-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2) var(--sp-5);
+  padding: var(--sp-2) var(--sp-5) var(--sp-3);
+}
+.lc-check {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  font-size: var(--text-sm);
+  color: var(--ink-2);
+  cursor: pointer;
+}
+.lc-chip {
+  gap: 6px;
+}
+.lc-chip button {
+  display: inline-flex;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+.lc-bulk {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+  margin: 0 var(--sp-5) var(--sp-3);
+  padding: var(--sp-2) var(--sp-3);
+  border-radius: var(--r-xl);
+  background: var(--surface-muted);
+  font-size: var(--text-sm);
+}
+
+/* Tabela em grade: a linha é o alvo (o `::after` do título cobre a linha). */
+.lc-table-wrap {
+  overflow-x: auto;
+}
+.lc-table {
+  --lc-cols: 44px 76px minmax(220px, 1fr) minmax(150px, 220px) minmax(96px, 130px) 120px 84px;
+  min-width: 860px;
+}
+.lc-tr {
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--lc-cols);
+  align-items: center;
+  gap: var(--sp-3);
+  min-height: 64px;
+  padding: var(--sp-2) var(--sp-5);
+  border-bottom: 1px solid var(--hairline);
+  font-size: var(--text-sm);
+  transition: background var(--dur-fast) var(--ease-out);
+}
+.lc-tr:not(.lc-tr--head):hover {
+  background: var(--surface-hover);
+  cursor: pointer;
+}
+.lc-tr[data-selected] {
+  background: color-mix(in srgb, var(--brand) 5%, transparent);
+}
+.lc-tr--head {
+  min-height: 38px;
+  background: var(--surface-muted);
+  border-top: 1px solid var(--hairline);
+  font-size: var(--text-2xs);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+.lc-tr > * {
+  min-width: 0;
+}
+.lc-tr .list-row__hit::after {
+  border-radius: 0;
+}
+.lc-above {
+  position: relative;
+  z-index: 1;
+}
+.lc-date {
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+.lc-desc {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.lc-desc__title {
+  font-weight: 500;
+  color: var(--ink-1);
+}
+.lc-desc__title .truncate {
+  display: block;
+}
+.lc-desc__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--text-2xs);
+  color: var(--ink-3);
+}
+.lc-tag {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+.lc-tag__pick {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  max-width: 100%;
+}
+.lc-tag__pick .select--bare {
+  font-size: var(--text-sm);
+  color: var(--ink-2);
+  max-width: 190px;
+}
+.lc-swatch {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+.lc-suggest {
+  border: 0;
+  cursor: pointer;
+}
+.lc-account {
+  color: var(--ink-2);
+}
+.lc-num {
+  text-align: right;
+  justify-self: end;
+}
+.lc-value {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.lc-actions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--sp-1);
+}
+.lc-tr[data-settled] .lc-desc,
+.lc-tr[data-settled] .lc-value,
+.lc-tr[data-hidden] .lc-desc,
+.lc-tr[data-hidden] .lc-value {
+  opacity: 0.6;
+}
+.lc-tr[data-ignored] .lc-desc__title,
+.lc-tr[data-ignored] .lc-value {
+  text-decoration: line-through;
+}
+
+.lc-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  padding: var(--sp-4) var(--sp-5);
+  font-size: var(--text-sm);
+  color: var(--ink-3);
+}
+
+/* ---- Celular: lista por dia ------------------------------------------ */
+.lc-pending {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  margin: 0 var(--sp-4) var(--sp-3);
+  padding: var(--sp-3) var(--sp-4);
+  border-radius: var(--r-xl);
+  background: color-mix(in srgb, var(--status-warning) 18%, transparent);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  color: var(--ink-1);
+}
+.lc-pending i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--status-warning);
+}
+.lc-days {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  padding: 0 var(--sp-3) var(--sp-2);
+}
+.lc-day {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+.lc-day__label {
+  padding: 0 var(--sp-2);
+}
+.lc-day__card {
+  padding: 4px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-card);
+  background: var(--paper);
+}
+.lc-day__card .list-row + .list-row::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 60px;
+  right: var(--sp-3);
+  border-top: 1px solid var(--hairline);
+}
+.lc-dir {
+  display: inline-grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--r-lg);
+}
+.lc-dir--in {
+  background: color-mix(in srgb, var(--status-good) 14%, transparent);
+  color: var(--delta-up);
+}
+.lc-dir--out {
+  background: color-mix(in srgb, var(--status-critical) 14%, transparent);
+  color: var(--delta-down);
+}
+
+/* ---- Parcelamentos (Etapa 10) ---------------------------------------- */
+.lc-inst-stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-5) var(--sp-6);
+  padding: var(--sp-2) 0;
+}
+@media (min-width: 1024px) {
+  .lc-inst-stats {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+.lc-inst-stat {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+.lc-inst-stat__label {
+  font-size: var(--text-sm);
+  color: var(--ink-2);
+}
+.lc-inst-stat__meta {
+  font-size: var(--text-xs);
+  color: var(--ink-3);
+}
+.lc-inst-filter {
+  padding: var(--sp-3) var(--sp-5);
+}
+.lc-inst-list {
+  margin: 0;
+  padding: 0 0 var(--sp-2);
+  list-style: none;
+}
+.lc-inst {
+  position: relative;
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1.4fr) minmax(0, 1fr) repeat(3, minmax(88px, auto)) 32px;
+  align-items: center;
+  gap: var(--sp-4);
+  padding: var(--sp-4) var(--sp-5);
+  border-top: 1px solid var(--hairline);
+  transition: background var(--dur-fast) var(--ease-out);
+}
+.lc-inst:hover {
+  background: var(--surface-hover);
+  cursor: pointer;
+}
+.lc-inst[data-inactive] {
+  opacity: 0.55;
+}
+.lc-inst .list-row__hit::after {
+  border-radius: 0;
+}
+.lc-inst__text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.lc-inst__title {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-width: 0;
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+.lc-inst__title .list-row__hit {
+  min-width: 0;
+}
+.lc-inst__meta {
+  font-size: var(--text-2xs);
+  color: var(--ink-3);
+}
+.lc-inst__progress {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.lc-inst__segs {
+  display: flex;
+  gap: 3px;
+}
+.lc-inst__segs i {
+  flex: 1;
+  height: 6px;
+  border-radius: var(--r-pill);
+  background: var(--surface-muted);
+}
+.lc-inst__segs i[data-done] {
+  background: var(--status-good);
+}
+.lc-inst__num {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  font-size: var(--text-2xs);
+  color: var(--ink-3);
+}
+.lc-inst__num strong {
+  font-size: var(--text-sm);
+  color: var(--ink-1);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.lc-inst__num strong.pos {
+  color: var(--delta-up);
+}
+
+/* ==================================================================
+   Importar extratos
+   ================================================================== */
+.im-send {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--sp-6);
+  align-items: start;
+}
+@media (min-width: 1024px) {
+  .im-send {
+    grid-template-columns: minmax(0, 8fr) minmax(0, 4fr);
+  }
+}
+.im-send > .card {
+  padding: var(--sp-6);
+  border-radius: 20px;
+}
+.im-drop {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-8) var(--sp-5);
+  border: 1.5px dashed var(--line-strong);
+  border-radius: var(--r-xl);
+  text-align: center;
+  transition:
+    border-color var(--dur-fast) var(--ease-out),
+    background var(--dur-fast) var(--ease-out);
+}
+.im-drop[data-over='true'] {
+  border-color: var(--brand);
+  background: var(--brand-wash);
+}
+.im-drop__icon {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  margin-bottom: var(--sp-2);
+  border-radius: 50%;
+  background: var(--surface-muted);
+  color: var(--ink-1);
+}
+.im-drop strong {
+  font-size: var(--text-sm);
+}
+.im-drop p {
+  margin: 0 0 var(--sp-2);
+  font-size: var(--text-sm);
+  color: var(--ink-3);
+}
+
+.im-steps {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.im-steps li {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-3);
+}
+.im-steps__n {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--surface-muted);
+  font-size: var(--text-2xs);
+  font-weight: 600;
+  color: var(--ink-2);
+}
+.im-steps strong {
+  display: block;
+  font-size: var(--text-sm);
+}
+.im-steps span {
+  font-size: var(--text-sm);
+  line-height: 1.5;
+  color: var(--ink-3);
+}
+
+/* Fila de arquivos lidos, antes de virar lote. */
+.im-queue {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  margin-top: var(--sp-4);
+}
+.im-queue__item {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  padding: var(--sp-4);
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-xl);
+  background: var(--surface);
+}
+.im-queue__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  font-size: var(--text-sm);
+}
+
+/* Importações anteriores: tabela em grade, vira lista no celular. */
+.im-history {
+  border-radius: 20px;
+}
+.im-tr {
+  --im-cols: minmax(0, 1fr) 130px 72px 88px 64px 84px 116px;
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--im-cols);
+  align-items: center;
+  gap: var(--sp-3);
+  min-height: 62px;
+  padding: var(--sp-2) var(--sp-5);
+  border-bottom: 1px solid var(--hairline);
+  font-size: var(--text-sm);
+}
+.im-tr:last-child {
+  border-bottom: 0;
+}
+.im-tr--head {
+  min-height: 36px;
+  background: var(--surface-muted);
+  font-size: var(--text-2xs);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+.im-tr[data-staged] {
+  background: color-mix(in srgb, var(--status-warning) 10%, transparent);
+}
+.im-tr[data-staged]:hover {
+  background: color-mix(in srgb, var(--status-warning) 18%, transparent);
+  cursor: pointer;
+}
+.im-tr .list-row__hit::after {
+  border-radius: 0;
+}
+.im-tr > * {
+  min-width: 0;
+}
+.im-num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-3);
+}
+.im-num--strong {
+  font-weight: 600;
+  color: var(--ink-1);
+}
+.im-origin {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+}
+.im-origin__icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--r-lg);
+  background: var(--surface-muted);
+  color: var(--ink-2);
+}
+.im-origin__text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.im-origin__title {
+  font-weight: 500;
+  color: var(--ink-1);
+}
+.im-origin__meta {
+  font-size: var(--text-2xs);
+  color: var(--ink-3);
+}
+.im-action {
+  display: flex;
+  justify-content: flex-end;
+}
+.im-mobile-meta {
+  display: none;
+}
+
+/* Revisão do lote. */
+.im-review-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--sp-3);
+  margin-bottom: var(--sp-4);
+}
+.im-review-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--sp-3) var(--sp-4);
+  border-radius: var(--r-xl);
+  background: var(--surface-muted);
+}
+.im-review-stat span {
+  font-size: var(--text-2xs);
+  color: var(--ink-3);
+}
+.im-review-stat strong {
+  font-family: var(--font-display);
+  font-size: var(--text-lg);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.im-review-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  margin-bottom: var(--sp-3);
+}
+.im-review-table {
+  max-height: 420px;
+  overflow-y: auto;
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-xl);
+}
+.im-review-note {
+  margin: var(--sp-3) 0 0;
+  font-size: var(--text-2xs);
+  color: var(--ink-3);
+}
+
+/* ---- Celular (Etapa 9, 390) ------------------------------------------ */
+@media (max-width: 767px) {
+  .lc-hide-mobile {
+    display: none;
+  }
+  .lc-context {
+    gap: var(--sp-2);
+  }
+  /* No Figma a busca, os chips e os dias ficam soltos no fundo da tela, sem o card. */
+  .lc-list {
+    border: 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+  }
+  .lc-filters {
+    padding: 0 0 var(--sp-2);
+  }
+  .lc-search {
+    flex-basis: 100%;
+    height: 44px;
+    background: var(--paper);
+    border: 1px solid var(--hairline);
+  }
+  .lc-filters__selects {
+    width: 100%;
+  }
+  .lc-filters .filter-select,
+  .lc-filters__tag .select,
+  .lc-filters__sort .select {
+    background-color: var(--paper);
+    border: 1px solid var(--line);
+  }
+  .lc-pending {
+    margin: 0 0 var(--sp-3);
+  }
+  .lc-days {
+    padding: 0;
+  }
+  .lc-foot {
+    padding: var(--sp-3) 0;
+  }
+  .lc-filters__tag,
+  .lc-filters__sort {
+    min-width: 0;
+    flex: none;
+  }
+  .lc-options {
+    gap: var(--sp-2);
+    padding: 0 0 var(--sp-3);
+  }
+  /* "Só sem TAG" e "Ocultos" viram chips, como no Figma; a caixa fica para o leitor de tela. */
+  .lc-options .lc-check {
+    position: relative;
+    height: 36px;
+    padding: 0 var(--sp-3);
+    border: 1px solid var(--line);
+    border-radius: var(--r-pill);
+    background: var(--surface);
+    font-weight: 500;
+    color: var(--ink-1);
+  }
+  .lc-options .lc-check:has(input:checked) {
+    border-color: var(--ink-1);
+    background: var(--ink-1);
+    color: var(--surface);
+  }
+  .lc-options .lc-check input {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+  }
+  .lc-options .lc-check:has(input:focus-visible) {
+    box-shadow: 0 0 0 2px var(--focus);
+  }
+  .lc-tabs {
+    display: flex;
+    width: 100%;
+    padding: 3px;
+    border-radius: var(--r-pill);
+    background: var(--surface-muted);
+  }
+  .lc-tabs__btn {
+    flex: 1;
+    justify-content: center;
+  }
+  .lc-tabs__btn[aria-selected='true'] {
+    background: var(--surface);
+    color: var(--ink-1);
+    box-shadow: var(--shadow-sm, 0 1px 2px rgba(0, 0, 0, 0.08));
+  }
+  .lc-tabs__count::before {
+    content: '· ';
+  }
+  .lc-foot {
+    justify-content: center;
+    text-align: center;
+    font-size: var(--text-2xs);
+  }
+
+  .lc-inst-filter {
+    padding: var(--sp-3) var(--sp-4);
+  }
+  .lc-inst {
+    grid-template-columns: 36px minmax(0, 1fr) 32px;
+    gap: var(--sp-2) var(--sp-3);
+    padding: var(--sp-4);
+  }
+  .lc-inst__progress {
+    grid-column: 2 / -1;
+    grid-row: 2;
+  }
+  .lc-inst__num {
+    display: none;
+  }
+  .lc-inst > .lc-above {
+    grid-column: 3;
+    grid-row: 1;
+  }
+
+  .im-send > .card {
+    padding: var(--sp-5);
+    border-radius: var(--r-card);
+  }
+  .im-drop {
+    padding: var(--sp-6) var(--sp-4);
+  }
+  .im-tr--head {
+    display: none;
+  }
+  .im-tr {
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding: var(--sp-3) var(--sp-4);
+  }
+  .im-tr > .im-num,
+  .im-tr > .im-status {
+    display: none;
+  }
+  .im-mobile-meta {
+    display: inline;
+  }
+  /* Conta e período inteiros, em até duas linhas, em vez de cortar o final. */
+  .im-origin__title,
+  .im-origin__title .truncate,
+  .im-origin__meta {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .im-origin {
+    align-items: flex-start;
+  }
+  .im-review-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

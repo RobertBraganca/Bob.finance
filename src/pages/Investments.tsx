@@ -21,11 +21,13 @@ import {
   date as fmtDate,
 } from '../lib/format'
 import {
+  ActionMenu,
   Bento,
   Button,
   Card,
   ConfirmDeleteModal,
   EmptyState,
+  Calculating,
   FilterSelect,
   Icon,
   KpiTile,
@@ -43,14 +45,16 @@ import {
   TextInput,
   useToast,
   type AssumptionBag,
-  type IconName,
   LoadError,
+  Money,
+  Pill,
+  METER_LABEL,
+  type MeterState,
+  type PillTone,
 } from '../components/ui'
 import { PageHeader } from '../components/shell/Shell'
 import { Alert, AlertDescription, AlertTitle } from '../components/ui/alert'
 import {
-  AllocationChart,
-  AssetClassRing,
   GoalProjectionChart,
   PortfolioEvolutionChart,
   type AllocationSlice,
@@ -59,7 +63,9 @@ import {
 import { ProfitabilityChart } from '../components/charts/ProfitabilityChart'
 import { DateRangePopover } from '../components/ui/DateRangePopover'
 import { RANGE_PRESET_MONTHS, RANGE_PRESET_OPTIONS, type RangePreset } from '../lib/rangePresets'
-import { GoalModal, type Goal, type Projection } from '../components/ui/GoalModal'
+import { GoalDeleteConfirm, GoalModal, type Goal, type Projection } from '../components/ui/GoalModal'
+import { IvBar, IvKpi } from './debt/EndividamentoParts'
+import { AllocationPanel, ClassTargetMeter, DriftBar, classColor } from './investments/CarteiraParts'
 // Abas carregadas sob demanda (revisão de 07/10/2026): quem abre só a
 // Carteira não baixa Aposentadoria, Proventos, Calculadoras e o plano de imóvel.
 const AposentadoriaTab = lazy(() => import('./Aposentadoria').then((m) => ({ default: m.AposentadoriaTab })))
@@ -139,6 +145,27 @@ const INVESTMENTS_SKELETON_CARDS: Array<{ span: 6 | 12; variant: 'lines' | 'stat
   { span: 6, variant: 'block', height: 300 },
 ]
 
+const TAB_OPTIONS: Array<{ value: InvestmentsTab; label: string }> = [
+  { value: 'portfolio', label: 'Carteira' },
+  { value: 'contribute', label: 'Aportar' },
+  { value: 'ledger', label: 'Movimentações' },
+  { value: 'proventos', label: 'Proventos' },
+  { value: 'goals', label: 'Metas' },
+  { value: 'profitability', label: 'Rentabilidade' },
+  { value: 'retirement', label: 'Aposentadoria' },
+  { value: 'calculators', label: 'Calculadoras' },
+]
+
+/** Período e tipo da Carteira: moram no contexto do topo, fora do painel da aba. */
+function usePortfolioRange() {
+  const [preset, setPreset] = useState<SummaryRangePreset>('12m')
+  const [customFrom, setCustomFrom] = useState('')
+  const [customTo, setCustomTo] = useState(todayIso)
+  const [classFilter, setClassFilter] = useState<string | null>(null)
+  return { preset, setPreset, customFrom, setCustomFrom, customTo, setCustomTo, classFilter, setClassFilter }
+}
+type PortfolioRange = ReturnType<typeof usePortfolioRange>
+
 export function InvestmentsPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const tab: InvestmentsTab = SLUG_TAB[searchParams.get('aba') ?? ''] ?? 'portfolio'
@@ -165,59 +192,73 @@ export function InvestmentsPage() {
     queryKey: ['investments'],
     queryFn: () => api.get<PortfolioResponse>('/investments'),
   })
+  const range = usePortfolioRange()
 
   const data = portfolio.data
 
   return (
     <>
-      {/* A navegação das seções mora no cabeçalho, no lugar onde o Painel põe o
-          filtro de período: fica presa no topo ao rolar e a página abre direto
-          nos números (revisão de design de 04/10/2026). */}
-      <PageHeader
-        title="Investimentos"
-        subtitle="Carteira, aportes, metas e proventos"
-        tabs={{
-          ariaLabel: 'Seções de Investimentos',
-          value: tab,
-          onChange: setTab,
-          options: [
-            { value: 'portfolio', label: 'Carteira' },
-            { value: 'contribute', label: 'Aportar' },
-            { value: 'ledger', label: 'Movimentações' },
-            { value: 'proventos', label: 'Proventos' },
-            // Sem número até carregar: "Metas (0)" aparecia antes de "Metas (3)".
-            { value: 'goals', label: data ? `Metas (${data.goals.length})` : 'Metas' },
-            { value: 'profitability', label: 'Rentabilidade' },
-            { value: 'retirement', label: 'Aposentadoria' },
-            { value: 'calculators', label: 'Calculadoras' },
-          ],
-        }}
-        actions={
-          /* "Atualizar cotações" foi para o card "Meus ativos", onde as
-             cotações aparecem: no cabeçalho ele surgia atrasado (depende
-             da carteira carregada) e, com mais dois botões, ocupava 193px
-             do topo do telefone. */
-          <div className="row">
-            <Button icon="plus" onClick={() => setAssetModal(true)} title="Novo ativo">
-              {/* No telefone estreito o rótulo some da tela (fica para o
-                  leitor de tela) e os dois botões cabem numa linha só. */}
-              <span className="btn__label--collapse">Novo ativo</span>
-            </Button>
-            <Button
-              variant="primary"
-              icon="trending"
-              onClick={() => setTradeModal(true)}
-              disabled={(data?.assetCount ?? 0) === 0}
-            >
-              Registrar operação
-            </Button>
+      <PageHeader title="Investimentos" />
+
+      <div className="page ac iv">
+        {/* Contexto da Etapa 5: as seções em pílula; à direita, o período e o
+            tipo na Carteira, ou os atalhos de cadastro nas outras abas. */}
+        <div className="ac-context-row">
+          <div className="lc-tabs" role="tablist" aria-label="Seções de Investimentos">
+            {TAB_OPTIONS.map((option) => (
+              <button
+                key={option.value}
+                type="button"
+                role="tab"
+                aria-selected={tab === option.value}
+                className="lc-tabs__btn"
+                onClick={() => setTab(option.value)}
+              >
+                {option.label}
+                {/* Sem número até carregar: "Metas · 0" aparecia antes de "Metas · 3". */}
+                {option.value === 'goals' && data && <span className="lc-tabs__count">{data.goals.length}</span>}
+              </button>
+            ))}
           </div>
-        }
-      />
+          <div className="pl-context-actions">
+            {tab === 'portfolio' && data && data.assetCount > 0 ? (
+              <>
+                <FilterSelect
+                  icon="calendar"
+                  value={range.preset}
+                  options={SUMMARY_RANGE_OPTIONS}
+                  onChange={(value) => range.setPreset(value ?? '12m')}
+                />
+                {range.preset === 'custom' && (
+                  <DateRangePopover
+                    icon="calendar"
+                    label={range.customFrom && range.customTo ? `${fmtDate(range.customFrom)} a ${fmtDate(range.customTo)}` : 'Escolher datas'}
+                    from={range.customFrom || range.customTo}
+                    to={range.customTo}
+                    onApply={(from, to) => {
+                      range.setCustomFrom(from)
+                      range.setCustomTo(to)
+                    }}
+                  />
+                )}
+                <FilterSelect icon="tags" value={range.classFilter} placeholder="Todos os tipos" options={data.assetClasses} onChange={range.setClassFilter} />
+              </>
+            ) : (
+              <>
+                <Button size="sm" icon="plus" onClick={() => setAssetModal(true)}>
+                  Novo ativo
+                </Button>
+                <Button size="sm" variant="primary" icon="trending" onClick={() => setTradeModal(true)} disabled={(data?.assetCount ?? 0) === 0}>
+                  Registrar operação
+                </Button>
+              </>
+            )}
+          </div>
+        </div>
 
       {/* `key={tab}`: cada troca de seção remonta o painel e a entrada
           (`.tab-panel`) roda de novo, um único movimento curto. */}
-      <div className="page stack stack--loose tab-panel" key={tab}>
+      <div className="iv-panel tab-panel" key={tab}>
         <Suspense fallback={<PageSkeleton cards={INVESTMENTS_SKELETON_CARDS} />}>
         {!data && portfolio.isError ? (
           <Card>
@@ -250,6 +291,9 @@ export function InvestmentsPage() {
         ) : tab === 'portfolio' ? (
           <PortfolioTab
             data={data}
+            range={range}
+            onOpenAsset={() => setAssetModal(true)}
+            onOpenTrade={() => setTradeModal(true)}
             onOpenAlloc={() => setAllocModal(true)}
             onOpenCriteria={(payload) => setCriteriaModal(payload)}
             onAddTrade={(assetClass) => {
@@ -279,6 +323,7 @@ export function InvestmentsPage() {
           <GoalsEnvironment goals={data.goals} goalPurposes={data.goalPurposes} />
         )}
         </Suspense>
+      </div>
       </div>
 
       {assetModal && <AssetModal classes={data?.assetClasses ?? []} onClose={() => setAssetModal(false)} />}
@@ -430,37 +475,27 @@ type RangeSummaryResponse = {
   valueGrowthBpsInRange: number | null
 }
 
-const ASSET_CLASS_ICON: Record<string, IconName> = {
-  stocks: 'trending',
-  fii: 'home',
-  fixed_income: 'shield',
-  treasury: 'landmark',
-  crypto: 'sparkle',
-  funds: 'layers',
-  etf_intl: 'globe',
-  cash: 'banknote',
-  pension: 'clock',
-  other: 'dots',
-  illiquid: 'wallet',
-}
 
 function PortfolioTab({
   data,
+  range,
+  onOpenAsset,
+  onOpenTrade,
   onOpenAlloc,
   onOpenCriteria,
   onAddTrade,
   onViewTrades,
 }: {
   data: PortfolioResponse
+  range: PortfolioRange
+  onOpenAsset: () => void
+  onOpenTrade: () => void
   onOpenAlloc: () => void
   onOpenCriteria: (payload: { assetId: number; name: string; assetClass: string }) => void
   onAddTrade: (assetClass: string) => void
   onViewTrades: (label: string, assetIds: number[]) => void
 }) {
-  const [rangePreset, setRangePreset] = useState<SummaryRangePreset>('12m')
-  const [customFrom, setCustomFrom] = useState('')
-  const [customTo, setCustomTo] = useState(todayIso)
-  const [classFilter, setClassFilter] = useState<string | null>(null)
+  const { preset: rangePreset, customFrom, customTo, classFilter } = range
   const [expanded, setExpanded] = useState<Set<string>>(new Set())
   const [showTracked, setShowTracked] = useState(false)
 
@@ -585,111 +620,69 @@ function PortfolioTab({
   const rangeShort = rangePreset === 'since_start' ? 'desde o início' : rangePreset === 'custom' ? 'no período' : rangeLabel.toLowerCase()
   const toneOf = (value: number | null | undefined) => (value == null || value === 0 ? undefined : value > 0 ? 'up' : 'down')
 
+  const valueGrowthBps = summary.data?.valueGrowthBpsInRange ?? null
+
   return (
     // Mesmo esmaecimento do Painel enquanto um período novo carrega: os
     // números da tela continuam os anteriores até a resposta chegar.
     <div
-      className="stack stack--loose"
+      className="iv-panel"
       aria-busy={summary.isFetching || undefined}
       style={{ opacity: summary.isFetching && summary.data ? 0.72 : 1, transition: 'opacity 120ms' }}
     >
-      {/* Filtros soltos, sem card cinza em volta: no Painel o filtro é uma
-          linha de controle, não um bloco de conteúdo. */}
-      <div className="row row--wrap row--between" style={{ gap: 'var(--sp-2)' }}>
-        <div className="row row--wrap" style={{ gap: 'var(--sp-2)' }}>
-          <FilterSelect
-            icon="calendar"
-            value={rangePreset}
-            options={SUMMARY_RANGE_OPTIONS}
-            onChange={(value) => setRangePreset(value ?? '12m')}
-          />
-          {rangePreset === 'custom' && (
-            <DateRangePopover
-              icon="calendar"
-              label={customFrom && customTo ? `${fmtDate(customFrom)} a ${fmtDate(customTo)}` : 'Escolher datas'}
-              from={customFrom || customTo}
-              to={customTo}
-              onApply={(from, to) => {
-                setCustomFrom(from)
-                setCustomTo(to)
-              }}
-            />
-          )}
-        </div>
-        <FilterSelect
-          icon="tags"
-          value={classFilter}
-          placeholder="Todos os tipos"
-          options={data.assetClasses}
-          onChange={setClassFilter}
-        />
-      </div>
-
       {/*
-        A mesma linha de quatro números do Painel (04/10/2026), no lugar do
-        card preto grande, do card de lucro e do card de três rentabilidades.
-        A conta de cada número vai no ⓘ do rótulo: "Valor da carteira" não é
-        o Patrimônio do app (sem imobilizado nem conta), a variação dele
-        inclui os aportes, e a rentabilidade daqui é outra conta que a da aba
+        Linha de números da Etapa 5: o valor no card escuro e mais três. A
+        conta de cada número vai no ⓘ do rótulo: "Valor da carteira" não é o
+        Patrimônio do app (sem imobilizado nem conta), a variação dele inclui
+        os aportes, e a rentabilidade daqui é outra conta que a da aba
         Rentabilidade (revisão de 03/10/2026).
       */}
-      <div className="kpi-row">
-        <KpiTile
+      <div className="ac-row ac-row--four ac-row--stats">
+        <Slab
           accent
-          label={classFilterLabel ? `Valor em ${classFilterLabel}` : 'Valor da carteira'}
-          value={headline ? money(headline.valueCents) : '-'}
-          delta={summary.data ? summary.data.valueGrowthBpsInRange : undefined}
-          // "com aportes" mora no ⓘ: no rótulo da seta ele quebrava o card em três linhas.
-          deltaLabel={RANGE_MONTHS[rangePreset] ? `em ${rangeShort}` : rangeShort}
-          foot={headline ? <span>investido {money(headline.contributedCents)}</span> : undefined}
+          className="pl-kpi pl-kpi--hero iv-hero"
+          title={classFilterLabel ? `Valor em ${classFilterLabel}` : 'Valor da carteira'}
           assumptions={{
             formula:
               'Valor de mercado das posições: a última cotação registrada ou, sem cotação, o custo médio. Imobilizado e saldo em conta ficam de fora. A variação compara com o valor no início do período e inclui os aportes feitos nele, então não é rentabilidade.',
             ...(headline ? { valorCents: headline.valueCents, aportadoCents: headline.contributedCents } : {}),
           }}
-        />
-        <KpiTile
+        >
+          <span className="pl-kpi__value">{headline ? <Money cents={headline.valueCents} size="hero" /> : '-'}</span>
+          <span className="pl-kpi__meta">
+            {valueGrowthBps !== null && <Pill>{`${signedBps(valueGrowthBps)} ${RANGE_MONTHS[rangePreset] ? `em ${rangeShort}` : rangeShort}`}</Pill>}
+            {headline && <span className="pl-kpi__foot">investido {money(headline.contributedCents)}</span>}
+          </span>
+        </Slab>
+        <IvKpi
           label="Lucro total"
-          value={headline ? money(headline.gainCents) : '-'}
-          tone={toneOf(headline?.gainCents)}
-          foot={
-            headline ? (
-              <span>
-                capital {money(headline.capitalGainCents)} · proventos {money(headline.dividendsCents)}
-              </span>
-            ) : undefined
-          }
+          value={headline ? <Money cents={headline.gainCents} size="hero" tone={toneOf(headline.gainCents)} /> : '-'}
+          foot={headline ? `capital ${money(headline.capitalGainCents)} · proventos ${money(headline.dividendsCents)}` : undefined}
           assumptions={{
             formula: 'Ganho de capital (valor de hoje menos o que foi aportado) mais todos os proventos recebidos.',
-            ...(headline
-              ? { ganhoDeCapitalCents: headline.capitalGainCents, proventosCents: headline.dividendsCents }
-              : {}),
+            ...(headline ? { ganhoDeCapitalCents: headline.capitalGainCents, proventosCents: headline.dividendsCents } : {}),
           }}
         />
-        <KpiTile
+        <IvKpi
           label={`Rentabilidade, ${rangeShort}`}
-          value={gainBps === null ? '-' : signedBps(gainBps)}
-          tone={toneOf(gainBps)}
-          foot={allTimeBps === null ? undefined : <span>desde o início {signedBps(allTimeBps)}</span>}
+          value={<span className={`pl-kpi__index${gainBps !== null && gainBps < 0 ? ' iv-neg' : ''}`}>{gainBps === null ? '-' : signedBps(gainBps)}</span>}
+          meta={allTimeBps !== null && <Pill tone={allTimeBps >= 0 ? 'good' : 'critical'}>{`${signedBps(allTimeBps)} desde o início`}</Pill>}
           assumptions={{
             formula:
               'Ganho do período (valorização mais proventos, sem os aportes) dividido pelo valor da carteira no início do período. "Desde o início" divide o ganho total pelo valor aportado. A aba Rentabilidade encadeia o retorno de cada mês, uma conta diferente, por isso os números não batem.',
           }}
         />
-        <KpiTile
+        <IvKpi
           label={`Proventos, ${rangeShort}`}
-          value={summary.data ? money(summary.data.dividendsInRangeCents) : '-'}
-          tone={summary.data && summary.data.dividendsInRangeCents > 0 ? 'up' : undefined}
-          foot={summary.data ? <span>{money(summary.data.dividendsCents)} desde o início</span> : undefined}
-          assumptions={{
-            formula: 'Dividendos e JSCP com data de pagamento dentro do período. Os que ainda vão pagar não entram.',
-          }}
+          value={summary.data ? <Money cents={summary.data.dividendsInRangeCents} size="hero" /> : '-'}
+          foot={summary.data ? `${money(summary.data.dividendsCents)} desde o início` : undefined}
+          assumptions={{ formula: 'Dividendos e JSCP com data de pagamento dentro do período. Os que ainda vão pagar não entram.' }}
         />
       </div>
 
-      <Bento>
+      <div className="ac-row ac-row--wide">
         <Card
-          span={6}
+          className="iv-card"
           title={classFilterLabel ? `Evolução de ${classFilterLabel}` : 'Evolução da carteira'}
           subtitle="Valor aplicado e ganho de capital, mês a mês"
         >
@@ -700,16 +693,32 @@ function PortfolioTab({
           ) : (
             <PortfolioEvolutionChart data={evolutionData} surface="paper" height={260} />
           )}
+          {headline && (
+            <div className="iv-figures">
+              <span>
+                <span className="iv-meta">Investido</span>
+                <strong>{money(headline.contributedCents)}</strong>
+              </span>
+              <span>
+                <span className="iv-meta">Ganho de capital</span>
+                <strong className={headline.capitalGainCents < 0 ? 'iv-neg' : 'iv-pos'}>{money(headline.capitalGainCents)}</strong>
+              </span>
+              <span>
+                <span className="iv-meta">Proventos</span>
+                <strong className="iv-pos">{money(headline.dividendsCents)}</strong>
+              </span>
+            </div>
+          )}
         </Card>
-        <AllocationCard
+        <AllocationPanel
           allocation={data.allocation}
-          targetSumBps={targetSumBps}
+          targetSumNote={<TargetSumNote targetSumBps={targetSumBps} />}
           assumptions={deviation.data?.assumptions ?? null}
           onOpenAlloc={onOpenAlloc}
         />
-      </Bento>
+      </div>
 
-      <Bento>
+      <div className="ac-row ac-row--lead">
         <ReserveCard positions={data.positions} />
         <RebalanceCard
           allocation={data.allocation}
@@ -718,140 +727,86 @@ function PortfolioTab({
           targetSumBps={targetSumBps}
           onOpenAlloc={onOpenAlloc}
         />
-      </Bento>
+      </div>
 
       <Card
-        span={12}
-        flush
-        title={`Meus ativos (${heldTotal})`}
+        className="iv-card iv-assets"
+        title={`Meus ativos · ${heldTotal}`}
         subtitle={
           trackedTotal > 0
             ? `${heldTotal} com posição${classFilterLabel ? ` em ${classFilterLabel}` : ''} e ${trackedTotal} acompanhado${trackedTotal === 1 ? '' : 's'} sem cota`
             : undefined
         }
         actions={
-          <div className="row row--wrap" style={{ gap: 'var(--sp-2)' }}>
+          <div className="iv-assets__actions">
             <RefreshAllQuotesButton hasQuotable={hasQuotable} />
             <Button size="sm" icon="target" onClick={onOpenAlloc}>
               Configurar % ideal
+            </Button>
+            <Button size="sm" icon="plus" onClick={onOpenAsset}>
+              Novo ativo
+            </Button>
+            <Button size="sm" variant="primary" icon="trending" onClick={onOpenTrade}>
+              Registrar operação
             </Button>
           </div>
         }
       >
         {data.unpricedCount > 0 && (
-          <p className="field__hint" style={{ padding: 'var(--sp-3) var(--sp-5) 0' }}>
-            <Icon name="info" size={12} /> {data.unpricedCount} ativo(s) sem cotação registrada; o valor
-            mostrado é o custo médio.
+          <p className="iv-meta" style={{ margin: 0 }}>
+            <Icon name="info" size={12} /> {data.unpricedCount} ativo(s) sem cotação registrada; o valor mostrado é o custo médio.
           </p>
         )}
-        <div className="stack stack--tight" style={{ padding: 'var(--sp-5)' }}>
-          {heldGroups.length === 0 && (
-            <EmptyState
-              icon="wallet"
-              title={classFilterLabel ? `Nenhuma posição em ${classFilterLabel}` : 'Nenhuma posição'}
-              body="Os ativos cadastrados ainda não têm cotas. Registre uma compra para eles aparecerem aqui."
-            />
-          )}
-          {[...heldGroups, ...(showTracked ? trackedGroups : [])].map((group) => (
-            <AssetGroupCard
-              key={group.assetClass}
-              assetClass={group.assetClass}
-              label={group.label}
-              rows={group.rows}
-              classes={data.assetClasses}
-              actualBps={group.alloc?.actualBps ?? 0}
-              targetBps={group.alloc?.targetBps ?? null}
-              portfolioValueCents={data.marketValueCents}
-              expanded={expanded.has(group.assetClass)}
-              onToggle={() => toggleGroup(group.assetClass)}
-              onOpenCriteria={onOpenCriteria}
-              onAddTrade={() => onAddTrade(group.assetClass)}
-              onViewTrades={() => onViewTrades(group.label, group.rows.map((r) => r.assetId))}
-            />
-          ))}
-          {trackedGroups.length > 0 && (
-            <button
-              type="button"
-              className="btn btn--quiet btn--sm"
-              style={{ alignSelf: 'flex-start' }}
-              aria-expanded={showTracked}
-              onClick={() => setShowTracked((v) => !v)}
-            >
-              <Icon
-                name="chevronDown"
-                size={13}
-                className={`group-head__chevron${showTracked ? ' group-head__chevron--open' : ''}`}
+        {heldGroups.length === 0 ? (
+          <EmptyState
+            icon="wallet"
+            title={classFilterLabel ? `Nenhuma posição em ${classFilterLabel}` : 'Nenhuma posição'}
+            body="Os ativos cadastrados ainda não têm cotas. Registre uma compra para eles aparecerem aqui."
+          />
+        ) : (
+          <div className="iv-classes">
+            <div className="iv-classes__head" aria-hidden="true">
+              <span>Classe</span>
+              <span className="iv-num">
+                Com posição
+              </span>
+              <span className="iv-num">
+                Valor total
+              </span>
+              <span className="iv-num">
+                Variação
+              </span>
+              <span className="iv-num">
+                Rentabilidade
+              </span>
+              <span>Na carteira / meta</span>
+            </div>
+            {[...heldGroups, ...(showTracked ? trackedGroups : [])].map((group) => (
+              <AssetGroupCard
+                key={group.assetClass}
+                assetClass={group.assetClass}
+                label={group.label}
+                rows={group.rows}
+                classes={data.assetClasses}
+                actualBps={group.alloc?.actualBps ?? 0}
+                targetBps={group.alloc?.targetBps ?? null}
+                portfolioValueCents={data.marketValueCents}
+                expanded={expanded.has(group.assetClass)}
+                onToggle={() => toggleGroup(group.assetClass)}
+                onOpenCriteria={onOpenCriteria}
+                onAddTrade={() => onAddTrade(group.assetClass)}
+                onViewTrades={() => onViewTrades(group.label, group.rows.map((r) => r.assetId))}
               />
-              {showTracked ? 'Ocultar classes sem posição' : `Mostrar classes sem posição (${trackedGroups.map((g) => g.label).join(', ')})`}
-            </button>
-          )}
-        </div>
+            ))}
+          </div>
+        )}
+        {trackedGroups.length > 0 && (
+          <button type="button" className="pl-edit-link" aria-expanded={showTracked} onClick={() => setShowTracked((v) => !v)}>
+            {showTracked ? 'Ocultar classes sem posição' : `Mostrar classes sem posição (${trackedGroups.map((g) => g.label).join(', ')})`}
+          </button>
+        )}
       </Card>
     </div>
-  )
-}
-
-type AllocationView = 'composition' | 'target'
-
-/**
- * Alocação num card só, com o alternador no canto, como "Por tag" no Painel
- * (04/10/2026). Antes eram dois cards: a rosca "Ativos na carteira" e o
- * gráfico "Alocação por classe" de largura inteira, que já absorvera a tabela
- * de desvio (03/10/2026).
- *
- * Contra a meta: sua carteira hoje contra a política que você configurou,
- * por classe. A recomendação do que fazer com o desvio mora no card
- * Rebalanceamento ao lado (`decisions/0047`, que substituiu `0010` aqui).
- * A memória de cálculo do endpoint de desvio fica no ⓘ.
- */
-function AllocationCard({
-  allocation,
-  targetSumBps,
-  assumptions,
-  onOpenAlloc,
-}: {
-  allocation: AllocationSlice[]
-  targetSumBps: number
-  assumptions: AssumptionBag | null
-  onOpenAlloc: () => void
-}) {
-  const [view, setView] = useState<AllocationView>('composition')
-
-  return (
-    <Card
-      span={6}
-      title="Alocação"
-      subtitle={
-        view === 'composition' ? 'Por classe, hoje' : 'Barra: hoje · marca: meta · número: desvio em p.p.'
-      }
-      assumptions={view === 'target' ? assumptions : null}
-      actions={
-        <Segmented
-          ariaLabel="Visão da alocação"
-          value={view}
-          onChange={setView}
-          options={[
-            { value: 'composition', label: 'Composição' },
-            { value: 'target', label: 'Contra a meta' },
-          ]}
-        />
-      }
-    >
-      {view === 'composition' ? (
-        <AssetClassRing slices={allocation} surface="paper" height={200} />
-      ) : (
-        <>
-          <AllocationChart slices={allocation} surface="paper" />
-          <TargetSumNote targetSumBps={targetSumBps} />
-        </>
-      )}
-      <div className="row row--wrap" style={{ marginTop: 'auto' }}>
-        <button type="button" className="btn btn--quiet btn--sm" onClick={onOpenAlloc}>
-          <Icon name="target" size={13} />
-          Definir metas por classe
-        </button>
-      </div>
-    </Card>
   )
 }
 
@@ -997,9 +952,10 @@ function RebalanceCard({
   const withTarget = allocation
     .filter((slice) => slice.rebalanceCents !== null)
     .sort((a, b) => b.rebalanceCents! - a.rebalanceCents!)
+  const maxAbsDrift = withTarget.reduce((max, slice) => Math.max(max, Math.abs(slice.driftBps ?? 0)), 0)
 
   return (
-    <Card span={6} title="Rebalanceamento" subtitle="Quanto falta ou sobra em cada classe, contra a alocação-alvo">
+    <Card className="iv-card" title="Rebalanceamento" subtitle="Quanto falta ou sobra em cada classe, contra a alocação-alvo">
       {withTarget.length === 0 ? (
         <EmptyState
           icon="scale"
@@ -1012,34 +968,31 @@ function RebalanceCard({
           }
         />
       ) : (
-        <div className="stack stack--tight">
+        <div className="iv-stack">
           {advice ? <RebalanceRecommendation advice={advice} /> : adviceLoading ? <SkeletonLines lines={2} /> : null}
-          {/* Sem truncate (revisão de responsividade de 26/09/2026):
-              "ETFs Internacionais" cortava num telefone, competindo com o
-              desvio+valor na mesma linha — `row--wrap` deixa o valor cair
-              pra linha de baixo em vez de espremer o nome da classe. */}
-          {withTarget.map((slice) => {
-            const over = slice.rebalanceCents! < 0
-            // Dentro da tolerância (1 p.p.) não pinta de vermelho: é "na meta".
-            const flagged = (slice.driftBps ?? 0) >= 100
-            return (
-              <div key={slice.assetClass} className="row row--between row--wrap" style={{ rowGap: 'var(--sp-1)' }}>
-                <span style={{ minWidth: 0 }}>{slice.label}</span>
-                <span className="row" style={{ gap: 'var(--sp-3)' }}>
-                  <span className="muted tabular" style={{ fontSize: 'var(--text-xs)' }}>
-                    {slice.driftBps === null ? '' : signedPoints(slice.driftBps)}
-                  </span>
-                  <span className={`tabular${flagged ? ' neg' : ''}`} style={{ minWidth: 108, textAlign: 'right' }}>
+          {/* Sem truncate (revisão de responsividade de 26/09/2026): o nome
+              da classe quebra em vez de cortar num telefone. */}
+          <ul className="iv-rebalance">
+            {withTarget.map((slice) => {
+              const over = slice.rebalanceCents! < 0
+              // Dentro da tolerância (1 p.p.) não pinta de vermelho: é "na meta".
+              const flagged = over && (slice.driftBps ?? 0) >= 100
+              return (
+                <li key={slice.assetClass}>
+                  <span className="iv-rebalance__name">{slice.label}</span>
+                  <DriftBar driftBps={slice.driftBps} maxAbsBps={maxAbsDrift} />
+                  <span className="iv-meta iv-num">{slice.driftBps === null ? '' : signedPoints(slice.driftBps)}</span>
+                  <strong className={`iv-num${flagged ? ' iv-neg' : ''}`}>
                     {slice.rebalanceCents === 0
                       ? 'na meta'
                       : over
                         ? `${money(-slice.rebalanceCents!)} acima`
                         : `faltam ${money(slice.rebalanceCents!)}`}
-                  </span>
-                </span>
-              </div>
-            )
-          })}
+                  </strong>
+                </li>
+              )
+            })}
+          </ul>
           <TargetSumNote targetSumBps={targetSumBps} />
         </div>
       )}
@@ -1088,99 +1041,113 @@ function ReserveCard({ positions }: { positions: Position[] }) {
     .filter((p) => p.countsTowardReserve && p.marketValueCents > 0)
     .sort((a, b) => b.marketValueCents - a.marketValueCents)
 
+  const progressTone = meterState === 'met' || meterState === 'on_track' ? 'good' : data && data.progressBps >= 5000 ? 'warning' : 'critical'
+  const startEditingCost = () => {
+    if (!data) return
+    setCostInput(centsToInput(data.monthlyLivingCostCents))
+    setEditingCost(true)
+  }
+
   return (
-    <Card
-      span={6}
-      title="Reserva de emergência"
-      subtitle="Quanto do seu custo de vida já está guardado"
-      actions={
-        <Segmented
-          ariaLabel="Meta de reserva"
-          value={data ? String(data.multiple) : '6'}
-          options={RESERVE_MULTIPLE_OPTIONS}
-          onChange={(value) => setMultiple.mutate(Number(value))}
-        />
-      }
-    >
+    <Card className="iv-card" title="Reserva de emergência" subtitle="Quanto do custo de vida já está guardado">
+      <Segmented
+        ariaLabel="Meta de reserva"
+        value={data ? String(data.multiple) : '6'}
+        options={RESERVE_MULTIPLE_OPTIONS}
+        onChange={(value) => setMultiple.mutate(Number(value))}
+      />
       {!data ? (
         <SkeletonLines lines={4} />
       ) : (
-        <div className="stack">
+        <div className="iv-stack">
           {/* Um número grande só, o que já foi guardado. Meta e falta vão numa
               lista menor: "Falta R$ 28.981,00" em letra de destaque soava
-              como cobrança ao lado de "Guardado R$ 1.065,08" (crítica de
-              03/10/2026). */}
-          <StatTile label="Guardado" value={money(data.currentCents)} large />
-          <div className="kv">
-            <span className="kv__k">Meta ({data.multiple}x o custo de vida)</span>
-            <span className="kv__v">{money(data.targetCents)}</span>
-            <span className="kv__k">Falta</span>
-            <span className="kv__v">{data.gapCents === 0 ? 'Completa' : money(data.gapCents)}</span>
+              como cobrança (crítica de 03/10/2026). */}
+          <span className="iv-money-hero" aria-label={`Guardado ${money(data.currentCents)}`}>
+            <Money cents={data.currentCents} size="hero" />
+          </span>
+          <span role="progressbar" aria-label="Progresso da reserva de emergência" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(Math.min(100, data.progressBps / 100))}>
+            <IvBar usedBps={data.progressBps} color="var(--ink-1)" label={`${bps(data.progressBps, 0)} da meta`} />
+          </span>
+          <span>
+            <Pill tone={progressTone}>{data.gapCents === 0 ? 'completa' : `${bps(data.progressBps, 0)} da meta`}</Pill>
+          </span>
+
+          <div>
+            <div className="ac-kv iv-kv-line">
+              <span>Meta ({data.multiple}× o custo de vida)</span>
+              <strong>{money(data.targetCents)}</strong>
+            </div>
+            <div className="ac-kv iv-kv-line">
+              <span>Falta</span>
+              <strong className={data.gapCents > 0 ? 'iv-neg' : undefined}>{data.gapCents === 0 ? 'Completa' : money(data.gapCents)}</strong>
+            </div>
+            {!editingCost ? (
+              <div className="ac-kv iv-kv-line">
+                <span className="iv-stack iv-stack--tight">
+                  <span>Custo de vida usado</span>
+                  <span className="iv-meta">
+                    {data.livingCostIsManual
+                      ? 'informado por você'
+                      : `mediana de ${data.livingCostSampleMonths} ${data.livingCostSampleMonths === 1 ? 'mês' : 'meses'} com movimento, janela de ${data.lookbackMonths}`}
+                  </span>
+                </span>
+                <strong>{money(data.monthlyLivingCostCents)}/mês</strong>
+              </div>
+            ) : (
+              <div className="row row--wrap iv-kv-line" style={{ gap: 'var(--sp-3)', alignItems: 'flex-end' }}>
+                <div className="field" style={{ width: 180 }}>
+                  <label className="field__label" htmlFor={costInputFieldId}>
+                    Custo de vida mensal (R$)
+                  </label>
+                  <TextInput id={costInputFieldId} value={costInput} onChange={setCostInput} placeholder="0,00" numeral />
+                </div>
+                <Button
+                  variant="primary"
+                  size="sm"
+                  icon="check"
+                  onClick={() => setLivingCost.mutate(Math.abs(parseMoneyInput(costInput) ?? 0))}
+                  disabled={setLivingCost.isPending}
+                >
+                  Salvar
+                </Button>
+                {data.livingCostIsManual && (
+                  <Button variant="ghost" size="sm" onClick={() => setLivingCost.mutate(null)} disabled={setLivingCost.isPending}>
+                    Usar média calculada
+                  </Button>
+                )}
+                <Button variant="quiet" size="sm" onClick={() => setEditingCost(false)}>
+                  Cancelar
+                </Button>
+              </div>
+            )}
           </div>
 
-          {!editingCost ? (
-            <div className="row row--between" style={{ fontSize: 'var(--text-xs)' }}>
-              <span className="muted">
-                Custo de vida usado: <strong className="tabular">{money(data.monthlyLivingCostCents)}</strong>/mês
-                {data.livingCostIsManual
-                  ? ' (informado por você)'
-                  : ` (mediana de ${data.livingCostSampleMonths} ${data.livingCostSampleMonths === 1 ? 'mês' : 'meses'} com movimento, janela de ${data.lookbackMonths})`}
-              </span>
-              <Button
-                variant="quiet"
-                size="sm"
-                icon="pencil"
-                onClick={() => {
-                  setCostInput(centsToInput(data.monthlyLivingCostCents))
-                  setEditingCost(true)
-                }}
-              >
-                Ajustar
-              </Button>
-            </div>
-          ) : (
-            <div className="row row--wrap" style={{ gap: 'var(--sp-3)', alignItems: 'flex-end' }}>
-              <div className="field" style={{ width: 180 }}>
-                <label className="field__label" htmlFor={costInputFieldId}>Custo de vida mensal (R$)</label>
-                <TextInput id={costInputFieldId} value={costInput} onChange={setCostInput} placeholder="0,00" numeral />
-              </div>
-              <Button
-                variant="primary"
-                size="sm"
-                icon="check"
-                onClick={() => setLivingCost.mutate(Math.abs(parseMoneyInput(costInput) ?? 0))}
-                disabled={setLivingCost.isPending}
-              >
-                Salvar
-              </Button>
-              {data.livingCostIsManual && (
-                <Button variant="ghost" size="sm" onClick={() => setLivingCost.mutate(null)} disabled={setLivingCost.isPending}>
-                  Usar média calculada
-                </Button>
-              )}
-              <Button variant="quiet" size="sm" onClick={() => setEditingCost(false)}>
-                Cancelar
-              </Button>
+          {data.gapCents > 0 && (
+            <div className="ac-block">
+              <p className="ac-eyebrow">Quanto aportar por mês</p>
+              {[12, 24].map((months) => (
+                <div key={months} className="ac-kv">
+                  <span>Para chegar em {months} meses</span>
+                  <strong className="tabular">{money(Math.ceil(data.gapCents / months))}</strong>
+                </div>
+              ))}
             </div>
           )}
 
-          <Meter label="Progresso da reserva de emergência" usedBps={data.progressBps} state={meterState} />
           {holdings.length > 0 && (
-            <p className="chart__note">
+            <p className="iv-meta" style={{ margin: 0 }}>
               Composta por{' '}
               {holdings.map((p, i) => (
                 <span key={p.assetId}>
                   {i > 0 && (i === holdings.length - 1 ? ' e ' : ', ')}
-                  <strong className="tabular" style={{ fontWeight: 600 }}>
-                    {p.name}
-                  </strong>{' '}
-                  ({p.assetClassLabel}) {money(p.marketValueCents)}
+                  <strong style={{ fontWeight: 600 }}>{p.name}</strong> ({p.assetClassLabel}) {money(p.marketValueCents)}
                 </span>
               ))}
               .
             </p>
           )}
-          <p className="chart__note">
+          <p className="iv-meta" style={{ margin: 0 }}>
             {data.gapCents > 0
               ? 'Enquanto a reserva não está completa, a simulação da aba Aportar destina o dinheiro novo a ela antes das classes. O que conta como reserva é marcado na coluna Reserva de Meus ativos.'
               : 'Reserva completa: a simulação da aba Aportar passa a dividir o dinheiro novo entre as classes, pelo alvo de cada uma.'}
@@ -1188,12 +1155,15 @@ function ReserveCard({ positions }: { positions: Position[] }) {
         </div>
       )}
 
-      {/* Ações no rodapé, como os atalhos dos cards do Painel: no card de meia
-          largura, com o seletor 6x/12x/24x, o cabeçalho não comportava os três. */}
-      <div className="row row--wrap" style={{ gap: 'var(--sp-2)', marginTop: 'auto' }}>
+      <div className="iv-actions">
         <Button size="sm" icon="plus" onClick={() => setContributing(true)}>
           Aportar na reserva
         </Button>
+        {data && !editingCost && (
+          <Button variant="quiet" size="sm" icon="pencil" onClick={startEditingCost}>
+            Ajustar
+          </Button>
+        )}
         {data?.assetId && (
           <Button variant="quiet" size="sm" icon="list" onClick={() => setViewingHistory(true)}>
             Movimentações
@@ -1203,11 +1173,7 @@ function ReserveCard({ positions }: { positions: Position[] }) {
 
       {contributing && <ReserveContributeModal onClose={() => setContributing(false)} />}
       {viewingHistory && data?.assetId && (
-        <TradeHistoryModal
-          label="reserva de emergência"
-          assetIds={[data.assetId]}
-          onClose={() => setViewingHistory(false)}
-        />
+        <TradeHistoryModal label="reserva de emergência" assetIds={[data.assetId]} onClose={() => setViewingHistory(false)} />
       )}
     </Card>
   )
@@ -1318,20 +1284,6 @@ function withinClassSlices(
   return map
 }
 
-function MiniStat({ label, value, tone }: { label: string; value: string; tone?: number | null }) {
-  const cls = tone === undefined || tone === null || tone === 0 ? '' : tone > 0 ? 'pos' : 'neg'
-  return (
-    <span className="stack" style={{ gap: 2, minWidth: 84 }}>
-      <span className="stat__label" style={{ fontSize: 'var(--text-2xs)' }}>
-        {label}
-      </span>
-      <span className={`tabular ${cls}`} style={{ fontWeight: 600, fontSize: 'var(--text-sm)' }}>
-        {value}
-      </span>
-    </span>
-  )
-}
-
 function AssetGroupCard({
   assetClass,
   label,
@@ -1376,33 +1328,30 @@ function AssetGroupCard({
   const visibleRows = showTracked ? [...held, ...tracked] : held
 
   return (
-    <div className="card group-card">
-      <button type="button" className="group-head" onClick={onToggle} aria-expanded={expanded}>
-        <span className="row" style={{ gap: 'var(--sp-3)', minWidth: 0 }}>
-          <span className="icon-chip icon-chip--sm">
-            <Icon name={ASSET_CLASS_ICON[assetClass] ?? 'wallet'} size={15} />
-          </span>
+    <div className={`iv-group${expanded ? ' is-open' : ''}`}>
+      {/* A linha da classe abre e fecha os ativos dela (a tabela com a
+          edição de cada posição). */}
+      <button type="button" className="iv-group__head" onClick={onToggle} aria-expanded={expanded}>
+        <span className="iv-group__name">
+          <i style={{ background: classColor(assetClass) }} />
           <strong className="truncate">{label}</strong>
+          <Icon name="chevronDown" size={14} className={`group-head__chevron${expanded ? ' group-head__chevron--open' : ''}`} />
         </span>
-        <span className="row row--wrap group-head__stats">
-          <MiniStat label="Com posição" value={tracked.length > 0 ? `${held.length} de ${rows.length}` : String(rows.length)} />
-          <MiniStat label="Valor total" value={money(classValueCents)} />
-          <MiniStat label="Variação" value={variacaoBps === null ? '-' : signedBps(variacaoBps, 2)} tone={variacaoBps} />
-          <MiniStat
-            label="Rentabilidade"
-            value={rentabilidadeBps === null ? '-' : signedBps(rentabilidadeBps, 2)}
-            tone={rentabilidadeBps}
-          />
-          <MiniStat
-            label="% na carteira"
-            value={`${bps(actualBps, 0)} / ${targetBps === null ? '-' : bps(targetBps, 0)}`}
-          />
+        <span className="iv-num iv-group__col">
+          {tracked.length > 0 ? `${held.length} de ${rows.length}` : String(rows.length)}
         </span>
-        <Icon
-          name="chevronDown"
-          size={16}
-          className={`group-head__chevron${expanded ? ' group-head__chevron--open' : ''}`}
-        />
+        <span className="iv-num iv-group__col iv-trow__strong">
+          {money(classValueCents)}
+        </span>
+        <span className={`iv-num iv-group__col ${variacaoBps === null || variacaoBps === 0 ? '' : variacaoBps > 0 ? 'iv-pos' : 'iv-neg'}`}>
+          {variacaoBps === null ? '-' : signedBps(variacaoBps, 2)}
+        </span>
+        <span className={`iv-num iv-group__col ${rentabilidadeBps === null || rentabilidadeBps === 0 ? '' : rentabilidadeBps > 0 ? 'iv-pos' : 'iv-neg'}`}>
+          {rentabilidadeBps === null ? '-' : signedBps(rentabilidadeBps, 2)}
+        </span>
+        <span>
+          <ClassTargetMeter assetClass={assetClass} actualBps={actualBps} targetBps={targetBps} />
+        </span>
       </button>
 
       {expanded && (
@@ -1658,10 +1607,11 @@ function LedgerTab({ positions }: { positions: Position[] }) {
         }
       >
         {trades.isError ? (
-          <EmptyState
-            icon="alert"
+          <LoadError
             title="Falha ao carregar"
             body="Não foi possível carregar os lançamentos agora. Tente novamente em instantes."
+            onRetry={() => trades.refetch()}
+            retrying={trades.isFetching}
           />
         ) : !trades.data ? (
           <div style={{ padding: 'var(--sp-5)' }}>
@@ -1811,10 +1761,11 @@ function TradeHistoryModal({
       }
     >
       {trades.isError ? (
-        <EmptyState
-          icon="alert"
+        <LoadError
           title="Falha ao carregar"
           body="Não foi possível carregar as movimentações agora. Tente novamente em instantes."
+          onRetry={() => trades.refetch()}
+          retrying={trades.isFetching}
         />
       ) : !trades.data ? (
         <SkeletonLines lines={4} />
@@ -2214,6 +2165,7 @@ function GoalsEnvironment({
   const linkedId = Number(searchParams.get('meta'))
   const [selectedId, setSelectedId] = useState<number | null>(null)
   const [editing, setEditing] = useState<Goal | 'new' | null>(null)
+  const [deleting, setDeleting] = useState<Goal | null>(null)
 
   // Derivado, não só estado inicial: a meta recém-criada pode chegar na lista um instante depois da navegação.
   const activeId = goals.some((g) => g.id === selectedId)
@@ -2261,109 +2213,115 @@ function GoalsEnvironment({
   const goal = data?.goal
 
   return (
-    <div className="stack stack--loose">
-      {/* Escolha da meta numa linha de controle solta (sem card cinza), como
-          os filtros do Painel. Seleção dita ao leitor de tela pelo
-          `aria-pressed`, não só pela cor (03/10/2026). */}
-      <div className="row row--between row--wrap" style={{ gap: 'var(--sp-2)' }}>
-        <div className="segmented" role="group" aria-label="Meta">
-          {goals.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              className="segmented__btn"
-              aria-pressed={item.id === activeId}
-              onClick={() => setSelectedId(item.id)}
-            >
-              {item.name}
-            </button>
-          ))}
-        </div>
-        <div className="row" style={{ gap: 'var(--sp-2)' }}>
-          {goal && !isPropertyPlan && (
-            <Button variant="quiet" size="sm" icon="pencil" onClick={() => setEditing(goal)}>
-              Editar
-            </Button>
-          )}
+    <div className="ac-row ac-row--lead iv-goals">
+      {/* Minhas metas: um card por meta, o ativo com borda. A seleção vai
+          ao leitor de tela pelo `aria-pressed`, não só pela borda. */}
+      <section className="iv-goals__list" aria-label="Minhas metas">
+        <header className="iv-goals__head">
+          <h2 className="card__title">Minhas metas</h2>
+          <p className="iv-meta" style={{ margin: 0 }}>
+            {goals.length} {goals.length === 1 ? 'ativa' : 'ativas'} · o mesmo dinheiro da carteira conta para todas
+          </p>
+        </header>
+        {goals.map((item) => (
+          <GoalListItem key={item.id} goal={item} active={item.id === activeId} onSelect={() => setSelectedId(item.id)} />
+        ))}
+        <span>
           <Button size="sm" icon="plus" onClick={() => setEditing('new')}>
             Nova meta
           </Button>
-        </div>
-      </div>
+        </span>
+      </section>
 
       {isPropertyPlan && activeId !== null ? (
         <PropertyPlanView key={activeId} goalId={activeId} />
       ) : !data || !goal ? (
-        <PageSkeleton
-          cards={[
-            { span: 12, variant: 'stats', height: 120 },
-            { span: 12, variant: 'block', height: 280 },
-          ]}
-        />
+        <Card className="iv-card">
+          <SkeletonLines lines={6} />
+        </Card>
       ) : (
-        <>
-          {/* A linha de KPIs do Painel (04/10/2026): o card de destaque é o
-              progresso da meta, com a barra; os outros três respondem
-              "quando" e "quanto por mês". */}
-          <div className="kpi-row">
-            <Slab accent className="kpi">
-              <div className="card__title-row">
-                <span className="stat__label truncate">
-                  {goal.purpose
-                    ? `${goal.name} · ${goalPurposes.find((p) => p.value === goal.purpose)?.label ?? goal.purpose}`
-                    : goal.name}
+        <Card
+          className="iv-card"
+          title={goal.name}
+          subtitle={[
+            `Meta de ${money(goal.targetValueCents)}${goal.targetDate ? ` até ${fmtDate(goal.targetDate)}` : ''}`,
+            goal.purpose ? (goalPurposes.find((p) => p.value === goal.purpose)?.label ?? goal.purpose) : null,
+            `retorno esperado ${bps(goal.expectedReturnBps)} a.a.`,
+          ]
+            .filter(Boolean)
+            .join(' · ')}
+          actions={
+            /* "⋯" da meta ativa (padrão de edição, handoff §5.1): Editar primeiro, Excluir por último. */
+            <ActionMenu
+              itemName={goal.name}
+              items={[
+                { label: 'Editar meta', icon: 'pencil', onSelect: () => setEditing(goal) },
+                { label: 'Excluir', icon: 'trash', danger: true, onSelect: () => setDeleting(goal) },
+              ]}
+            />
+          }
+        >
+          <div className="iv-stack">
+            <div className="iv-goal-figures">
+              <span>
+                <span className="iv-meta">Hoje</span>
+                <span className="iv-money-kpi">
+                  <Money cents={data.currentValueCents} size="hero" />
                 </span>
-              </div>
-              <span className="stat__value kpi__value">{money(data.currentValueCents)}</span>
-              <Meter label="Progresso da meta" usedBps={data.progressBps ?? 0} state={data.state} />
-              <span className="stat__foot" style={{ justifyContent: 'space-between' }}>
-                <span>
-                  {data.progressBps === null ? '' : `${bps(data.progressBps, 0)} de `}
-                  {money(goal.targetValueCents)}
-                </span>
-                <StatusBadge state={data.state} />
+                <span className="iv-meta">{data.progressBps === null ? 'sem alvo' : `${bps(data.progressBps, 0)} da meta`}</span>
               </span>
-            </Slab>
-            <KpiTile
-              label="Alcança a meta em"
-              value={data.reachedPeriod ? fmtPeriod(data.reachedPeriod) : 'além do horizonte'}
-              foot={
-                <span>{data.reachedMonth === null ? 'aumente o aporte para chegar' : `daqui a ${monthsLabel(data.reachedMonth)}`}</span>
-              }
-            />
-            <KpiTile
-              label="Aporte mensal planejado"
-              value={money(goal.monthlyContributionCents)}
-              foot={<span>retorno esperado {bps(goal.expectedReturnBps)} a.a.</span>}
-            />
-            <KpiTile
-              label="Aporte necessário"
-              value={data.requiredMonthlyCents === null ? '-' : money(data.requiredMonthlyCents)}
-              foot={<span>{goal.targetDate ? `por mês, para chegar em ${fmtDate(goal.targetDate)}` : 'defina uma data-alvo'}</span>}
-            />
-          </div>
+              <span>
+                <span className="iv-meta">No ritmo atual, alcança</span>
+                <span className={`iv-display iv-display--sm${data.reachedPeriod ? '' : ' iv-neg'}`}>
+                  {data.reachedPeriod ? fmtPeriod(data.reachedPeriod) : 'além do horizonte'}
+                </span>
+                <span className="iv-meta">
+                  com {money(goal.monthlyContributionCents)} por mês
+                  {data.reachedMonth !== null && `, daqui a ${monthsLabel(data.reachedMonth)}`}
+                </span>
+              </span>
+              <span>
+                <span className="iv-meta">Aporte necessário</span>
+                <span className="iv-money-kpi">
+                  {data.requiredMonthlyCents === null ? <span className="iv-display iv-display--sm">-</span> : <Money cents={data.requiredMonthlyCents} size="hero" />}
+                </span>
+                <span className="iv-meta">{goal.targetDate ? `por mês, para chegar em ${fmtDate(goal.targetDate)}` : 'defina uma data-alvo'}</span>
+              </span>
+            </div>
 
-          <Card
-            title="Trajetória projetada"
-            subtitle={
-              data.projectedAtTargetCents === null
-                ? 'Com e sem os aportes planejados'
-                : `Na data-alvo, ${money(data.projectedAtTargetCents)}: ${
-                    data.projectedAtTargetCents >= goal.targetValueCents
-                      ? 'acima do alvo'
-                      : `${money(goal.targetValueCents - data.projectedAtTargetCents)} abaixo do alvo`
-                  }`
-            }
-          >
-            <GoalProjectionChart
-              data={data.series}
-              targetCents={goal.targetValueCents}
-              targetPeriod={goal.targetDate?.slice(0, 7) ?? null}
-              surface="paper"
-              height={280}
-            />
-          </Card>
-        </>
+            <div className="ac-block">
+              <p className="ac-eyebrow">Trajetória projetada</p>
+              <GoalProjectionChart
+                data={data.series}
+                targetCents={goal.targetValueCents}
+                targetPeriod={goal.targetDate?.slice(0, 7) ?? null}
+                surface="paper"
+                height={260}
+              />
+              {data.projectedAtTargetCents !== null && (
+                <p className="iv-meta" style={{ margin: 0 }}>
+                  Na data-alvo, {money(data.projectedAtTargetCents)}:{' '}
+                  {data.projectedAtTargetCents >= goal.targetValueCents
+                    ? 'acima do alvo.'
+                    : `faltam ${money(goal.targetValueCents - data.projectedAtTargetCents)}.`}
+                </p>
+              )}
+            </div>
+
+            {data.requiredMonthlyCents !== null && data.requiredMonthlyCents > goal.monthlyContributionCents && goal.targetDate && (
+              <p className="iv-yellow-note">
+                Para chegar em {fmtPeriod(goal.targetDate.slice(0, 7))}, são {money(data.requiredMonthlyCents)} por mês contra os{' '}
+                {money(goal.monthlyContributionCents)} planejados. Se não couber, vale rever a meta ou o prazo.
+              </p>
+            )}
+
+            <div className="iv-actions" style={{ marginTop: 0 }}>
+              <Button size="sm" icon="pencil" onClick={() => setEditing(goal)}>
+                Editar meta
+              </Button>
+            </div>
+          </div>
+        </Card>
       )}
 
       {editing !== null && (
@@ -2373,7 +2331,57 @@ function GoalsEnvironment({
           onClose={() => setEditing(null)}
         />
       )}
+      {deleting && <GoalDeleteConfirm goal={deleting} onClose={() => setDeleting(null)} />}
     </div>
+  )
+}
+
+const GOAL_STATE_TONE: Record<MeterState, PillTone> = {
+  on_track: 'good',
+  met: 'good',
+  at_risk: 'critical',
+  exceeded: 'critical',
+  missed: 'critical',
+  no_target: 'neutral',
+}
+
+/** Um card da lista de metas, com o progresso lido da mesma projeção do painel ao lado. */
+function GoalListItem({ goal, active, onSelect }: { goal: Goal; active: boolean; onSelect: () => void }) {
+  const projection = useQuery({
+    queryKey: ['investment-goal', goal.id],
+    queryFn: () => api.get<Projection>(`/investments/goals/${goal.id}/projection`),
+    enabled: !goal.propertyPlan,
+  })
+  const data = projection.data
+  return (
+    <button type="button" className={`iv-goal${active ? ' is-active' : ''}`} aria-pressed={active} onClick={onSelect}>
+      <span className="iv-goal__top">
+        <strong className="truncate">{goal.name}</strong>
+        {data && <Pill tone={GOAL_STATE_TONE[data.state]}>{METER_LABEL[data.state].toLowerCase()}</Pill>}
+        {goal.propertyPlan && <Pill>plano de imóvel</Pill>}
+      </span>
+      <span className="iv-goal__value">
+        {data ? <strong>{money(data.currentValueCents)}</strong> : <strong>-</strong>}
+        <span className="iv-meta">
+          {' '}
+          de {money(goal.targetValueCents)}
+          {goal.targetDate ? ` · ${fmtPeriod(goal.targetDate.slice(0, 7))}` : ''}
+        </span>
+      </span>
+      {data && data.progressBps !== null && (
+        <>
+          <span className="iv-goal__progress">
+            <span>Progresso</span>
+            <span className="tabular">{bps(data.progressBps, 1)}</span>
+          </span>
+          <IvBar
+            usedBps={data.progressBps}
+            color={GOAL_STATE_TONE[data.state] === 'good' ? 'var(--status-good)' : 'var(--status-critical)'}
+            label={`${bps(data.progressBps, 1)} da meta`}
+          />
+        </>
+      )}
+    </button>
   )
 }
 
@@ -3243,15 +3251,16 @@ function ContributionPlanner({ goals }: { goals: Goal[] }) {
         </Card>
       ) : plan.isError ? (
         <Card span={12}>
-          <EmptyState
-            icon="alert"
+          <LoadError
             title="Falha ao calcular"
             body="Não foi possível calcular a sugestão de aporte agora. Tente novamente em instantes."
+            onRetry={() => plan.refetch()}
+            retrying={plan.isFetching}
           />
         </Card>
       ) : !plan.data ? (
         <Card span={12}>
-          <EmptyState title="Calculando…" />
+          <Calculating label="Calculando a sugestão de aporte…" />
         </Card>
       ) : (
         <>

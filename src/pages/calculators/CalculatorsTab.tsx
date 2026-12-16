@@ -414,6 +414,7 @@ function MillionCalculator({
           <Card>
             <EmptyState
               icon="alert"
+              tone="neutral"
               title="Não alcança com esses números"
               body="Mesmo em 100 anos, esse valor inicial, aporte e taxa não chegam ao alvo. Mude algum deles para ver o prazo."
             />

@@ -3,7 +3,7 @@ import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { BottomNav, Sidebar } from './components/shell/Shell'
 import { AssistantPanel } from './components/assistant/AssistantPanel'
 import { SidebarInset, SidebarProvider } from './components/ui/sidebar'
-import { Card, Icon, PageSkeleton } from './components/ui'
+import { Card, Icon, OfflineBar, PageSkeleton } from './components/ui'
 import { telemetry } from './lib/telemetry'
 import { useAuth } from './lib/auth'
 import { useUserProfile } from './lib/store'
@@ -257,7 +257,20 @@ function AuthedApp() {
   )
 }
 
+/**
+ * Raiz do app: a barra de conexão (handoff do redesign, §8) vale para toda
+ * tela, inclusive o login e a área do contador, então mora acima do gate.
+ */
 export function App() {
+  return (
+    <>
+      <OfflineBar />
+      <AppRoutes />
+    </>
+  )
+}
+
+function AppRoutes() {
   usePageViewTelemetry()
   usePageTitle()
   const { session, loading } = useAuth()

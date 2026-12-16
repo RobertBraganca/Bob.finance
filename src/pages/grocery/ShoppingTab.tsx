@@ -1,10 +1,12 @@
 import { useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { subtotalCents } from '@shared/grocery'
+import { budgetBalance, subtotalCents } from '@shared/grocery'
 import { api, ApiError } from '../../lib/api'
 import { money } from '../../lib/format'
 import { todayIso } from '../../lib/period'
-import { Button, Card, EmptyState, Field, Icon, Modal, TextInput, useToast } from '../../components/ui'
+import { useIsMobile } from '../../hooks/use-mobile'
+import { Button, Card, EmptyState, Field, Icon, Modal, Money, Segmented, Slab, TextInput, useToast } from '../../components/ui'
 import { ItemModal } from './ItemModal'
 import { ListToolbar } from './ListToolbar'
 import { BudgetFooter, PriceChange, SyncIndicator } from './parts'
@@ -13,12 +15,14 @@ import { groceryKeys, type useTripItems } from './useGrocery'
 import { fmtQty, type GroceryBudget, type GroceryItem, type GroceryProduct, type GroceryTrip } from './types'
 
 type TripItems = ReturnType<typeof useTripItems>
+type View = 'todos' | 'faltam' | 'carrinho'
 
 /**
- * No mercado: toque no item (ou no checkbox) para conferir preço e
- * quantidade, e o total do carrinho sobe na hora. Pendentes no topo,
- * agrupados por seção; o que já está no carrinho desce. A busca no topo
- * filtra e adiciona item fora da lista.
+ * No mercado (Etapa 10 › Compras · No mercado): à esquerda o card escuro do
+ * carrinho (total real, quantos itens, contra o previsto e o teto do mês e
+ * Concluir compra); à direita a lista, com Todos, Faltam e No carrinho.
+ * Toque no item (ou no checkbox) para conferir preço e quantidade. No
+ * celular a lista vem primeiro e o total fica no rodapé fixo.
  */
 export function ShoppingTab({
   trip,
@@ -38,11 +42,13 @@ export function ShoppingTab({
 }) {
   const toast = useToast()
   const queryClient = useQueryClient()
+  const mobile = useIsMobile()
   const [editing, setEditing] = useState<GroceryItem | null>(null)
   const [finishing, setFinishing] = useState(false)
   const [purchasedOn, setPurchasedOn] = useState(todayIso())
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState<SectionFilter>('todas')
+  const [view, setView] = useState<View>('todos')
   const catalog = useMemo(() => new Map(products.map((p) => [p.id, p])), [products])
 
   const start = useMutation({
@@ -86,13 +92,9 @@ export function ShoppingTab({
 
   const { items, totals, setItem } = tripItems
   const pending = items.filter((i) => !i.checked)
-  const pendingGroups = visibleGroups(pending, catalog, query, filter)
-  const done = visibleGroups(
-    items.filter((i) => i.checked),
-    catalog,
-    query,
-    filter,
-  ).flatMap((g) => g.items)
+  const checked = items.filter((i) => i.checked)
+  const pendingGroups = view === 'carrinho' ? [] : visibleGroups(pending, catalog, query, filter)
+  const done = view === 'faltam' ? [] : visibleGroups(checked, catalog, query, filter).flatMap((g) => g.items)
 
   // Marcar sempre passa pelo modal (08/12/2026): marcar direto com o último
   // preço e a quantidade planejada escondia preço novo e quantidade diferente.
@@ -104,6 +106,7 @@ export function ShoppingTab({
   const row = (item: GroceryItem) => {
     const price = item.unitPriceCents
     const qty = item.qty ?? item.plannedQty
+    const shown = item.checked ? price : item.lastUnitPriceCents
     return (
       <li key={item.productId} className={`grocery-row${item.checked ? ' grocery-row--done' : ''}`}>
         <button
@@ -127,7 +130,7 @@ export function ShoppingTab({
           </span>
         </button>
         <span className="grocery-row__end">
-          {item.checked && price !== null && <strong className="numeral">{money(subtotalCents(qty, price))}</strong>}
+          {shown !== null && <strong className="numeral">{money(subtotalCents(qty, shown))}</strong>}
           {item.checked && <PriceChange price={price} last={item.lastUnitPriceCents} />}
         </span>
       </li>
@@ -143,71 +146,139 @@ export function ShoppingTab({
       })()
     : null
 
+  // O que já está no carrinho contra o previsto desses mesmos itens (quantidade planejada × último preço).
+  const compared = checked.filter((i) => i.unitPriceCents !== null && i.lastUnitPriceCents !== null)
+  const vsPlanned = compared.reduce((sum, i) => sum + subtotalCents(i.qty ?? i.plannedQty, i.unitPriceCents!) - subtotalCents(i.plannedQty, i.lastUnitPriceCents!), 0)
+  const balance = budget ? budgetBalance({ capCents: budget.capCents, spentCents: budget.spentCents, tripCents: totals.realCents, tripLinked: budget.activeTripLinked }) : null
+
+  const finishButton = (
+    <Button variant="primary" icon="check" disabled={totals.checkedCount === 0} onClick={() => setFinishing(true)}>
+      Concluir compra
+    </Button>
+  )
+
   return (
-    <div className="stack">
-      <ListToolbar
-        items={items}
-        products={products}
-        catalog={catalog}
-        query={query}
-        onQuery={setQuery}
-        filter={filter}
-        onFilter={setFilter}
-        onAdd={(p) => {
-          const item: GroceryItem = {
-            productId: p.id,
-            name: p.name,
-            unit: p.unit,
-            section: p.section,
-            plannedQty: p.defaultQty,
-            qty: null,
-            unitPriceCents: null,
-            checked: false,
-            clientRev: 0,
-            lastUnitPriceCents: p.lastUnitPriceCents,
-          }
-          setItem(item, { plannedQty: p.defaultQty })
-          setEditing(item)
-        }}
-      />
-      {trip.status === 'planning' && (
-        <Card muted>
-          <div className="row row--between row--wrap">
-            <span>A lista ainda está em montagem.</span>
-            <Button variant="primary" icon="cart" loading={start.isPending} onClick={() => start.mutate()}>
-              Começar compra
+    <div className="gr-split">
+      {!mobile && (
+        <Slab accent className="gr-cart" title="No carrinho" subtitle="Atualiza a cada item marcado">
+          <span className="gr-cart__total" aria-live="polite">
+            <Money cents={totals.realCents} size="hero" />
+          </span>
+          <span className="gr-cart__bar" aria-hidden="true">
+            <span style={{ width: `${totals.totalCount ? (totals.checkedCount / totals.totalCount) * 100 : 0}%` }} />
+          </span>
+          <span className="gr-cart__line">
+            {totals.checkedCount} de {totals.totalCount} {totals.totalCount === 1 ? 'produto' : 'produtos'} · previsto {money(totals.plannedCents)}
+          </span>
+          <p className="gr-cart__note">
+            {compared.length === 0
+              ? 'Marque os itens para comparar com o previsto.'
+              : vsPlanned === 0
+                ? 'Até agora, igual ao previsto.'
+                : `Até agora, ${money(Math.abs(vsPlanned))} ${vsPlanned > 0 ? 'acima' : 'abaixo'} do previsto.`}
+            {totals.checkedWithoutPriceCount > 0 &&
+              ` ${totals.checkedWithoutPriceCount} ${totals.checkedWithoutPriceCount === 1 ? 'marcado está sem preço' : 'marcados estão sem preço'}.`}
+          </p>
+          {budget && budget.categoryId !== null && budget.capCents !== null && balance !== null ? (
+            <span className="gr-cart__line">
+              {balance < 0 ? `Passa ${money(-balance)} do teto de ${money(budget.capCents)}` : `Sobra ${money(balance)} do teto de ${money(budget.capCents)}`} · já gasto no mês{' '}
+              {money(budget.spentCents)}
+            </span>
+          ) : budget && budget.categoryId !== null ? (
+            <span className="gr-cart__line">
+              Sem teto de {budget.categoryName} neste mês. <Link to="/metas">Definir teto</Link>
+            </span>
+          ) : null}
+          <div className="gr-cart__actions">
+            {finishButton}
+            <Button variant="slab" icon="list" onClick={onGoToList}>
+              Editar lista
             </Button>
           </div>
-        </Card>
-      )}
-      <Card title={pending.length ? `Faltam ${pending.length}` : 'Tudo no carrinho'} actions={<SyncIndicator status={tripItems.status} pending={tripItems.pending} />}>
-        {pendingGroups.map((group) => (
-          <section key={group.section} aria-label={group.label}>
-            <h3 className="grocery-section__head">
-              <span>{group.label}</span>
-              <span>
-                {group.items.length} {group.items.length === 1 ? 'falta' : 'faltam'}
-              </span>
-            </h3>
-            <ul className="grocery-list">{group.items.map(row)}</ul>
-          </section>
-        ))}
-        {pending.length > 0 && pendingGroups.length === 0 && <p className="muted">Nenhum pendente com esse filtro.</p>}
-      </Card>
-      {done.length > 0 && (
-        <Card title={`No carrinho (${done.length})`}>
-          <ul className="grocery-list">{done.map(row)}</ul>
-        </Card>
+        </Slab>
       )}
 
-      <BudgetFooter mode="store" totals={totals} budget={budget}>
-        <div className="row row--between row--wrap grocery-footer__actions">
-          <Button variant="quiet" icon="list" title="Editar lista" onClick={onGoToList} />
-          <Button variant="primary" icon="check" disabled={totals.checkedCount === 0} onClick={() => setFinishing(true)}>
-            Concluir compra
-          </Button>
-        </div>
-      </BudgetFooter>
+      <div className="gr-main">
+        {trip.status === 'planning' && (
+          <Card muted>
+            <div className="row row--between row--wrap">
+              <span>A lista ainda está em montagem.</span>
+              <Button variant="primary" icon="cart" loading={start.isPending} onClick={() => start.mutate()}>
+                Começar compra
+              </Button>
+            </div>
+          </Card>
+        )}
+        <Card title="Lista no mercado" subtitle="Toque para marcar; o preço do produto pode ser corrigido na hora" actions={<SyncIndicator status={tripItems.status} pending={tripItems.pending} />}>
+          <Segmented<View>
+            ariaLabel="Mostrar"
+            value={view}
+            onChange={setView}
+            options={[
+              { value: 'todos', label: `Todos · ${items.length}` },
+              { value: 'faltam', label: `Faltam · ${pending.length}` },
+              { value: 'carrinho', label: `No carrinho · ${checked.length}` },
+            ]}
+          />
+          <ListToolbar
+            items={items}
+            products={products}
+            catalog={catalog}
+            query={query}
+            onQuery={setQuery}
+            filter={filter}
+            onFilter={setFilter}
+            onAdd={(p) => {
+              const item: GroceryItem = {
+                productId: p.id,
+                name: p.name,
+                unit: p.unit,
+                section: p.section,
+                plannedQty: p.defaultQty,
+                qty: null,
+                unitPriceCents: null,
+                checked: false,
+                clientRev: 0,
+                lastUnitPriceCents: p.lastUnitPriceCents,
+              }
+              setItem(item, { plannedQty: p.defaultQty })
+              setEditing(item)
+            }}
+          />
+          {pendingGroups.map((group) => (
+            <section key={group.section} aria-label={group.label}>
+              <h3 className="grocery-section__head">
+                <span>{group.label}</span>
+                <span>
+                  {group.items.length} {group.items.length === 1 ? 'falta' : 'faltam'}
+                </span>
+              </h3>
+              <ul className="grocery-list">{group.items.map(row)}</ul>
+            </section>
+          ))}
+          {view !== 'carrinho' && items.length > 0 && pending.length === 0 && <p className="muted">Tudo no carrinho.</p>}
+          {view !== 'carrinho' && pending.length > 0 && pendingGroups.length === 0 && <p className="muted">Nenhum pendente com esse filtro.</p>}
+          {done.length > 0 && (
+            <section aria-label="No carrinho">
+              <h3 className="grocery-section__head">
+                <span>No carrinho</span>
+                <span>{done.length}</span>
+              </h3>
+              <ul className="grocery-list">{done.map(row)}</ul>
+            </section>
+          )}
+          {view === 'carrinho' && checked.length === 0 && <p className="muted">Nada no carrinho ainda.</p>}
+        </Card>
+
+        {mobile && (
+          <BudgetFooter mode="store" totals={totals} budget={budget}>
+            <div className="row row--between row--wrap grocery-footer__actions">
+              <Button variant="quiet" icon="list" title="Editar lista" onClick={onGoToList} />
+              {finishButton}
+            </div>
+          </BudgetFooter>
+        )}
+      </div>
 
       {editing && editingItem && (
         <ItemModal

@@ -8,6 +8,7 @@ import { lineTotalCents } from '@shared/proposals'
 import { Button, Card, ConfirmDeleteModal, EmptyState, SkeletonLines, useToast } from '../../components/ui'
 import { PageHeader } from '../../components/shell/Shell'
 import { ApproveProposalModal } from './ApproveProposalModal'
+import { EditProposalModal } from './EditProposalModal'
 import { ProposalStatusBadge } from './ProposalStatusBadge'
 import { formatQuantity, type IssuerSettings, type ProposalDetail } from './types'
 
@@ -35,6 +36,7 @@ export function ProposalDetailPage() {
   const queryClient = useQueryClient()
   const [approving, setApproving] = useState(false)
   const [deleting, setDeleting] = useState(false)
+  const [editing, setEditing] = useState(false)
 
   const detail = useQuery({
     queryKey: ['proposals', 'detail', proposalId],
@@ -289,7 +291,7 @@ export function ProposalDetailPage() {
               <div className="row row--wrap" style={{ gap: 'var(--sp-2)', justifyContent: 'flex-end' }}>
                 <Button variant="quiet" icon="trash" title="Excluir orçamento" onClick={() => setDeleting(true)} />
                 <Button variant="quiet" icon="copy" title="Duplicar orçamento" onClick={() => duplicate.mutate()} disabled={duplicate.isPending} />
-                <Button variant="quiet" icon="pencil" title="Editar orçamento" onClick={() => navigate(`/comercial/orcamentos/${p.id}/editar`)} />
+                <Button variant="quiet" icon="pencil" title="Editar orçamento" onClick={() => setEditing(true)} />
                 <span className="grow" />
                 {p.status === 'draft' && shareButton(true)}
                 {p.status === 'sent' && (
@@ -321,6 +323,7 @@ export function ProposalDetailPage() {
       </div>
 
       {approving && p && <ApproveProposalModal proposal={p} onClose={() => setApproving(false)} />}
+      {editing && p && <EditProposalModal proposalId={p.id} onClose={() => setEditing(false)} onDeleted={() => navigate('/comercial')} />}
       {deleting && p && (
         <ConfirmDeleteModal
           title={`Excluir o orçamento ${p.numberLabel}?`}

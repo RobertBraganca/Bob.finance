@@ -22,6 +22,7 @@ import { CategoryRing, type Slice } from '../components/charts/CategoryRing'
 import { Dialog, DialogContent, DialogFooter, DialogTitle } from '../components/ui/dialog'
 import { Input } from '../components/ui/input'
 import { PageHeader } from '../components/shell/Shell'
+import { TagTree } from './categories/TagTree'
 
 /**
  * 6 hues categóricas para grupos — as 4 originais da identidade visual
@@ -115,18 +116,36 @@ export function CategoriesPage() {
     onError: (error) => toast(error instanceof Error ? error.message : 'falha ao recategorizar', 'error'),
   })
 
+  const tabs = [
+    { value: 'tree', label: 'Árvore', count: null },
+    { value: 'spending', label: 'Visão por gasto', count: null },
+    { value: 'rules', label: 'Regras', count: rules.data?.rules.length ?? null },
+    { value: 'memory', label: 'Aprendizado', count: rules.data?.memory.length ?? null },
+  ] as const
+
   return (
     <>
-      <PageHeader
-        title="TAGs e regras"
-        subtitle="A árvore, as regras que categorizam sozinhas e o que o app aprendeu com você"
-        actions={
-          <div className="row">
-            <Button icon="refresh" onClick={() => recategorize.mutate(true)} disabled={recategorize.isPending}>
-              Aplicar às sem TAG
-            </Button>
+      <PageHeader title="TAGs e regras" />
+
+      <div className="page ac iv cf">
+        <div className="ac-context-row">
+          <div className="lc-tabs cf-page-tabs" role="tablist" aria-label="Seções de TAGs e regras">
+            {tabs.map((option) => (
+              <button
+                key={option.value}
+                type="button"
+                role="tab"
+                aria-selected={tab === option.value}
+                className="lc-tabs__btn"
+                onClick={() => setTab(option.value)}
+              >
+                {option.label}
+                {option.count !== null && <span className="lc-tabs__count">{option.count.toLocaleString('pt-BR')}</span>}
+              </button>
+            ))}
+          </div>
+          <div className="pl-context-actions">
             <Button
-              variant="ghost"
               icon="sparkle"
               onClick={() => recategorize.mutate(false)}
               disabled={recategorize.isPending}
@@ -134,24 +153,22 @@ export function CategoriesPage() {
             >
               Reaplicar a tudo
             </Button>
+            <Button variant="primary" icon="refresh" onClick={() => recategorize.mutate(true)} disabled={recategorize.isPending}>
+              Aplicar às sem TAG
+            </Button>
           </div>
-        }
-        tabs={{
-          ariaLabel: 'Seções de TAGs e regras',
-          value: tab,
-          onChange: setTab,
-          options: [
-            { value: 'tree', label: 'Árvore' },
-            { value: 'spending', label: 'Visão por gasto' },
-            { value: 'rules', label: `Regras (${rules.data?.rules.length ?? 0})` },
-            { value: 'memory', label: `Aprendizado (${rules.data?.memory.length ?? 0})` },
-          ],
-        }}
-      />
+        </div>
 
-      <div className="page">
-
-        {tab === 'tree' && <CategoryTree />}
+        {tab === 'tree' && (
+          <CategoryTree
+            rulesCount={rules.data?.rules.length ?? null}
+            memoryCount={rules.data?.memory.length ?? null}
+            onShowRules={() => setTab('rules')}
+            onShowMemory={() => setTab('memory')}
+            onApplyRules={() => recategorize.mutate(true)}
+            applying={recategorize.isPending}
+          />
+        )}
         {tab === 'spending' && <CategorySpendingView />}
         {tab === 'rules' && <RulesTable rules={rules.data?.rules ?? []} isError={rules.isError} />}
         {tab === 'memory' && <MemoryTable memory={rules.data?.memory ?? []} isError={rules.isError} />}
@@ -163,81 +180,20 @@ export function CategoriesPage() {
 /* ------------------------------------------------------------------ *
  * Tree
  * ------------------------------------------------------------------ */
-function CategoryTree() {
-  const { data } = useCategories()
+function CategoryTree(props: {
+  rulesCount: number | null
+  memoryCount: number | null
+  onShowRules: () => void
+  onShowMemory: () => void
+  onApplyRules: () => void
+  applying: boolean
+}) {
   const [editing, setEditing] = useState<CategoryNode | null>(null)
   const [addingUnder, setAddingUnder] = useState<CategoryNode | null | 'root'>(null)
 
-  const tree = data?.tree ?? []
-  const grouped = ['income', 'expense', 'transfer', 'investment'].map((kind) => ({
-    kind,
-    nodes: tree.filter((node) => node.kind === kind),
-  }))
-
   return (
     <>
-      <div className="row row--between">
-        <p className="muted" style={{ fontSize: 'var(--text-sm)', maxWidth: '70ch' }}>
-          Uma subTAG herda a cor e o tipo da TAG-mãe: o gráfico de rosca agrupa por
-          mãe, então uma filha com cor própria reportaria o grupo errado.
-        </p>
-        <Button variant="primary" icon="plus" onClick={() => setAddingUnder('root')}>
-          Nova TAG-mãe
-        </Button>
-      </div>
-
-      <Bento>
-        {grouped.map((group) =>
-          group.nodes.length === 0 ? null : (
-            <Card key={group.kind} span={6} title={KIND_LABEL[group.kind]}>
-              <div className="stack">
-                {group.nodes.map((node) => (
-                  <div key={node.id}>
-                    <div className="row row--between" style={{ padding: '4px 0' }}>
-                      <span className="row" style={{ gap: 'var(--sp-3)', minWidth: 0 }}>
-                        <span className="swatch" style={{ background: node.color, width: 12, height: 12 }} />
-                        <strong className="truncate">{node.name}</strong>
-                        <span className="muted tabular" style={{ fontSize: 'var(--text-2xs)' }}>
-                          {node.transactionCount}
-                        </span>
-                      </span>
-                      <span className="row" style={{ gap: 2 }}>
-                        <Button variant="quiet" size="sm" icon="pencil" onClick={() => setEditing(node)} title="Editar" />
-                        <Button variant="quiet" size="sm" icon="plus" onClick={() => setAddingUnder(node)} title="Adicionar subTAG" />
-                      </span>
-                    </div>
-                    <div style={{ paddingLeft: 24 }}>
-                      {node.children.map((child) => (
-                        <div key={child.id} className="row row--between" style={{ padding: '2px 0' }}>
-                          <span className="row" style={{ gap: 'var(--sp-3)', minWidth: 0 }}>
-                            <span
-                              className="dot"
-                              style={{ background: child.color, opacity: 0.55, width: 6, height: 6 }}
-                            />
-                            <span className="truncate" style={{ fontSize: 'var(--text-sm)' }}>
-                              {child.name}
-                            </span>
-                            <span className="muted tabular" style={{ fontSize: 'var(--text-2xs)' }}>
-                              {child.transactionCount}
-                            </span>
-                          </span>
-                          <Button
-                            variant="quiet"
-                            size="sm"
-                            icon="pencil"
-                            onClick={() => setEditing(child)}
-                            title="Editar"
-                          />
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </Card>
-          ),
-        )}
-      </Bento>
+      <TagTree {...props} onEdit={setEditing} onAdd={(parent) => setAddingUnder(parent ?? 'root')} />
 
       {editing && <CategoryModal node={editing} onClose={() => setEditing(null)} />}
       {addingUnder !== null && (
@@ -766,7 +722,7 @@ function MemoryTable({ memory, isError }: { memory: Memory[]; isError?: boolean 
                           className="progress-dots__dot"
                           style={{
                             background: entry.hits >= step ? 'var(--status-good)' : 'var(--paper-sunken)',
-                            color: entry.hits >= step ? '#fff' : 'var(--ink-4)',
+                            color: entry.hits >= step ? '#fff' : 'var(--ink-3)',
                           }}
                         >
                           {entry.hits >= step ? '✓' : step}

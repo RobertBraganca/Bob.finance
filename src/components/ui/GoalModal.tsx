@@ -2,11 +2,11 @@ import { useId, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { api } from '../../lib/api'
 import { invalidateInvestmentData } from '../../lib/invalidate'
-import { bpsToInput, centsToInput, parseMoneyInput, parsePercentInput } from '../../lib/format'
+import { bpsToInput, centsToInput, date as fmtDate, money, parseMoneyInput, parsePercentInput } from '../../lib/format'
 // Importa do barrel uma vez só. NÃO é reexportado por ele: o barrel
 // importando este arquivo, que importa o barrel de volta, fecharia um ciclo
 // (mesmo motivo do comentário em SimulatorModal.tsx).
-import { Button, ConfirmDeleteModal, Modal, TextInput, useToast, type MeterState } from './index'
+import { ConfirmDeleteModal, Modal, TextInput, useToast, type MeterState } from './index'
 
 /**
  * Uma meta de investimento (`investmentGoals`, `purpose` opcional —
@@ -77,7 +77,6 @@ export function GoalModal({
   const [monthly, setMonthly] = useState(centsToInput(initial?.monthlyContributionCents ?? null))
   const [expected, setExpected] = useState(bpsToInput(initial?.expectedReturnBps ?? 800))
   const [purpose, setPurpose] = useState<string | null>(initial?.purpose ?? defaultPurpose ?? null)
-  const [confirmingDelete, setConfirmingDelete] = useState(false)
 
   const nameFieldId = useId()
   const targetFieldId = useId()
@@ -105,52 +104,24 @@ export function GoalModal({
     onError: (error) => toast(error instanceof Error ? error.message : 'falha ao salvar', 'error'),
   })
 
-  const remove = useMutation({
-    mutationFn: () => api.del(`/investments/goals/${goal!.id}`),
-    onSuccess: () => {
-      toast('Meta removida')
-      invalidateInvestmentData(queryClient)
-      onClose()
-    },
-    onError: (error) => toast(error instanceof Error ? error.message : 'falha ao remover', 'error'),
-  })
-
-  if (confirmingDelete && goal) {
-    return (
-      <ConfirmDeleteModal
-        title={`Excluir ${goal.name}?`}
-        body="Isso não pode ser desfeito."
-        confirmLabel="Excluir meta"
-        pending={remove.isPending}
-        onCancel={() => setConfirmingDelete(false)}
-        onConfirm={() => remove.mutate()}
-      />
-    )
-  }
+  const remove = useGoalRemove(goal, onClose)
 
   return (
     <Modal
-      title={goal ? `Editar ${goal.name}` : 'Nova meta de investimento'}
+      title={goal ? 'Editar meta' : 'Nova meta de investimento'}
+      subtitle={goal ? goalSubtitle(goal) : undefined}
       onClose={onClose}
-      footer={
-        <>
-          {goal ? (
-            <Button variant="danger" icon="trash" onClick={() => setConfirmingDelete(true)}>
-              Remover
-            </Button>
-          ) : (
-            <span />
-          )}
-          <span className="row" style={{ gap: 'var(--sp-2)' }}>
-            {/* Sem Cancelar, fechar sem salvar exigia Esc ou o X. */}
-            <Button variant="quiet" onClick={onClose}>
-              Cancelar
-            </Button>
-            <Button variant="primary" icon="check" disabled={!name.trim()} onClick={() => save.mutate()}>
-              Salvar
-            </Button>
-          </span>
-        </>
+      primary={{ label: 'Salvar', onClick: () => save.mutate(), loading: save.isPending, disabled: !name.trim() }}
+      deleteAction={
+        goal
+          ? {
+              confirmTitle: `Excluir ${goal.name}?`,
+              confirmBody: GOAL_DELETE_BODY,
+              confirmLabel: 'Excluir meta',
+              pending: remove.isPending,
+              onConfirm: () => remove.mutate(),
+            }
+          : undefined
       }
     >
       <div className="stack">
@@ -202,5 +173,41 @@ export function GoalModal({
         </p>
       </div>
     </Modal>
+  )
+}
+
+const GOAL_DELETE_BODY = 'A meta e a projeção dela saem de Investimentos. Isso não pode ser desfeito.'
+
+/** "Nome · R$ alvo até dd/mm/aaaa": o subtítulo do modal de edição (handoff §5.2). */
+function goalSubtitle(goal: Goal) {
+  return [goal.name, money(goal.targetValueCents), goal.targetDate ? `até ${fmtDate(goal.targetDate)}` : null].filter(Boolean).join(' · ')
+}
+
+function useGoalRemove(goal: Goal | null, onDone: () => void) {
+  const toast = useToast()
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: () => api.del(`/investments/goals/${goal!.id}`),
+    onSuccess: () => {
+      toast('Meta removida')
+      invalidateInvestmentData(queryClient)
+      onDone()
+    },
+    onError: (error) => toast(error instanceof Error ? error.message : 'falha ao remover', 'error'),
+  })
+}
+
+/** "Excluir" do "⋯" da meta: a mesma confirmação do rodapé do GoalModal, sem abrir a edição. */
+export function GoalDeleteConfirm({ goal, onClose }: { goal: Goal; onClose: () => void }) {
+  const remove = useGoalRemove(goal, onClose)
+  return (
+    <ConfirmDeleteModal
+      title={`Excluir ${goal.name}?`}
+      body={GOAL_DELETE_BODY}
+      confirmLabel="Excluir meta"
+      pending={remove.isPending}
+      onCancel={onClose}
+      onConfirm={() => remove.mutate()}
+    />
   )
 }
