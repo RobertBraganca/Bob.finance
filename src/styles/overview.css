@@ -280,34 +280,14 @@
   }
 }
 
-/* ---- Faixa de baixo: empresa + cards recolhidos (16/12/2026) ------- */
-.ov-more {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-  gap: var(--sp-6);
-  align-items: start;
+/* ---- Cards recolhidos (Sobrou, Cartões, 16/12/2026) ----------------
+   Recolhidos, ficam no alto da linha em vez de esticar até a altura do
+   vizinho; abertos, crescem normalmente. */
+.ov-cell--top {
+  align-self: start;
 }
-.ov-more__item {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-.ov-more__item > .card {
-  padding: var(--sp-6);
-  border-radius: 20px;
-}
-/* Recolhido: só o cabeçalho, sem a margem que separa o corpo. */
 .ov-collapsible:not(.is-open) .card__head {
   margin-bottom: 0;
-}
-@media (max-width: 767px) {
-  .ov-more {
-    gap: var(--sp-4);
-  }
-  .ov-more__item > .card {
-    padding: var(--sp-5);
-    border-radius: var(--r-card);
-  }
 }
 
 /* ---- Sobrou do que entrou ------------------------------------------ */

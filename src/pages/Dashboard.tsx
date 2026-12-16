@@ -409,6 +409,7 @@ export function Dashboard() {
         </div>
 
         <div className="ov-grid">
+          {/* Ordem pedida em 16/12/2026: Ritmo, Gasto por dia, Para onde foi, Sobrou, Cartões, Entradas e saídas, Contas, Minha empresa. Fluxo fica ao lado da empresa. */}
           <div className="ov-cell ov-span-2">
             <SpendingPaceCard range={range} />
           </div>
@@ -423,37 +424,50 @@ export function Dashboard() {
               onSliceClick={(categoryId) => navigate(`/lancamentos?parentCategoryId=${categoryId}`)}
             />
           </div>
-          <div className="ov-cell ov-span-2">
-            <Card
-              title={isCurrentMonth && range.preset === 'mtd' ? 'Fluxo até o fim do mês' : 'O que ainda vai entrar e sair'}
-              subtitle={
-                isCurrentMonth && range.preset === 'mtd'
-                  ? `O que já aconteceu e o que ainda está previsto para ${monthWord}`
-                  : `Pendências de ${fmtDate(forward.from)} a ${fmtDate(forward.to)}`
+          <div className="ov-cell ov-cell--top">
+            <CollapsibleCard
+              storageKey="ov.saved"
+              title="Sobrou do que entrou"
+              summary={
+                totals.incomeCents > 0
+                  ? `${money(totals.netCents)} de ${money(totals.incomeCents)} recebidos ${monthWord ? `em ${monthWord}` : 'no período'}`
+                  : `Receitas menos gastos ${monthWord ? `de ${monthWord}` : 'do período'}`
               }
-              actions={<OvArrow to="/lancamentos" label="Abrir Lançamentos" />}
+              actions={<OvArrow to="/metas" label="Abrir Orçamento" />}
             >
-              {pendingIncome.isError || pendingExpense.isError ? (
-                <LoadError
-                  onRetry={() => {
-                    void pendingIncome.refetch()
-                    void pendingExpense.refetch()
-                  }}
-                  retrying={pendingIncome.isFetching || pendingExpense.isFetching}
-                />
-              ) : !pendingReady ? (
-                <SkeletonBlock height={320} />
+              <SavedRing
+                incomeCents={totals.incomeCents}
+                netCents={totals.netCents}
+                periodWord={monthWord ?? 'o período'}
+                targetBps={goals.data?.goal.savingsRateTargetBps ?? null}
+              />
+            </CollapsibleCard>
+          </div>
+          <div className="ov-cell ov-cell--top">
+            <CollapsibleCard
+              storageKey="ov.cards"
+              title="Cartões de crédito"
+              summary={
+                cardRows.length > 0
+                  ? `${money(cardRows.reduce((s, c) => s + c.availableLimitCents, 0))} disponíveis de ${money(cardRows.reduce((s, c) => s + c.creditLimitCents, 0))}`
+                  : 'Limite e fatura de cada cartão'
+              }
+              actions={<OvArrow to="/cartoes" label="Abrir Cartões" />}
+            >
+              {cards.isError ? (
+                <LoadError onRetry={() => cards.refetch()} retrying={cards.isFetching} />
+              ) : !cards.data ? (
+                <SkeletonBlock height={260} />
+              ) : cardRows.length === 0 ? (
+                <EmptyState icon="wallet" title="Nenhum cartão cadastrado" body="Cadastre os cartões para ver limite, fatura e o melhor dia de compra aqui." />
               ) : (
-                <FlowSummary
-                  totals={isCurrentMonth && range.preset === 'mtd' ? { incomeCents: totals.incomeCents, expenseCents: totals.expenseCents } : null}
-                  items={personalPending}
-                  companyCents={companyPending.reduce((s, r) => s + r.amountCents, 0)}
-                  companyCount={companyPending.length}
-                  today={today}
-                  endDate={forward.to}
-                />
+                <CardsSummary cards={cardRows} />
               )}
-            </Card>
+            </CollapsibleCard>
+          </div>
+
+          <div className="ov-cell ov-hide-mobile ov-span-2">
+            <HistoryCard range={range} />
           </div>
           <div className="ov-cell">
             <Card
@@ -486,76 +500,58 @@ export function Dashboard() {
             </Card>
           </div>
 
-          <div className="ov-cell ov-hide-mobile ov-span-2">
-            <HistoryCard range={range} />
-          </div>
-
-          {/* Visão enxuta (pedido de 16/12/2026): Sobrou e Cartões descem recolhidos e abrem com um toque. */}
-          <div className="ov-cell ov-span-3">
-            <div className="ov-more">
-              {showCompany && (
-                <div className="ov-more__item">
-                  <Card
-                    title="Minha empresa"
-                    subtitle={`${companyData?.pjAccount?.name ?? 'Conta PJ'} · ${monthWord}`}
-                    actions={<OvArrow to="/dre" label="Abrir Minha empresa" />}
-                  >
-                    {company.isError ? (
-                      <LoadError onRetry={() => company.refetch()} retrying={company.isFetching} />
-                    ) : !companyData ? (
-                      <SkeletonLines lines={3} />
-                    ) : (
-                      <CompanySummary
-                        withdrawableCents={companyData.withdrawable?.withdrawableCents ?? null}
-                        revenueCents={companyData.cascade.revenueCents}
-                        withdrawalsCents={companyData.cascade.withdrawalsCents}
-                      />
-                    )}
-                  </Card>
-                </div>
-              )}
-              <div className="ov-more__item">
-                <CollapsibleCard
-                  storageKey="ov.saved"
-                  title="Sobrou do que entrou"
-                  summary={
-                    totals.incomeCents > 0
-                      ? `${money(totals.netCents)} de ${money(totals.incomeCents)} recebidos ${monthWord ? `em ${monthWord}` : 'no período'}`
-                      : `Receitas menos gastos ${monthWord ? `de ${monthWord}` : 'do período'}`
-                  }
-                  actions={<OvArrow to="/metas" label="Abrir Orçamento" />}
-                >
-                  <SavedRing
-                    incomeCents={totals.incomeCents}
-                    netCents={totals.netCents}
-                    periodWord={monthWord ?? 'o período'}
-                    targetBps={goals.data?.goal.savingsRateTargetBps ?? null}
+          {showCompany && (
+            <div className="ov-cell">
+              <Card
+                title="Minha empresa"
+                subtitle={`${companyData?.pjAccount?.name ?? 'Conta PJ'} · ${monthWord}`}
+                actions={<OvArrow to="/dre" label="Abrir Minha empresa" />}
+              >
+                {company.isError ? (
+                  <LoadError onRetry={() => company.refetch()} retrying={company.isFetching} />
+                ) : !companyData ? (
+                  <SkeletonLines lines={3} />
+                ) : (
+                  <CompanySummary
+                    withdrawableCents={companyData.withdrawable?.withdrawableCents ?? null}
+                    revenueCents={companyData.cascade.revenueCents}
+                    withdrawalsCents={companyData.cascade.withdrawalsCents}
                   />
-                </CollapsibleCard>
-              </div>
-              <div className="ov-more__item">
-                <CollapsibleCard
-                  storageKey="ov.cards"
-                  title="Cartões de crédito"
-                  summary={
-                    cardRows.length > 0
-                      ? `${money(cardRows.reduce((s, c) => s + c.availableLimitCents, 0))} disponíveis de ${money(cardRows.reduce((s, c) => s + c.creditLimitCents, 0))}`
-                      : 'Limite e fatura de cada cartão'
-                  }
-                  actions={<OvArrow to="/cartoes" label="Abrir Cartões" />}
-                >
-                  {cards.isError ? (
-                    <LoadError onRetry={() => cards.refetch()} retrying={cards.isFetching} />
-                  ) : !cards.data ? (
-                    <SkeletonBlock height={260} />
-                  ) : cardRows.length === 0 ? (
-                    <EmptyState icon="wallet" title="Nenhum cartão cadastrado" body="Cadastre os cartões para ver limite, fatura e o melhor dia de compra aqui." />
-                  ) : (
-                    <CardsSummary cards={cardRows} />
-                  )}
-                </CollapsibleCard>
-              </div>
+                )}
+              </Card>
             </div>
+          )}
+          <div className="ov-cell ov-span-2">
+            <Card
+              title={isCurrentMonth && range.preset === 'mtd' ? 'Fluxo até o fim do mês' : 'O que ainda vai entrar e sair'}
+              subtitle={
+                isCurrentMonth && range.preset === 'mtd'
+                  ? `O que já aconteceu e o que ainda está previsto para ${monthWord}`
+                  : `Pendências de ${fmtDate(forward.from)} a ${fmtDate(forward.to)}`
+              }
+              actions={<OvArrow to="/lancamentos" label="Abrir Lançamentos" />}
+            >
+              {pendingIncome.isError || pendingExpense.isError ? (
+                <LoadError
+                  onRetry={() => {
+                    void pendingIncome.refetch()
+                    void pendingExpense.refetch()
+                  }}
+                  retrying={pendingIncome.isFetching || pendingExpense.isFetching}
+                />
+              ) : !pendingReady ? (
+                <SkeletonBlock height={320} />
+              ) : (
+                <FlowSummary
+                  totals={isCurrentMonth && range.preset === 'mtd' ? { incomeCents: totals.incomeCents, expenseCents: totals.expenseCents } : null}
+                  items={personalPending}
+                  companyCents={companyPending.reduce((s, r) => s + r.amountCents, 0)}
+                  companyCount={companyPending.length}
+                  today={today}
+                  endDate={forward.to}
+                />
+              )}
+            </Card>
           </div>
 
           {/* Fora do Figma, mas é onde se confere o que entrou sozinho e se lança o pendente: fica no fim. */}
