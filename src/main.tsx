@@ -18,6 +18,7 @@ import './styles/acompanhar.css'
 import './styles/lancamentos.css'
 import './styles/planejar.css'
 import './styles/investir.css'
+import './styles/conta.css'
 import './index.css'
 
 const queryClient = new QueryClient({
