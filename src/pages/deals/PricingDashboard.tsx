@@ -4,7 +4,7 @@ import { api } from '../../lib/api'
 import { bps, money } from '../../lib/format'
 import { DEAL_STAGE_LABEL } from '@shared/deals'
 import { DealSentVsApprovedChart, type DealFunnelStage, type DealPeriodPoint, type DealStageSlice } from '../../components/charts/PricingCharts'
-import { Button, Card, EmptyState, Money, Pill, SkeletonLines } from '../../components/ui'
+import { Button, Card, EmptyState, LoadError, Money, Pill, SkeletonLines } from '../../components/ui'
 import { IvKpi } from '../debt/EndividamentoParts'
 import { CmFigure, CmHeroKpi, CmSectionHead, FunnelBars, StageValue, TopClientCards, TopServiceCards } from '../comercial/painel/PainelParts'
 import type { ClientsResponse } from '../clients/types'
@@ -103,7 +103,7 @@ export function PricingDashboard() {
       <div className="ac-row cm-row--funnel">
         <Card title="Funil de negócios" subtitle="Quantos avançam de etapa em etapa" assumptions={a?.assumptions}>
           {analytics.isError ? (
-            <EmptyState icon="alert" title="Falha ao carregar" body="Não foi possível carregar o funil agora." />
+            <LoadError title="Falha ao carregar" body="Não foi possível carregar o funil agora." onRetry={() => analytics.refetch()} retrying={analytics.isFetching} />
           ) : !a ? (
             <SkeletonLines lines={4} />
           ) : a.funnel.every((f) => f.count === 0) ? (
@@ -120,7 +120,7 @@ export function PricingDashboard() {
 
         <Card title="Valor por estágio" subtitle="Onde está o dinheiro dos negócios, estágio a estágio" assumptions={a?.assumptions}>
           {analytics.isError ? (
-            <EmptyState icon="alert" title="Falha ao carregar" body="Não foi possível carregar o resumo agora." />
+            <LoadError title="Falha ao carregar" body="Não foi possível carregar o resumo agora." onRetry={() => analytics.refetch()} retrying={analytics.isFetching} />
           ) : !a ? (
             <SkeletonLines lines={4} />
           ) : a.totalCount === 0 ? (
@@ -141,7 +141,7 @@ export function PricingDashboard() {
 
       <Card title="Enviado x aprovado" subtitle="Quanto foi proposto e quanto foi fechado, mês a mês" assumptions={a?.assumptions}>
         {analytics.isError ? (
-          <EmptyState icon="alert" title="Falha ao carregar" body="Não foi possível carregar o resumo agora." />
+          <LoadError title="Falha ao carregar" body="Não foi possível carregar o resumo agora." onRetry={() => analytics.refetch()} retrying={analytics.isFetching} />
         ) : !a ? (
           <SkeletonLines lines={4} />
         ) : (
@@ -161,7 +161,7 @@ export function PricingDashboard() {
         />
         {clients.isError ? (
           <Card>
-            <EmptyState icon="alert" title="Falha ao carregar" body="Não foi possível carregar os clientes agora." />
+            <LoadError title="Falha ao carregar" body="Não foi possível carregar os clientes agora." onRetry={() => clients.refetch()} retrying={clients.isFetching} />
           </Card>
         ) : !clients.data ? (
           <Card>
@@ -191,7 +191,7 @@ export function PricingDashboard() {
         />
         {services.isError ? (
           <Card>
-            <EmptyState icon="alert" title="Falha ao carregar" body="Não foi possível carregar os serviços agora." />
+            <LoadError title="Falha ao carregar" body="Não foi possível carregar os serviços agora." onRetry={() => services.refetch()} retrying={services.isFetching} />
           </Card>
         ) : !services.data ? (
           <Card>

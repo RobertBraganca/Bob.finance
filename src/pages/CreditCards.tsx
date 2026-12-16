@@ -117,10 +117,11 @@ export function CreditCardsPage() {
 
         {cards.isError ? (
           <Card>
-            <EmptyState
-              icon="alert"
+            <LoadError
               title="Falha ao carregar"
               body="Não foi possível carregar os cartões agora. Tente novamente em instantes."
+              onRetry={() => cards.refetch()}
+              retrying={cards.isFetching}
             />
           </Card>
         ) : !cards.data ? (

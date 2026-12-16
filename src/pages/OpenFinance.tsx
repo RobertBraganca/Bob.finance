@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../lib/api'
 import { useAccounts } from '../lib/store'
 import { date as fmtDate, money } from '../lib/format'
-import { Button, Card, ConfirmDeleteModal, EmptyState, Icon, ListRow, Modal, Pill, Select, TextInput, useToast } from '../components/ui'
+import { Button, Card, ConfirmDeleteModal, EmptyState, LoadError, Icon, SkeletonList, ListRow, Modal, Pill, Select, TextInput, useToast } from '../components/ui'
 import { useIsMobile } from '../hooks/use-mobile'
 
 type Connection = {
@@ -72,6 +72,9 @@ function syncWhen(iso: string): { text: string; recent: boolean } {
   if (at.toDateString() === yesterday.toDateString()) return { text: `ontem, ${time}`, recent: true }
   return { text: `${at.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })}, ${time}`, recent: false }
 }
+
+/** "Inter", "Inter e Nubank", "Inter, Nubank e PicPay". */
+const joinNames = (items: string[]) => (items.length <= 1 ? items.join('') : `${items.slice(0, -1).join(', ')} e ${items[items.length - 1]}`)
 
 /** Selo da última sincronização no celular: verde se foi hoje ou ontem, vermelho com erro. */
 function SyncPill({ iso, error }: { iso: string | null; error: boolean }) {
@@ -215,11 +218,24 @@ export function OpenFinanceCard() {
         </section>
       )}
 
+      {/* Etapa 12 › Open Finance · reconectar: o banco pediu um novo consentimento e a sincronização parou. */}
+      {connections.some((c) => c.lastError) && (
+        <div className="of-stopped" role="alert">
+          <Icon name="alert" size={16} strokeWidth={2.2} />
+          <span className="of-stopped__text">
+            <strong>
+              {joinNames(connections.filter((c) => c.lastError).map((c) => c.accountName))}{' '}
+              {connections.filter((c) => c.lastError).length === 1 ? 'parou de sincronizar' : 'pararam de sincronizar'}
+            </strong>
+            <span>Reconecte no Meu Pluggy e toque em Sincronizar. Os lançamentos que já entraram continuam aqui; nada se perde.</span>
+          </span>
+        </div>
+      )}
       {connections.length > 0 && <p className="ac-eyebrow of-eyebrow">Contas conectadas</p>}
       {data.isError ? (
-        <EmptyState icon="alert" title="Falha ao carregar" body="Não foi possível carregar as conexões agora. Tente novamente em instantes." />
+        <LoadError title="Falha ao carregar" body="Não foi possível carregar as conexões agora. Tente novamente em instantes." onRetry={() => data.refetch()} retrying={data.isFetching} />
       ) : !data.data ? (
-        <EmptyState title="Carregando…" />
+        <SkeletonList rows={3} label="Carregando conexões" />
       ) : connections.length === 0 ? (
         <EmptyState
           icon="bank"
@@ -256,7 +272,7 @@ export function OpenFinanceCard() {
             </thead>
             <tbody>
               {connections.map((c) => (
-                <tr key={c.id}>
+                <tr key={c.id} className={c.lastError ? 'of-row--error' : undefined}>
                   <td data-label="Conta no app">
                     <strong>{c.accountName}</strong>
                   </td>
@@ -287,6 +303,7 @@ export function OpenFinanceCard() {
                   <td data-label="__trail">
                     <span className="row" style={{ gap: 4, justifyContent: 'flex-end' }}>
                       <Button
+                        variant={c.lastError ? 'primary' : 'ghost'}
                         size="sm"
                         icon="refresh"
                         onClick={() => sync.mutate(c.id)}

@@ -69,6 +69,7 @@ export function CompanyPage() {
           <Card>
             <EmptyState
               icon="alert"
+              tone="neutral"
               title="Escolha a conta da empresa"
               body="Esta tela lê a conta PJ configurada no Motor financeiro. Configure qual conta é a da empresa por lá."
             />

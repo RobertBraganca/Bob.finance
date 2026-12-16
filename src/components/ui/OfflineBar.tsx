@@ -2,6 +2,11 @@ import { useEffect, useRef, useState } from 'react'
 import { Icon } from './Icon'
 
 const hhmm = (date: Date) => date.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+/** "09:57" se for hoje; "15/12 às 09:57" se a aba ficou aberta de um dia para o outro (Etapa 12 › Faixa global). */
+const when = (date: Date) =>
+  date.toDateString() === new Date().toDateString()
+    ? hhmm(date)
+    : `${date.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })} às ${hhmm(date)}`
 
 /**
  * Barra global de conexão (handoff §6 e §8, decisão da etapa 13): fina, no
@@ -51,8 +56,15 @@ export function OfflineBar() {
     <div role="status" className="offline-bar-region">
       {visible && (
         <div className={['offline-bar', online && 'offline-bar--back'].filter(Boolean).join(' ')}>
-          <Icon name={online ? 'check' : 'alert'} size={12} strokeWidth={2.4} />
-          {online ? 'Conectado' : `Sem conexão · mostrando dados de ${hhmm(since)}`}
+          <Icon name={online ? 'check' : 'alert'} size={14} strokeWidth={2.4} className="offline-bar__icon" />
+          {online ? (
+            <span className="offline-bar__title">Conectado</span>
+          ) : (
+            <span>
+              <span className="offline-bar__title">Sem conexão</span>
+              <span className="offline-bar__detail"> · mostrando dados de {when(since)}</span>
+            </span>
+          )}
         </div>
       )}
     </div>

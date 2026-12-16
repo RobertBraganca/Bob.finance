@@ -19,9 +19,11 @@ import {
 import {
   ActionMenu,
   Button,
+  Calculating,
   Card,
   ConfirmDeleteModal,
   EmptyState,
+  LoadError,
   Icon,
   ListRow,
   Modal,
@@ -237,10 +239,11 @@ export function DebtPage() {
 
         {overview.isError ? (
           <Card>
-            <EmptyState
-              icon="alert"
+            <LoadError
               title="Falha ao carregar"
               body="Não foi possível carregar as dívidas agora. Tente novamente em instantes."
+              onRetry={() => overview.refetch()}
+              retrying={overview.isFetching}
             />
           </Card>
         ) : !data ? (
@@ -288,7 +291,7 @@ export function DebtPage() {
               </>
             ) : v2.isError ? (
               <Card>
-                <EmptyState icon="alert" title="Falha ao carregar o resumo" body="Não foi possível montar o total com os cartões agora. Tente novamente em instantes." />
+                <LoadError title="Falha ao carregar o resumo" body="Não foi possível montar o total com os cartões agora. Tente novamente em instantes." onRetry={() => v2.refetch()} retrying={v2.isFetching} />
               </Card>
             ) : (
               <Card>
@@ -348,10 +351,11 @@ export function DebtPage() {
                   )}
                   <Card className="iv-card" title="O que muda com o aporte">
                     {projection.isError ? (
-                      <EmptyState
-                        icon="alert"
+                      <LoadError
                         title="Falha ao carregar"
                         body="Não foi possível calcular a projeção agora. Tente novamente em instantes."
+                        onRetry={() => projection.refetch()}
+                        retrying={projection.isFetching}
                       />
                     ) : projection.data ? (
                       <>
@@ -408,7 +412,7 @@ export function DebtPage() {
                         )}
                       </>
                     ) : (
-                      <EmptyState title="Calculando projeção…" />
+                      <Calculating label="Calculando projeção…" />
                     )}
                   </Card>
                 </div>
@@ -1390,10 +1394,11 @@ function DebtPaymentHistoryModal({ debt, onClose }: { debt: DebtRow; onClose: ()
       }
     >
       {payments.isError ? (
-        <EmptyState
-          icon="alert"
+        <LoadError
           title="Falha ao carregar"
           body="Não foi possível carregar os pagamentos agora. Tente novamente em instantes."
+          onRetry={() => payments.refetch()}
+          retrying={payments.isFetching}
         />
       ) : rows.length === 0 ? (
         <EmptyState

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { LIFECYCLE_LABEL, ORIGIN_LABEL, STAGE_LABEL, type Lifecycle } from '@shared/comercial'
-import { Button, EmptyState, Icon, ListRow, Money, Pill, Segmented, SkeletonLines, TextInput, type PillTone } from '../../components/ui'
+import { Button, EmptyState, LoadError, Icon, ListRow, Money, Pill, Segmented, SkeletonLines, TextInput, type PillTone } from '../../components/ui'
 import { useIsMobile } from '../../hooks/use-mobile'
 import { IvKpi } from '../debt/EndividamentoParts'
 import { CmFigure } from './painel/PainelParts'
@@ -188,7 +188,7 @@ export function BaseTab({ onNewCompany }: { onNewCompany: () => void }) {
               ))}
             </div>
             {companies.isError ? (
-              <EmptyState icon="alert" title="Falha ao carregar" body="Não foi possível carregar os clientes agora." />
+              <LoadError title="Falha ao carregar" body="Não foi possível carregar os clientes agora." onRetry={() => companies.refetch()} retrying={companies.isFetching} />
             ) : !companies.data ? (
               <SkeletonLines lines={6} />
             ) : rows.length === 0 ? (
@@ -311,7 +311,7 @@ function PeopleTable({ q, mobile }: { q: string; mobile: boolean }) {
   const navigate = useNavigate()
   const list = usePeople(q)
   const rows = list.data?.people ?? []
-  if (list.isError) return <EmptyState icon="alert" title="Falha ao carregar" body="Não foi possível carregar as pessoas agora." />
+  if (list.isError) return <LoadError title="Falha ao carregar" body="Não foi possível carregar as pessoas agora." onRetry={() => list.refetch()} retrying={list.isFetching} />
   if (!list.data) return <SkeletonLines lines={5} />
   if (rows.length === 0) return <EmptyState icon="user" title="Nenhuma pessoa" body={q ? 'Nada combina com a busca.' : 'Cadastre as pessoas na ficha de cada empresa.'} />
   if (mobile) {

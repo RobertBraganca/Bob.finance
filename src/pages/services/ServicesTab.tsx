@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { api } from '../../lib/api'
 import { centsToInput, date as fmtDate, money, parseMoneyInput } from '../../lib/format'
-import { ActionMenu, Button, Card, ConfirmDeleteModal, EmptyState, Field, Icon, ListRow, Modal, Money, Pill, Segmented, SkeletonLines, TextArea, TextInput, useToast } from '../../components/ui'
+import { ActionMenu, Button, Card, ConfirmDeleteModal, EmptyState, LoadError, Field, Icon, ListRow, Modal, Money, Pill, Segmented, SkeletonLines, TextArea, TextInput, useToast } from '../../components/ui'
 import { useIsMobile } from '../../hooks/use-mobile'
 import { IvKpi } from '../debt/EndividamentoParts'
 import { CmFigure } from '../comercial/painel/PainelParts'
@@ -133,7 +133,7 @@ export function ServicesTab({ creating, onCreate, onCloseCreate }: { creating: b
           </div>
         </div>
         {catalog.isError ? (
-          <EmptyState icon="alert" title="Falha ao carregar" body="Não foi possível carregar o catálogo agora. Tente de novo em instantes." />
+          <LoadError title="Falha ao carregar" body="Não foi possível carregar o catálogo agora. Tente de novo em instantes." onRetry={() => catalog.refetch()} retrying={catalog.isFetching} />
         ) : !catalog.data ? (
           <SkeletonLines lines={4} />
         ) : services.length === 0 ? (

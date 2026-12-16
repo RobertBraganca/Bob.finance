@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { api } from '../../lib/api'
 import { centsToInput, money, parseMoneyInput } from '../../lib/format'
 import { lineTotalCents } from '@shared/proposals'
-import { Button, EmptyState, Modal, Select, SkeletonLines, TextArea, TextInput } from '../../components/ui'
+import { Button, EmptyState, LoadError, Modal, Select, SkeletonLines, TextArea, TextInput } from '../../components/ui'
 import { useServiceCatalog } from '../services/useServiceCatalog'
 import { formatQuantity, type ProposalItem } from './types'
 
@@ -217,7 +217,7 @@ export function QuotePickerModal({ onPick, onClose }: { onPick: (item: ProposalI
   return (
     <Modal title="Trazer de uma cotação" onClose={onClose} wide>
       {quotes.isError ? (
-        <EmptyState icon="alert" title="Falha ao carregar" body="Não foi possível carregar as cotações agora." />
+        <LoadError title="Falha ao carregar" body="Não foi possível carregar as cotações agora." onRetry={() => quotes.refetch()} retrying={quotes.isFetching} />
       ) : !quotes.data ? (
         <SkeletonLines lines={4} />
       ) : rows.length === 0 ? (

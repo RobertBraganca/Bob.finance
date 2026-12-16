@@ -750,8 +750,8 @@ export function Select<T extends string | number>({
  * pediam "tente novamente" sem botão para tentar.
  */
 export function LoadError({
-  title = 'Não foi possível carregar',
-  body = 'A conexão falhou ou o servidor demorou a responder. Seus dados não foram alterados.',
+  title = 'Falha ao carregar',
+  body = 'A conexão falhou ou o servidor demorou a responder. Nada foi alterado: tente de novo em instantes.',
   onRetry,
   retrying,
 }: {
@@ -763,11 +763,12 @@ export function LoadError({
   return (
     <EmptyState
       icon="alert"
+      tone="critical"
       title={title}
       body={body}
       action={
         onRetry ? (
-          <Button size="sm" icon="refresh" loading={retrying} onClick={onRetry}>
+          <Button size="sm" loading={retrying} onClick={onRetry}>
             Tentar de novo
           </Button>
         ) : undefined
@@ -776,25 +777,37 @@ export function LoadError({
   )
 }
 
+/**
+ * Estado vazio (Etapa 12 › "Vazio, carregando e erro"): um só padrão dentro
+ * do card. Painel `--surface-muted` de raio 16, ícone num quadrado de 48 px,
+ * título que diz o que está vazio, uma frase do porquê e, quando há, a ação
+ * que resolve. Tom: neutro, sucesso (ícone verde, ex. "Tudo comprado") ou
+ * erro (ícone vermelho, sempre com "Tentar de novo", ver `LoadError`).
+ */
 export function EmptyState({
   icon = 'sparkle',
+  tone,
   title,
   body,
   action,
 }: {
   icon?: IconName
+  tone?: 'neutral' | 'good' | 'critical'
   title: string
   body?: string
   action?: ReactNode
 }) {
+  // Sem tom explícito, o ícone decide: alerta é erro (as telas antigas passavam só
+  // `icon="alert"`) e o "check" é a lista resolvida ("Tudo comprado"), em verde.
+  const resolvedTone = tone ?? (icon === 'alert' ? 'critical' : icon === 'check' ? 'good' : 'neutral')
   return (
-    <div className="empty">
-      <span className="empty__glyph">
-        <Icon name={icon} size={26} strokeWidth={1.4} />
+    <div className={cx('empty', resolvedTone !== 'neutral' && `empty--${resolvedTone}`)} role={resolvedTone === 'critical' ? 'alert' : undefined}>
+      <span className="empty__glyph" aria-hidden="true">
+        <Icon name={icon} size={22} strokeWidth={2} />
       </span>
       <span className="empty__title">{title}</span>
       {body && <p className="empty__body">{body}</p>}
-      {action}
+      {action && <div className="empty__actions">{action}</div>}
     </div>
   )
 }
@@ -1109,7 +1122,9 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             aria-live={toast.tone === 'error' ? 'assertive' : 'polite'}
             className={cx('toast', toast.tone === 'error' && 'toast--error')}
           >
-            <Icon name={toast.tone === 'error' ? 'alert' : 'check'} size={14} strokeWidth={2.2} />
+            <span className="toast__mark" aria-hidden="true">
+              <Icon name={toast.tone === 'error' ? 'alert' : 'check'} size={12} strokeWidth={2.6} />
+            </span>
             <span className="toast__text">{toast.message}</span>
             {toast.action && (
               <button
@@ -1177,7 +1192,39 @@ export function SkeletonLines({ lines = 3, lastWidth = '55%' }: { lines?: number
 }
 
 export function SkeletonBlock({ height = 220 }: { height?: number }) {
-  return <Skeleton className="w-full" style={{ height }} aria-busy="true" />
+  return <Skeleton className="skel--block w-full" style={{ height }} aria-busy="true" />
+}
+
+/**
+ * Lista carregando (Etapa 12 › Carregando · Lançamentos): linhas com a forma
+ * da linha real, ícone de 36 px, nome e detalhe, valor à direita.
+ */
+const SKELETON_LIST_WIDTHS = ['36%', '42%', '48%', '54%', '60%']
+export function SkeletonList({ rows = 5, label = 'Carregando' }: { rows?: number; label?: string }) {
+  return (
+    <div className="skel-list" aria-busy="true" aria-label={label} role="status">
+      {Array.from({ length: rows }).map((_, i) => (
+        <div key={i} className="skel-list__row">
+          <Skeleton className="skel-list__icon" />
+          <div className="skel-list__text">
+            <Skeleton className="skel-list__line" style={{ width: SKELETON_LIST_WIDTHS[i % SKELETON_LIST_WIDTHS.length] }} />
+            <Skeleton className="skel-list__line skel-list__line--sub" />
+          </div>
+          <Skeleton className="skel-list__value" />
+        </div>
+      ))}
+    </div>
+  )
+}
+
+/** Cálculo pontual (Etapa 12 › Calculando): o único lugar com spinner. */
+export function Calculating({ label }: { label: string }) {
+  return (
+    <div className="empty empty--calc" role="status">
+      <Icon name="loader" size={24} className="spin" />
+      <span className="empty__title">{label}</span>
+    </div>
+  )
 }
 
 export function SkeletonStats({ items = 3 }: { items?: number }) {

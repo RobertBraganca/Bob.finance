@@ -71,6 +71,7 @@ export function AccessDenied() {
       <Card>
         <EmptyState
           icon="alert"
+          tone="neutral"
           title="Acesso não liberado"
           body="Esta conta não tem acesso ao app, ou o acesso foi revogado. Fale com quem convidou você."
           action={<Button onClick={() => void signOut()}>Sair</Button>}

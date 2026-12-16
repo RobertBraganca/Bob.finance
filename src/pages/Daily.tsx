@@ -471,10 +471,11 @@ function RecentDaily({ period }: { period: string }) {
   return (
     <Card flush title="Lançamentos do diário neste mês">
       {query.isError ? (
-        <EmptyState
-          icon="alert"
+        <LoadError
           title="Falha ao carregar lançamentos"
           body="Não foi possível carregar os lançamentos do diário agora. Tente novamente em instantes."
+          onRetry={() => query.refetch()}
+          retrying={query.isFetching}
         />
       ) : rows.length === 0 ? (
         <EmptyState

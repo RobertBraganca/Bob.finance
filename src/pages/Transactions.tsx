@@ -15,6 +15,7 @@ import {
   FilterSelect,
   Icon,
   LoadError,
+  SkeletonList,
   Modal,
   Money,
   PendingEditScopeModal,
@@ -703,7 +704,7 @@ export function TransactionsPage() {
               {query.isError ? (
                 <LoadError onRetry={() => query.refetch()} retrying={query.isFetching} />
               ) : query.isLoading ? (
-                <EmptyState icon="loader" title="Carregando lançamentos" body="Buscando o período escolhido." />
+                <SkeletonList rows={6} label="Carregando lançamentos" />
               ) : rows.length === 0 ? (
                 <EmptyState
                   icon="search"

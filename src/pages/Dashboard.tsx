@@ -38,6 +38,7 @@ import {
   PendingEditScopeModal,
   PendingScopeModal,
   PageSkeleton,
+  Pill,
   Segmented,
   Select,
   Slab,
@@ -290,7 +291,7 @@ export function Dashboard() {
   const cards = useQuery(creditCardsQuery())
   const company = useQuery({ ...companyQuery(month ?? ''), enabled: month !== null && pjAccountId !== null })
 
-  if (meta.isSuccess && !meta.data.hasData) return <FirstRun />
+  if (meta.isSuccess && !meta.data.hasData) return <FirstRun today={meta.data.today} />
   if (!dashboard.data || pjLoading || pjError) {
     return (
       <>
@@ -396,6 +397,7 @@ export function Dashboard() {
         aria-busy={dashboard.isFetching || undefined}
         style={{ opacity: dashboard.isFetching ? 0.72 : 1, transition: 'opacity 120ms' }}
       >
+        <OpenFinanceAlert />
         <div className="ov-hero">
           <HeroResult
             label={heroLabel}
@@ -781,10 +783,11 @@ function HistoryCard({ span, range }: { span?: 6 | 12; range: RangeSubset }) {
           body="O histórico mostra o que já aconteceu. Escolha um mês até hoje no seletor do topo."
         />
       ) : history.isError ? (
-        <EmptyState
-          icon="alert"
+        <LoadError
           title="Falha ao carregar"
           body="Não foi possível carregar o histórico agora. Tente novamente em instantes."
+          onRetry={() => history.refetch()}
+          retrying={history.isFetching}
         />
       ) : !history.data ? (
         <SkeletonBlock height={260} />
@@ -1975,67 +1978,223 @@ function SubscriptionsSection() {
   )
 }
 
-/** The zero-data state for the whole product, not just one chart. */
-function FirstRun() {
+/**
+ * Open Finance parado (Etapa 12 › "Aviso na Visão geral"): enquanto uma
+ * conexão do Meu Pluggy estiver com erro, o aviso sobe para o topo do painel
+ * e leva para Contas e bancos, onde fica o Sincronizar e o motivo completo.
+ */
+function OpenFinanceAlert() {
+  const connections = useQuery({
+    queryKey: ['bank-connections'],
+    queryFn: () => api.get<{ connections: Array<{ id: number; accountName: string; lastError: string | null }> }>('/bank-connections'),
+  })
+  const broken = (connections.data?.connections ?? []).filter((c) => c.lastError)
+  if (broken.length === 0) return null
+  const names = joinPt(broken.map((c) => c.accountName))
+  return (
+    <div className="ov-of-alert" role="alert">
+      <span className="ov-of-alert__icon" aria-hidden="true">
+        <Icon name="bank" size={18} strokeWidth={2} />
+      </span>
+      <span className="ov-of-alert__text">
+        <strong>{broken.length === 1 ? `${names} parou de sincronizar` : `${names} pararam de sincronizar`}</strong>
+        <span>O saldo e os lançamentos {broken.length === 1 ? 'dessa conta' : 'dessas contas'} podem estar desatualizados. Reconecte no Meu Pluggy e sincronize de novo.</span>
+      </span>
+      <Link to="/ajustes" className="btn btn--primary btn--sm">
+        Reconectar
+      </Link>
+    </div>
+  )
+}
+
+/**
+ * Primeiro acesso (Etapa 8 › "Visão geral · primeiro acesso"): aparece
+ * enquanto o ledger está vazio (`meta.hasData === false`). À esquerda, o
+ * card escuro com o progresso e o que cada passo desbloqueia; à direita,
+ * os cinco passos na ordem que dá resultado mais rápido. Embaixo, os
+ * números e gráficos da Visão geral no estado vazio, com o porquê.
+ *
+ * O que já está feito vem de dados que o app já tem: o perfil (tipo de uso)
+ * e as conexões do Open Finance. Trazer o histórico, conferir as TAGs e o
+ * orçamento só fazem sentido com lançamentos, que é justamente o que falta
+ * enquanto esta tela aparece.
+ */
+type FirstRunStep = { key: string; title: string; detail: string; to: string; action: string; done: boolean }
+
+function FirstRun({ today }: { today: string }) {
+  const profile = useUserProfile()
+  const connections = useQuery({
+    queryKey: ['bank-connections'],
+    queryFn: () => api.get<{ connections: Array<{ id: number }> }>('/bank-connections'),
+  })
+  const connected = (connections.data?.connections.length ?? 0) > 0
+  const month = today.slice(0, 7)
+  const monthWord = monthName(month)
+
+  const steps: FirstRunStep[] = [
+    {
+      key: 'perfil',
+      title: 'Escolher o tipo de uso',
+      detail: 'Pessoal ou Freelancer. Decide quais telas aparecem.',
+      to: '/perfil',
+      action: 'Ver perfil',
+      done: profile.data !== undefined,
+    },
+    {
+      key: 'banco',
+      title: 'Conectar uma conta pelo Open Finance',
+      detail: 'Os lançamentos chegam sozinhos, todo dia.',
+      to: '/ajustes',
+      action: 'Conectar banco',
+      done: connected,
+    },
+    {
+      key: 'historico',
+      title: 'Trazer o histórico',
+      detail: 'Importe extratos em CSV dos meses anteriores.',
+      to: '/importar',
+      action: 'Importar extratos',
+      done: false,
+    },
+    { key: 'tags', title: 'Conferir as TAGs', detail: 'As regras categorizam sozinhas; você só corrige.', to: '/categorias', action: 'Ver TAGs', done: false },
+    {
+      key: 'orcamento',
+      title: 'Definir o orçamento do mês',
+      detail: 'Quanto da renda vai para cada grupo.',
+      to: '/metas/ajustar',
+      action: 'Montar orçamento',
+      done: false,
+    },
+  ]
+  const doneCount = steps.filter((s) => s.done).length
+  const next = steps.find((s) => !s.done) ?? steps[0]!
+
+  const unlocks = [
+    { icon: 'arrowDownLeft' as const, tone: 'in', title: 'O que entrou e saiu', detail: 'Resultado, receitas e despesas do mês', step: 2 },
+    { icon: 'tags' as const, tone: 'out', title: 'Para onde foi o dinheiro', detail: 'Gasto por TAG e mapa de calor por dia', step: 4 },
+    { icon: 'target' as const, tone: 'plan', title: 'Quanto sobra no fim do mês', detail: 'Ritmo de gastos e fluxo até o dia 31', step: 5 },
+  ]
+
+  const numbers = [
+    { label: 'Resultado do mês', hint: 'aparece com o primeiro lançamento' },
+    { label: 'Receitas', hint: `nenhuma receita em ${monthWord} ainda` },
+    { label: 'Despesas', hint: `nenhuma despesa em ${monthWord} ainda` },
+    { label: 'Saldo em conta', hint: 'conecte uma conta para ver o saldo' },
+  ]
+  const lastSix = Array.from({ length: 6 }, (_, i) => shiftPeriod(month, i - 5))
+
   return (
     <>
-      <PageHeader title="Visão geral" subtitle="Nenhum dado importado ainda" />
-      <div className="page">
-        <Bento>
-          <Slab span={12} accent>
-            <div className="stack" style={{ maxWidth: '62ch' }}>
-              <span className="stat__label">Primeiro passo</span>
-              <h2 className="display" style={{ fontSize: 'var(--text-2xl)' }}>
-                Conecte um banco ou importe um extrato para começar
-              </h2>
-              <p style={{ color: 'var(--on-slab-2)', fontSize: 'var(--text-base)' }}>
-                Pelo Open Finance (Ajustes) as contas e os cartões sincronizam sozinhos. Também
-                dá para importar o CSV do Itaú, Nubank (conta e cartão), Bradesco, Santander e
-                Inter: o app detecta o banco pelo cabeçalho, marca duplicatas e sugere TAGs
-                antes de gravar qualquer coisa.
-              </p>
-              <div className="row" style={{ marginTop: 'var(--sp-2)' }}>
-                {/* Link com cara de botão, não um <button> dentro de um <a>: dois controles aninhados confundem teclado e leitor de tela. */}
-                <Link to="/importar" className="btn btn--primary">
-                  <Icon name="upload" size={15} />
-                  Importar CSV
-                </Link>
-                <Link to="/diario" className="btn btn--slab">
-                  <Icon name="plus" size={15} />
-                  Ou lançar um gasto à mão
-                </Link>
-              </div>
-            </div>
-          </Slab>
+      <PageHeader title="Visão geral" />
+      <div className="page fr">
+        <div className="fr-hello">
+          <h2 className="fr-hello__title">{greetingWord(profile.data?.profile.displayName)}</h2>
+          <p className="fr-hello__sub">Vamos montar o seu mês. Leva uns 10 minutos, e dá para parar e voltar.</p>
+        </div>
 
-          {[
-            {
-              icon: 'upload' as const,
-              title: 'Importação por perfil de banco',
-              body: 'Cada banco é uma linha de configuração (delimitador, formato de data, convenção de sinal), não um caso especial no código.',
-            },
-            {
-              icon: 'tags' as const,
-              title: 'Categorização que aprende',
-              body: 'Regras determinísticas primeiro; suas correções viram regra depois de três confirmações.',
-            },
-            {
-              icon: 'target' as const,
-              title: 'Metas, dívida e carteira',
-              body: 'Tudo derivado da mesma tabela de lançamentos, então nenhum painel discorda do outro.',
-            },
-          ].map((item) => (
-            <Card key={item.title} span={4}>
-              <span className="muted">
-                <Icon name={item.icon} size={20} strokeWidth={1.5} />
-              </span>
-              <h3 className="h3">{item.title}</h3>
-              <p className="muted" style={{ fontSize: 'var(--text-sm)', lineHeight: 1.55 }}>
-                {item.body}
-              </p>
-            </Card>
+        <div className="fr-start">
+          <section className="fr-guide" aria-labelledby="fr-guide-title">
+            <span className="fr-guide__eyebrow" id="fr-guide-title">
+              Comece por aqui
+            </span>
+            <span className="fr-guide__count">
+              {doneCount} de {steps.length}
+            </span>
+            <div className="fr-guide__bar" role="progressbar" aria-valuemin={0} aria-valuemax={steps.length} aria-valuenow={doneCount} aria-label="Passos concluídos">
+              {steps.map((s) => (
+                <span key={s.key} className={s.done ? 'is-done' : undefined} />
+              ))}
+            </div>
+            <p className="fr-guide__text">Com uma conta conectada, a Visão geral já mostra o mês: o que entrou, o que saiu e para onde foi.</p>
+            <hr className="fr-guide__rule" />
+            <span className="fr-guide__eyebrow">O que cada passo desbloqueia</span>
+            <ul className="fr-unlocks">
+              {unlocks.map((u) => (
+                <li key={u.title} className="fr-unlock">
+                  <span className={`fr-unlock__icon fr-unlock__icon--${u.tone}`} aria-hidden="true">
+                    <Icon name={u.icon} size={18} strokeWidth={2} />
+                  </span>
+                  <span className="fr-unlock__text">
+                    <strong>{u.title}</strong>
+                    <span>{u.detail}</span>
+                  </span>
+                  <span className="fr-unlock__step">passo {u.step}</span>
+                </li>
+              ))}
+            </ul>
+            <div className="fr-guide__next">
+              <span>Próximo passo · leva uns 2 minutos</span>
+              <Link to={next.to} className="btn btn--primary fr-guide__cta">
+                {next.action}
+              </Link>
+            </div>
+          </section>
+
+          <section className="card fr-steps" aria-labelledby="fr-steps-title">
+            <div className="fr-steps__head">
+              <h3 className="h3" id="fr-steps-title">
+                Seus primeiros passos
+              </h3>
+              <p className="fr-steps__sub">Na ordem que dá resultado mais rápido</p>
+            </div>
+            <ol className="fr-steps__list">
+              {steps.map((s, i) => (
+                <li key={s.key} className={['fr-step', s.done && 'is-done', s === next && 'is-next'].filter(Boolean).join(' ')}>
+                  <span className="fr-step__n" aria-hidden="true">
+                    {s.done ? <Icon name="check" size={14} strokeWidth={2.6} /> : i + 1}
+                  </span>
+                  <span className="fr-step__text">
+                    <strong>{s.title}</strong>
+                    <span>{s.detail}</span>
+                  </span>
+                  {s.done ? (
+                    <Pill tone="good">feito</Pill>
+                  ) : (
+                    <Link to={s.to} className={`btn btn--sm ${s === next ? 'btn--primary' : 'btn--ghost'}`}>
+                      {s.action}
+                    </Link>
+                  )}
+                </li>
+              ))}
+            </ol>
+          </section>
+        </div>
+
+        <div className="fr-numbers">
+          {numbers.map((n) => (
+            <div key={n.label} className="card fr-number">
+              <span className="fr-number__label">{n.label}</span>
+              <span className="fr-number__value" role="img" aria-label="sem dados" />
+              <span className="fr-number__hint">{n.hint}</span>
+            </div>
           ))}
-        </Bento>
+        </div>
+
+        <div className="fr-charts">
+          <Card title="Para onde foi" subtitle="Despesas por TAG">
+            <div className="fr-ring" aria-hidden="true" />
+            <p className="fr-chart-note">As despesas aparecem aqui, agrupadas pela TAG-mãe, assim que chegarem.</p>
+          </Card>
+          <Card title="Entradas e saídas" subtitle="Últimos 6 meses">
+            <div className="fr-bars" aria-hidden="true">
+              {lastSix.map((p) => (
+                <span key={p} className="fr-bars__month">
+                  <span className="fr-bars__pair">
+                    <i />
+                    <i />
+                  </span>
+                  {MONTHS_SHORT[Number(p.slice(5, 7)) - 1]}/{p.slice(2, 4)}
+                </span>
+              ))}
+            </div>
+            <div className="fr-chart-foot">
+              <span>Traga o histórico para comparar os meses desde o primeiro dia.</span>
+              <Link to="/importar" className="btn btn--ghost btn--sm">
+                Importar extratos
+              </Link>
+            </div>
+          </Card>
+        </div>
       </div>
     </>
   )

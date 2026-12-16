@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { ALERT_KEYS, ORIGIN_LABEL, STAGE_LABEL, type AlertKey, type DealKindV2, type OpenStage } from '@shared/comercial'
-import { Button, EmptyState, Icon, ListRow, Money, Pill, Segmented, SkeletonLines, TextInput } from '../../components/ui'
+import { Button, EmptyState, LoadError, Icon, ListRow, Money, Pill, Segmented, SkeletonLines, TextInput } from '../../components/ui'
 import { bps, date as fmtDate, money } from '../../lib/format'
 import { useIsMobile } from '../../hooks/use-mobile'
 import { IvKpi } from '../debt/EndividamentoParts'
@@ -205,7 +205,7 @@ export function DealsBoard({ onNewDeal, onSimulate }: { onNewDeal: () => void; o
         )}
 
         {list.isError ? (
-          <EmptyState icon="alert" title="Falha ao carregar" body="Não foi possível carregar os negócios agora. Tente de novo em instantes." />
+          <LoadError title="Falha ao carregar" body="Não foi possível carregar os negócios agora. Tente de novo em instantes." onRetry={() => list.refetch()} retrying={list.isFetching} />
         ) : !list.data ? (
           <SkeletonLines lines={5} />
         ) : deals.length === 0 && !filtered ? (

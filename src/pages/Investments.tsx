@@ -27,6 +27,7 @@ import {
   Card,
   ConfirmDeleteModal,
   EmptyState,
+  Calculating,
   FilterSelect,
   Icon,
   KpiTile,
@@ -1606,10 +1607,11 @@ function LedgerTab({ positions }: { positions: Position[] }) {
         }
       >
         {trades.isError ? (
-          <EmptyState
-            icon="alert"
+          <LoadError
             title="Falha ao carregar"
             body="Não foi possível carregar os lançamentos agora. Tente novamente em instantes."
+            onRetry={() => trades.refetch()}
+            retrying={trades.isFetching}
           />
         ) : !trades.data ? (
           <div style={{ padding: 'var(--sp-5)' }}>
@@ -1759,10 +1761,11 @@ function TradeHistoryModal({
       }
     >
       {trades.isError ? (
-        <EmptyState
-          icon="alert"
+        <LoadError
           title="Falha ao carregar"
           body="Não foi possível carregar as movimentações agora. Tente novamente em instantes."
+          onRetry={() => trades.refetch()}
+          retrying={trades.isFetching}
         />
       ) : !trades.data ? (
         <SkeletonLines lines={4} />
@@ -3248,15 +3251,16 @@ function ContributionPlanner({ goals }: { goals: Goal[] }) {
         </Card>
       ) : plan.isError ? (
         <Card span={12}>
-          <EmptyState
-            icon="alert"
+          <LoadError
             title="Falha ao calcular"
             body="Não foi possível calcular a sugestão de aporte agora. Tente novamente em instantes."
+            onRetry={() => plan.refetch()}
+            retrying={plan.isFetching}
           />
         </Card>
       ) : !plan.data ? (
         <Card span={12}>
-          <EmptyState title="Calculando…" />
+          <Calculating label="Calculando a sugestão de aporte…" />
         </Card>
       ) : (
         <>

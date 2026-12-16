@@ -175,10 +175,11 @@ export function SettingsPage() {
 
         <Card flush title="Perfis de leitura de CSV" subtitle="Cada banco é uma linha de configuração: um banco novo não exige mexer no código">
           {profiles.isError ? (
-            <EmptyState
-              icon="alert"
+            <LoadError
               title="Falha ao carregar perfis"
               body="Não foi possível carregar os perfis de banco agora. Tente novamente em instantes."
+              onRetry={() => profiles.refetch()}
+              retrying={profiles.isFetching}
             />
           ) : profileList.length === 0 ? (
             <EmptyState icon="bank" title="Nenhum perfil" body="Cadastre o formato de CSV do seu banco." />

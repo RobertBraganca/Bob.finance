@@ -1521,36 +1521,129 @@
 }
 
 /* ---- Empty states ------------------------------------------------ */
+/* Etapa 12 › "Vazio, carregando e erro": um só padrão dentro do card.
+   Painel muted de raio 16, 36/32 de respiro, 10 entre as peças; ícone num
+   quadrado de 48 (raio 14); título 14 médio; frase 13 em --ink-3; ações
+   numa linha 6 px abaixo. */
 .empty {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: var(--sp-3);
-  padding: var(--sp-8) var(--sp-5);
+  gap: 10px;
+  padding: 36px 32px;
+  border-radius: var(--r-card);
+  background: var(--surface-muted);
   text-align: center;
   color: var(--ink-3);
   min-height: 180px;
 }
 
 .empty__glyph {
-  color: var(--ink-4);
+  display: inline-grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  background: var(--paper);
+  color: var(--ink-2);
+}
+.empty--good .empty__glyph {
+  background: color-mix(in srgb, var(--status-good) 14%, var(--paper));
+  color: var(--status-good);
+}
+.empty--critical .empty__glyph {
+  background: color-mix(in srgb, var(--status-critical) 14%, var(--paper));
+  color: #cc0000;
 }
 
 .empty__title {
   font-size: var(--text-base);
-  font-weight: 600;
+  font-weight: 500;
+  line-height: 1.5;
   color: var(--ink-1);
 }
 
 .empty__body {
   font-size: var(--text-sm);
-  max-width: 42ch;
-  line-height: 1.55;
+  max-width: 54ch;
+  line-height: 1.5;
 }
 
+.empty__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--sp-2);
+  padding-top: 6px;
+}
+
+/* Cálculo pontual: spinner + título, sem ícone em quadrado. */
+.empty--calc {
+  min-height: 0;
+  color: var(--ink-1);
+}
+
+/* No card escuro o painel muted some no fundo; o quadrado do ícone fica no tom elevado. */
+.on-slab .empty {
+  background: transparent;
+}
+.on-slab .empty__glyph {
+  background: var(--slab-raised);
+  color: var(--on-slab-2);
+}
 .on-slab .empty__title {
   color: var(--on-slab-1);
+}
+
+/* ---- Skeleton (Etapa 12 › Carregando) ---------------------------- */
+.skel {
+  background: var(--surface-muted);
+  border-radius: var(--r-sm);
+}
+.skel--block {
+  border-radius: var(--r-xl);
+}
+.on-slab .skel {
+  background: var(--slab-raised);
+}
+/* Usada em cards `flush` (Lançamentos, Open Finance): traz o respiro lateral do card. */
+.skel-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: var(--sp-4) var(--sp-5);
+}
+.skel-list__row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.skel-list .skel-list__icon {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+}
+.skel-list__text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.skel-list__line {
+  height: 10px;
+}
+.skel-list__line--sub {
+  height: 8px;
+  width: 110px;
+  max-width: 40%;
+}
+.skel-list__value {
+  flex: none;
+  width: 70px;
+  height: 12px;
 }
 
 /* ---- Chart frame ------------------------------------------------- */
@@ -1725,21 +1818,37 @@
 
 /* Literal, not `var(--slab)`: a toast is chrome, not a card — stays
    dark regardless of the light-mode card reversal (2026-08-25). */
+/* Etapa 8 › Aviso rápido: preto, raio 14, 12/16 de respiro, texto 13
+   semibold; o sinal é um círculo cheio de 20 px (verde no sucesso,
+   vermelho no erro) e a ação fica em branco a 72%. */
 .toast {
   background: #080808;
   color: #fff;
   border: 1px solid #222222;
-  border-radius: var(--r-md);
-  padding: 10px var(--sp-4);
+  border-radius: 14px;
+  padding: 12px var(--sp-4);
   font-size: var(--text-sm);
+  font-weight: 600;
   box-shadow: var(--shadow-pop);
   display: flex;
   align-items: flex-start;
   gap: var(--sp-3);
 }
 
-.toast--error {
-  border-color: #7a2f2f;
+.toast__mark {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  background: #32d74b;
+  color: #080808;
+}
+
+.toast--error .toast__mark {
+  background: var(--status-critical);
+  color: #fff;
 }
 
 /* ---- Misc -------------------------------------------------------- */
@@ -2745,7 +2854,7 @@ button {
 .budget-card__name {
   flex: 1;
   min-width: 0;
-  font-size: var(--text-sm);
+  font-size: var(--text-base);
   font-weight: 600;
   color: var(--ink-1);
   overflow: hidden;
@@ -3793,15 +3902,14 @@ button {
   border: 0;
   border-radius: var(--r-sm);
   background: none;
-  color: #fff;
+  color: rgba(255, 255, 255, 0.72);
   font: inherit;
   font-weight: 600;
-  text-decoration: underline;
-  text-underline-offset: 3px;
   cursor: pointer;
 }
 .toast__action:hover {
   background: rgba(255, 255, 255, 0.1);
+  color: #fff;
 }
 @media (pointer: coarse) {
   .toast__action {
@@ -4954,18 +5062,34 @@ button {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  min-height: 28px;
-  padding: calc(4px + env(safe-area-inset-top, 0px)) var(--sp-4) 4px;
-  background: #080808;
+  gap: 8px;
+  min-height: 32px;
+  padding: calc(6px + env(safe-area-inset-top, 0px)) var(--sp-4) 6px;
+  background: #09090b;
   color: #fff;
-  font-size: var(--text-2xs);
-  font-weight: 600;
+  font-size: var(--text-xs);
+  font-weight: 500;
   animation: offline-bar-in var(--dur-base) var(--ease-out);
 }
-/* "Conectado": verde de texto (#14682a), branco por cima dá 6,9:1. */
+/* Etapa 12 › Faixa global: ícone de alerta vermelho, "Sem conexão" em
+   semibold e o detalhe em branco a 72%. */
+.offline-bar__icon {
+  flex: none;
+  color: var(--status-critical);
+}
+.offline-bar__title {
+  font-weight: 600;
+}
+.offline-bar__detail {
+  color: rgba(255, 255, 255, 0.72);
+}
+/* "Conectado": faixa verde clara do Figma (verde a 14%) com texto escuro. */
 .offline-bar--back {
-  background: #14682a;
+  background: color-mix(in srgb, #32d74b 14%, #ffffff);
+  color: #09090b;
+}
+.offline-bar--back .offline-bar__icon {
+  color: #1e8e3c;
 }
 
 /* ---- Bloco 5: Open Finance no celular ------------------------------
