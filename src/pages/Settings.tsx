@@ -4,7 +4,6 @@ import { api } from '../lib/api'
 import { useAccounts, useCategoryIndex, useMeta, type Account } from '../lib/store'
 import { centsToInput, money, parseMoneyInput } from '../lib/format'
 import {
-  Bento,
   Button,
   Card,
   CategorySelect,
@@ -12,16 +11,20 @@ import {
   EmptyState,
   Icon,
   ListRow,
+  LoadError,
   Modal,
+  Pill,
   Select,
+  SkeletonLines,
   Slab,
-  StatTile,
   TextInput,
   useToast,
 } from '../components/ui'
 import { PageHeader } from '../components/shell/Shell'
 import { useIsMobile } from '../hooks/use-mobile'
 import { OpenFinanceCard } from './OpenFinance'
+import { AccountTiles } from './settings/AccountTiles'
+import { IvKpi } from './debt/EndividamentoParts'
 import { todayIso } from '../lib/period'
 
 type ColumnMap = Record<string, string | number | undefined>
@@ -74,157 +77,185 @@ export function SettingsPage() {
     queryKey: ['profiles'],
     queryFn: () => api.get<{ profiles: Profile[] }>('/profiles'),
   })
+  // A mesma chave do card do Open Finance: uma chamada só para os dois.
+  const connections = useQuery({
+    queryKey: ['bank-connections'],
+    queryFn: () =>
+      api.get<{ connections: Array<{ accountId: number }>; pendingBatches: Array<{ id: number; rowCount: number }> }>('/bank-connections'),
+  })
+
+  const accountList = accounts.data?.accounts ?? []
+  const profileList = profiles.data?.profiles ?? []
+  const connected = new Set((connections.data?.connections ?? []).map((c) => c.accountId))
+  const pending = connections.data?.pendingBatches ?? []
+  const pendingRows = pending.reduce((sum, b) => sum + b.rowCount, 0)
+  const conventions = new Set(profileList.map((p) => p.signConvention)).size
+  const conventionsTotal = Object.keys(SIGN_LABEL).length
 
   return (
     <>
-      <PageHeader
-        title="Contas e bancos"
-        subtitle="Contas do ledger e os perfis de leitura de CSV de cada banco"
-        actions={
-          <div className="row">
-            <Button icon="plus" onClick={() => setAccountModal('new')}>
-              Nova conta
-            </Button>
-            <Button variant="primary" icon="bank" onClick={() => setProfileModal('new')}>
+      <PageHeader title="Contas e bancos" />
+
+      <div className="page ac iv cf">
+        <div className="ac-context-row">
+          <p className="ac-context">Contas do app e como o app lê o extrato de cada banco</p>
+          <div className="pl-context-actions">
+            <Button icon="bank" onClick={() => setProfileModal('new')}>
               Novo perfil de banco
             </Button>
+            <Button variant="primary" icon="plus" onClick={() => setAccountModal('new')}>
+              Nova conta
+            </Button>
           </div>
-        }
-      />
+        </div>
 
-      <div className="page">
-        <Bento>
-          {/*
-            Os três num card só, em `auto-fit`: como cards separados eles
-            davam dois pareados e um órfão de meia largura no grid de duas
-            colunas (medido a 1440px em 02/09/2026). Mesmo padrão do card de
-            KPI do Painel, da aba Carteira e da Rentabilidade.
-          */}
-          <Slab span={12}>
-            <div
-              style={{
-                display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))',
-                gap: 'var(--sp-5)',
-              }}
-            >
-              <StatTile label="Contas ativas" value={accounts.data?.accounts.length ?? 0} large />
-              <StatTile label="Perfis de banco" value={profiles.data?.profiles.length ?? 0} large />
-              <StatTile
-                label="Convenções de sinal cobertas"
-                value={new Set((profiles.data?.profiles ?? []).map((p) => p.signConvention)).size}
-                large
-                foot="de 4 suportadas"
-              />
-            </div>
+        <div className="ac-row ac-row--four ac-row--stats">
+          <Slab accent className="pl-kpi pl-kpi--hero iv-hero" title="Contas ativas">
+            <span className="pl-kpi__value pl-kpi__index cf-kpi-num">{accountList.length}</span>
+            <span className="pl-kpi__meta">
+              {connected.size > 0 && <Pill>{connected.size} no Open Finance</Pill>}
+              <span className="pl-kpi__foot">o saldo vem sempre dos lançamentos</span>
+            </span>
           </Slab>
+          <IvKpi
+            label="Esperando revisão"
+            value={<span className="pl-kpi__index cf-kpi-num">{pendingRows}</span>}
+            meta={pendingRows > 0 ? <Pill tone="warning">revisar em Importar</Pill> : <Pill tone="good">nada pendente</Pill>}
+            foot={
+              pending.length > 0
+                ? `em ${pending.length} ${pending.length === 1 ? 'leitura' : 'leituras'} do Open Finance`
+                : 'o que o Open Finance trouxe já foi conferido'
+            }
+          />
+          <IvKpi
+            label="Perfis de banco"
+            value={<span className="pl-kpi__index cf-kpi-num">{profileList.length}</span>}
+            foot="leitores de CSV configurados"
+          />
+          <IvKpi
+            label="Convenções de sinal"
+            value={
+              <span className="pl-kpi__index cf-kpi-num">
+                {conventions} de {conventionsTotal}
+              </span>
+            }
+            meta={conventions >= conventionsTotal ? <Pill tone="good">todas cobertas</Pill> : undefined}
+            foot="formas de um banco marcar entrada e saída"
+          />
+        </div>
 
-          <Card span={12} flush title="Contas" subtitle="O saldo é sempre derivado dos lançamentos">
-            {/* Padrão de edição (handoff §5.1): a linha inteira abre "Editar conta";
-                o "⋯" tem Editar, Conferir saldo e Excluir. No celular, "›". */}
-            <ul className="list-rows" aria-label="Contas">
-              {(accounts.data?.accounts ?? []).map((account) => {
-                const balanceCents =
-                  meta.data?.accounts.find((a) => a.id === account.id)?.balanceCents ?? account.openingBalanceCents
-                return (
-                  <ListRow
-                    key={account.id}
-                    as="li"
-                    variant={mobile ? 'mobile' : 'web'}
-                    title={account.name}
-                    meta={`${account.institution} · ${ACCOUNT_KIND[account.kind] ?? account.kind}`}
-                    value={<span className={balanceCents < 0 ? 'neg' : undefined}>{money(balanceCents)}</span>}
-                    valueMeta={mobile ? undefined : 'saldo atual'}
-                    openLabel={`Editar conta ${account.name}`}
-                    onOpen={() => setAccountModal(account)}
-                    actions={
-                      mobile
-                        ? undefined
-                        : [
-                            { label: 'Editar conta', icon: 'pencil', onSelect: () => setAccountModal(account) },
-                            { label: 'Conferir saldo', icon: 'scale', onSelect: () => setBalanceCheckAccount(account) },
-                            { label: 'Excluir', icon: 'trash', danger: true, onSelect: () => setDeletingAccount(account) },
-                          ]
-                    }
-                  />
-                )
-              })}
+        <Card title="Contas" subtitle="O saldo é sempre derivado dos lançamentos">
+          {accounts.isError ? (
+            <LoadError onRetry={() => accounts.refetch()} retrying={accounts.isFetching} />
+          ) : !accounts.data ? (
+            <SkeletonLines lines={2} />
+          ) : accountList.length === 0 ? (
+            <EmptyState icon="bank" title="Nenhuma conta" body="Cadastre a primeira conta para começar a lançar e importar extratos." />
+          ) : (
+            <AccountTiles
+              accounts={accountList}
+              balanceOf={(account) => meta.data?.accounts.find((a) => a.id === account.id)?.balanceCents ?? account.openingBalanceCents}
+              connected={connected}
+              kindLabel={(kind) => ACCOUNT_KIND[kind] ?? kind}
+              onOpen={setAccountModal}
+              actionsFor={
+                mobile
+                  ? undefined
+                  : (account) => [
+                      { label: 'Editar conta', icon: 'pencil', onSelect: () => setAccountModal(account) },
+                      { label: 'Conferir saldo', icon: 'scale', onSelect: () => setBalanceCheckAccount(account) },
+                      { label: 'Excluir', icon: 'trash', danger: true, onSelect: () => setDeletingAccount(account) },
+                    ]
+              }
+            />
+          )}
+        </Card>
+
+        <OpenFinanceCard />
+
+        <Card flush title="Perfis de leitura de CSV" subtitle="Cada banco é uma linha de configuração: um banco novo não exige mexer no código">
+          {profiles.isError ? (
+            <EmptyState
+              icon="alert"
+              title="Falha ao carregar perfis"
+              body="Não foi possível carregar os perfis de banco agora. Tente novamente em instantes."
+            />
+          ) : profileList.length === 0 ? (
+            <EmptyState icon="bank" title="Nenhum perfil" body="Cadastre o formato de CSV do seu banco." />
+          ) : mobile ? (
+            <ul className="list-rows" aria-label="Perfis de leitura de CSV">
+              {profileList.map((profile) => (
+                <ListRow
+                  key={profile.id}
+                  as="li"
+                  variant="mobile"
+                  title={profile.name}
+                  meta={
+                    <>
+                      <span className="cf-signature">{profile.headerSignature.join(' · ')}</span>
+                      <code className="cf-code">{profile.encoding}</code>
+                    </>
+                  }
+                  openLabel={`Editar o perfil ${profile.name}`}
+                  onOpen={() => setProfileModal(profile)}
+                />
+              ))}
             </ul>
-          </Card>
-
-          <OpenFinanceCard />
-
-          <Card
-            span={12}
-            flush
-            title="Perfis de leitura de CSV"
-            subtitle="Cada banco é uma linha de configuração: adicionar um banco novo não exige mexer no código"
-          >
-            {profiles.isError ? (
-              <EmptyState
-                icon="alert"
-                title="Falha ao carregar perfis"
-                body="Não foi possível carregar os perfis de banco agora. Tente novamente em instantes."
-              />
-            ) : (profiles.data?.profiles ?? []).length === 0 ? (
-              <EmptyState icon="bank" title="Nenhum perfil" body="Cadastre o formato de CSV do seu banco." />
-            ) : (
-              <div className="table-wrap">
-                <table className="table table--stack-mobile">
-                  <thead>
-                    <tr>
-                      <th scope="col">Perfil</th>
-                      <th scope="col">Delimitador</th>
-                      <th scope="col">Data</th>
-                      <th scope="col">Decimal</th>
-                      <th scope="col">Convenção de sinal</th>
-                      <th scope="col">Codificação</th>
-                      <th scope="col" style={{ width: 44 }} />
+          ) : (
+            <div className="table-wrap">
+              <table className="table cf-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Perfil</th>
+                    <th scope="col">Delimitador</th>
+                    <th scope="col">Data</th>
+                    <th scope="col">Decimal</th>
+                    <th scope="col">Convenção de sinal</th>
+                    <th scope="col">Codificação</th>
+                    <th scope="col" style={{ width: 44 }} />
+                  </tr>
+                </thead>
+                <tbody>
+                  {profileList.map((profile) => (
+                    <tr key={profile.id} className="cf-table__row" onClick={() => setProfileModal(profile)}>
+                      <td>
+                        <strong>{profile.name}</strong>
+                        <span className="cf-signature">{profile.headerSignature.join(' · ')}</span>
+                      </td>
+                      <td>
+                        <code className="cf-code">{profile.delimiter === 'tab' ? '\\t' : profile.delimiter}</code>
+                      </td>
+                      <td>
+                        <code className="cf-code">{profile.dateFormat}</code>
+                      </td>
+                      <td>
+                        <code className="cf-code">
+                          {profile.thousandsSeparator || '·'}
+                          {profile.decimalSeparator}
+                        </code>
+                      </td>
+                      <td className="muted" style={{ maxWidth: 260 }}>
+                        {SIGN_LABEL[profile.signConvention] ?? profile.signConvention}
+                      </td>
+                      <td>
+                        <code className="cf-code cf-code--strong">{profile.encoding}</code>
+                      </td>
+                      <td>
+                        <Button
+                          variant="quiet"
+                          size="sm"
+                          icon="pencil"
+                          onClick={() => setProfileModal(profile)}
+                          title={`Editar o perfil ${profile.name}`}
+                        />
+                      </td>
                     </tr>
-                  </thead>
-                  <tbody>
-                    {(profiles.data?.profiles ?? []).map((profile) => (
-                      <tr key={profile.id}>
-                        <td data-label="Perfil">
-                          <strong>{profile.name}</strong>
-                          <br />
-                          <span className="muted" style={{ fontSize: 'var(--text-2xs)' }}>
-                            assinatura: {profile.headerSignature.join(' · ')}
-                          </span>
-                        </td>
-                        <td data-label="Delimitador">
-                          <code style={{ fontFamily: 'var(--font-mono)' }}>
-                            {profile.delimiter === 'tab' ? '\\t' : profile.delimiter}
-                          </code>
-                        </td>
-                        <td className="muted" data-label="Data">{profile.dateFormat}</td>
-                        <td data-label="Decimal">
-                          <code style={{ fontFamily: 'var(--font-mono)' }}>
-                            {profile.thousandsSeparator || '·'}
-                            {profile.decimalSeparator}
-                          </code>
-                        </td>
-                        <td className="muted" style={{ maxWidth: 250 }} data-label="Convenção de sinal">
-                          {SIGN_LABEL[profile.signConvention] ?? profile.signConvention}
-                        </td>
-                        <td className="muted" data-label="Codificação">{profile.encoding}</td>
-                        <td data-label="__trail">
-                          <Button
-                            variant="quiet"
-                            size="sm"
-                            icon="pencil"
-                            onClick={() => setProfileModal(profile)}
-                            title="Editar perfil"
-                          />
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </Card>
-        </Bento>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Card>
       </div>
 
       {accountModal !== null && (

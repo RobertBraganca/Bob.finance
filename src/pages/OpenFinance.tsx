@@ -151,7 +151,7 @@ export function OpenFinanceCard() {
       span={12}
       flush
       title="Open Finance"
-      subtitle="Meu Pluggy, sincronizado todo dia. O que não tem dúvida entra direto e aparece em Entradas automáticas para você conferir; duplicados, parecidos com lançamentos manuais e quitações esperam a revisão em Importar."
+      subtitle="Pelo Meu Pluggy, sincronizado todo dia. O que não tem dúvida entra direto; duplicados, parecidos com lançamentos manuais e quitações esperam a sua revisão em Importar."
       actions={
         <div className="row row--wrap" style={{ gap: 'var(--sp-2)' }}>
           {connections.length > 1 && (
@@ -165,49 +165,57 @@ export function OpenFinanceCard() {
         </div>
       }
     >
-      {pending.length > 0 && mobile && (
-        <ul className="list-rows of-review" aria-label="Fila de revisão">
-          {pending.map((batch) => {
-            // "Open Finance · {conta} · {dd/mm} a {dd/mm}": a conta é o título e o
-            // período vai para a meta, para o corte da linha nunca comer as datas.
-            const name = batch.filename.replace(/^Open Finance · /, '')
-            const cut = name.lastIndexOf(' · ')
-            const account = cut > 0 ? name.slice(0, cut) : name
-            const period = cut > 0 ? name.slice(cut + 3) : null
-            return (
-            <ListRow
-              key={batch.id}
-              as="li"
-              variant="mobile"
-              thumb={<Icon name="clock" size={16} />}
-              title={account}
-              meta={period ? `${period} · esperando revisão` : 'esperando revisão'}
-              value={<span className="of-review__count">{batch.rowCount}</span>}
-              openLabel={`Revisar ${batch.rowCount} ${batch.rowCount === 1 ? 'lançamento' : 'lançamentos'} de ${batch.filename}`}
-              onOpen={() => navigate(`/importar?lote=${batch.id}`)}
-            />
-            )
-          })}
-        </ul>
-      )}
-      {pending.length > 0 && !mobile && (
-        <div className="stack stack--tight" style={{ padding: '0 var(--sp-5) var(--sp-4)' }}>
-          {pending.map((batch) => (
-            <div key={batch.id} className="row row--between row--wrap" style={{ gap: 'var(--sp-2)' }}>
-              <span className="row" style={{ gap: 'var(--sp-2)', minWidth: 0 }}>
-                <Icon name="clock" size={14} />
-                <span style={{ minWidth: 0, fontSize: 'var(--text-sm)' }}>
-                  {batch.rowCount} esperando revisão · {batch.filename}
-                </span>
-              </span>
-              <Link to={`/importar?lote=${batch.id}`} className="btn btn--primary btn--sm">
-                Revisar
-              </Link>
-            </div>
-          ))}
-        </div>
+      {pending.length > 0 && (
+        <section className="of-queue" aria-label="Fila de revisão">
+          <header className="of-queue__head">
+            <strong>
+              {pending.reduce((sum, b) => sum + b.rowCount, 0)}{' '}
+              {pending.reduce((sum, b) => sum + b.rowCount, 0) === 1 ? 'lançamento para revisar' : 'lançamentos para revisar'}
+            </strong>
+            <Link to="/importar" className="of-queue__all">
+              Revisar tudo
+            </Link>
+          </header>
+          {mobile ? (
+            <ul className="list-rows of-review" aria-label="Lotes esperando revisão">
+              {pending.map((batch) => {
+                // "Open Finance · {conta} · {dd/mm} a {dd/mm}": a conta é o título e o
+                // período vai para a meta, para o corte da linha nunca comer as datas.
+                const name = batch.filename.replace(/^Open Finance · /, '')
+                const cut = name.lastIndexOf(' · ')
+                const account = cut > 0 ? name.slice(0, cut) : name
+                const period = cut > 0 ? name.slice(cut + 3) : null
+                return (
+                  <ListRow
+                    key={batch.id}
+                    as="li"
+                    variant="mobile"
+                    title={account}
+                    meta={period ?? 'esperando revisão'}
+                    value={<span className="of-review__count">{batch.rowCount}</span>}
+                    openLabel={`Revisar ${batch.rowCount} ${batch.rowCount === 1 ? 'lançamento' : 'lançamentos'} de ${batch.filename}`}
+                    onOpen={() => navigate(`/importar?lote=${batch.id}`)}
+                  />
+                )
+              })}
+            </ul>
+          ) : (
+            <ul className="of-queue__rows">
+              {pending.map((batch) => (
+                <li key={batch.id}>
+                  <Pill tone="warning">{batch.rowCount} esperando</Pill>
+                  <span className="of-queue__name">{batch.filename.replace(/^Open Finance · /, '')}</span>
+                  <Link to={`/importar?lote=${batch.id}`} className="of-queue__link" aria-label={`Revisar ${batch.filename}`}>
+                    Revisar
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
       )}
 
+      {connections.length > 0 && <p className="ac-eyebrow of-eyebrow">Contas conectadas</p>}
       {data.isError ? (
         <EmptyState icon="alert" title="Falha ao carregar" body="Não foi possível carregar as conexões agora. Tente novamente em instantes." />
       ) : !data.data ? (
@@ -566,11 +574,9 @@ function CardConnections() {
   const detail = rows.find((c) => c.id === detailId) ?? null
   if (rows.length === 0) return null
   return (
-    <div className="stack stack--tight" style={{ padding: 'var(--sp-4) 0 0' }}>
-      <h3 className="h3" style={{ padding: '0 var(--sp-5)' }}>
-        Cartões
-      </h3>
-      <p className="muted" style={{ padding: '0 var(--sp-5)', fontSize: 'var(--text-sm)' }}>
+    <div className="stack stack--tight" style={{ padding: 'var(--sp-2) 0 0' }}>
+      <p className="ac-eyebrow of-eyebrow">Cartões (só o resumo)</p>
+      <p className="muted" style={{ padding: '0 var(--sp-6)', fontSize: 'var(--text-xs)', margin: 0 }}>
         O resumo traz limite, faturas e parcelas. Com as compras importadas, cada compra vira um lançamento da conta do cartão
         (fora dos saldos) e o pagamento da fatura continua como transferência, então o gasto conta uma vez só.
       </p>

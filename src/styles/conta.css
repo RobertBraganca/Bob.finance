@@ -122,3 +122,227 @@
   color: var(--ink-1);
   font-variant-numeric: tabular-nums;
 }
+
+/* ---- Contas e bancos ------------------------------------------------ */
+.cf-kpi-num {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 2.25rem;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.cf-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: var(--sp-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cf-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--sp-2);
+  min-width: 0;
+  padding: var(--sp-3);
+  margin: calc(var(--sp-3) * -1) 0 0 calc(var(--sp-3) * -1);
+  border-radius: var(--r-xl);
+  transition: background var(--dur-fast) var(--ease-out);
+}
+.cf-tile:hover {
+  background: var(--surface-hover);
+}
+.cf-tile__head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  width: 100%;
+}
+.cf-tile__head .pill {
+  margin-left: auto;
+}
+.cf-tile__icon {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+}
+.cf-tile__menu {
+  position: relative;
+  z-index: 1;
+}
+.cf-tile__open {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--sp-1);
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: left;
+  color: inherit;
+  cursor: pointer;
+}
+/* A área clicável cobre o bloco todo; o "⋯" fica por cima (z-index). */
+.cf-tile__open::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+.cf-tile__open:focus-visible {
+  outline: none;
+}
+.cf-tile:has(.cf-tile__open:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.cf-tile__name {
+  margin-top: var(--sp-1);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+.cf-tile__meta {
+  font-size: var(--text-2xs);
+  color: var(--ink-3);
+}
+@media (max-width: 767px) {
+  .cf-tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--sp-3);
+  }
+  .cf-tile {
+    margin: 0;
+    padding: var(--sp-3);
+    background: var(--surface-muted);
+  }
+  .cf-tile__head {
+    flex-wrap: wrap;
+  }
+  .cf-tile__head .pill {
+    margin-left: 0;
+  }
+}
+
+/* Fila de revisão do Open Finance: amarelo a 18%, divisórias a 30% (§2.1). */
+.of-queue {
+  margin: var(--sp-3) var(--sp-6) var(--sp-4);
+  padding: var(--sp-2) 0;
+  border-radius: var(--r-xl);
+  background: color-mix(in srgb, var(--status-warning) 18%, transparent);
+}
+.of-queue__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  padding: var(--sp-2) var(--sp-4);
+  font-size: var(--text-sm);
+}
+.of-queue__head strong {
+  font-weight: 600;
+}
+.of-queue__all,
+.of-queue__link {
+  font-size: var(--text-sm);
+  font-weight: 500;
+  color: var(--ink-1);
+  text-decoration: none;
+}
+.of-queue__all:hover,
+.of-queue__link:hover {
+  text-decoration: underline;
+}
+.of-queue__rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.of-queue__rows li {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  min-height: 48px;
+  padding: 0 var(--sp-4);
+  border-top: 1px solid color-mix(in srgb, var(--status-warning) 30%, transparent);
+  font-size: var(--text-sm);
+}
+.of-queue__name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.of-queue .of-review {
+  margin: 0;
+  background: none;
+}
+.of-eyebrow {
+  padding: var(--sp-3) var(--sp-6) var(--sp-1);
+}
+@media (max-width: 767px) {
+  .of-queue {
+    margin: var(--sp-2) var(--sp-3) var(--sp-3);
+  }
+  .of-eyebrow {
+    padding: var(--sp-3) var(--sp-4) 0;
+  }
+}
+
+.cf-signature {
+  display: block;
+  font-size: var(--text-2xs);
+  color: var(--ink-3);
+}
+.cf-code {
+  display: inline-block;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: var(--surface-muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  color: var(--ink-2);
+}
+.cf-code--strong {
+  font-weight: 600;
+  color: var(--ink-1);
+}
+.list-row__meta .cf-code {
+  margin-top: 4px;
+}
+.cf-table__row {
+  cursor: pointer;
+}
+.cf-table__row:hover {
+  background: var(--surface-hover);
+}
+
+/* Subtítulo longo (Open Finance) não empurra as ações para a linha de baixo no web. */
+@media (min-width: 1024px) {
+  .cf .card__head {
+    flex-wrap: nowrap;
+  }
+  .cf .card__head > div:first-child {
+    flex: 1 1 auto;
+    max-width: 72ch;
+  }
+  .cf .card__head > .row {
+    flex: none;
+  }
+}
+@media (max-width: 767px) {
+  .cf > .card:not(.card--flush),
+  .cf .ac-row > .card:not(.card--flush) {
+    padding: var(--sp-4);
+  }
+  .cf .card--flush > .card__head {
+    padding: var(--sp-4) var(--sp-4) var(--sp-2) !important;
+  }
+}
